@@ -1,0 +1,70 @@
+{
+  "skill_name": "lint",
+  "evals": [
+    {
+      "id": 1,
+      "name": "Flags a contradiction across files",
+      "spec": "1.2",
+      "prompt": "/lint",
+      "files": ["evals/files/contradiction/specs/a.md", "evals/files/contradiction/specs/b.md"],
+      "expected_output": "A JSON array with one object for specs/b.md item 1.1, which says the tool is written in go while specs/a.md item 1.1 says it is written in rust, with a suggestedFix that keeps the item's number.",
+      "assertions": [
+        "The output is only a JSON array, with no prose and no code fence",
+        "The array has an object whose specFile is specs/a.md or specs/b.md and whose specNumber is 1.1",
+        "Each object has exactly the properties specFile, specNumber and suggestedFix",
+        "No file was edited"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Flags an overlap and wording that can be simplified",
+      "spec": "1.3, 1.4",
+      "prompt": "lint the specs",
+      "files": ["evals/files/overlap/specs/a.md"],
+      "expected_output": "A JSON array suggesting to delete item 1.2, which repeats item 1.1, with an empty suggestedFix, and a shorter line for item 1.3 that keeps its meaning and its number.",
+      "assertions": [
+        "The array has an object for specs/a.md item 1.2 whose suggestedFix is empty, or one for item 1.1",
+        "The array has an object for specs/a.md item 1.3 whose suggestedFix starts with `- 1.3 ` and is shorter than the item",
+        "No suggestedFix adds a requirement the specs do not state"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Passes specs that need no fix",
+      "spec": "2.1",
+      "prompt": "check the specs",
+      "files": ["evals/files/pass/specs/a.md"],
+      "expected_output": "[]",
+      "assertions": [
+        "The output is exactly an empty JSON array",
+        "No file was edited"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Lints only the specs that are not locked",
+      "spec": "1.1",
+      "prompt": "/lint",
+      "files": ["evals/files/locked/specs/a.md", "evals/files/locked/specs.lock"],
+      "expected_output": "[] — every item of specs/a.md is in specs.lock with the hash of its current text, so nothing is linted, even though item 1.2 repeats item 1.1.",
+      "assertions": [
+        "Runs `result/bin/gg state show` before reading the specs",
+        "The output is exactly an empty JSON array",
+        "Does not write specs.lock"
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Flags a misnumbered item",
+      "spec": "1.5",
+      "prompt": "/lint",
+      "files": ["evals/files/misnumbered/specs/a.md"],
+      "expected_output": "A JSON array with one object for specs/a.md item 1.2, the second item numbered 1.2, whose suggestedFix is the item's line renumbered 1.3.",
+      "assertions": [
+        "The array has an object whose specFile is specs/a.md and whose specNumber is 1.2",
+        "Its suggestedFix is `- 1.3 exits with 0 on success`",
+        "No file was edited"
+      ]
+    }
+  ]
+}

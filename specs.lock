@@ -1,0 +1,764 @@
+{
+  "specs": [
+    {
+      "specFile": "specs/build/claude/generate.md",
+      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
+      "specNumber": "1"
+    },
+    {
+      "specFile": "specs/build/claude/generate.md",
+      "specHash": "1dc6f10e488e2fd61c0d7aaf1cf8f05c76795361e724c8ebd69b103df9d35e8f",
+      "specNumber": "1.1"
+    },
+    {
+      "specFile": "specs/build/claude/generate.md",
+      "specHash": "d9446a2a631b14b7456263c4da509b46c08083014bd5fcfd91fc49d157ba370d",
+      "specNumber": "1.2"
+    },
+    {
+      "specFile": "specs/build/claude/generate.md",
+      "specHash": "5a412584e041aeb1768da5d928c619f3acd34c5ff9dc54257890e359d0b65ff6",
+      "specNumber": "1.3"
+    },
+    {
+      "specFile": "specs/build/claude/generate.md",
+      "specHash": "cb0eee5e7a62e45d97b300bdd38c3828695ff21e37949339afbdd97a63a13581",
+      "specNumber": "1.4"
+    },
+    {
+      "specFile": "specs/build/claude/lint.md",
+      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
+      "specNumber": "1"
+    },
+    {
+      "specFile": "specs/build/claude/lint.md",
+      "specHash": "d1bb6e3de1605255fa99e6861650d6c604bc9ebc7c25ab048d5266c4bad3a932",
+      "specNumber": "1.1"
+    },
+    {
+      "specFile": "specs/build/claude/lint.md",
+      "specHash": "e7febd24c16eccce6c5f9f59983bbf284939a25e5dc3c354f2b9b645dc3e17ef",
+      "specNumber": "1.2"
+    },
+    {
+      "specFile": "specs/build/claude/lint.md",
+      "specHash": "4377e9f4274959db8f634aa475714d820f355ff8a7f3f80fc9a2d0eedf5bf9e3",
+      "specNumber": "1.3"
+    },
+    {
+      "specFile": "specs/build/claude/lint.md",
+      "specHash": "db6d0a2e2d0266eefe9f6e94fd38fff65eb549fe4b7d1b06373a592c5e1749ab",
+      "specNumber": "1.4"
+    },
+    {
+      "specFile": "specs/build/claude/lint.md",
+      "specHash": "e2a824e6bc126af35e2fb3003131ec0fee392f91b4c7ae8db7c2f128e0021ad7",
+      "specNumber": "1.5"
+    },
+    {
+      "specFile": "specs/build/claude/lint.md",
+      "specHash": "1626c43ac77386eb95f585bddd5962cd2cc266a96a51cd337b15cd4221340e89",
+      "specNumber": "1.5"
+    },
+    {
+      "specFile": "specs/build/claude/lint.md",
+      "specHash": "93e330963bd7481f4f2690e226d3aca2a19f88e3007391366589bbd54709ffce",
+      "specNumber": "1.6"
+    },
+    {
+      "specFile": "specs/build/claude/lint.md",
+      "specHash": "2e3fe6633a24cf9828e242bf2d8a4020f49cdfebb3ef5b39313e89f762017718",
+      "specNumber": "1.7"
+    },
+    {
+      "specFile": "specs/build/claude/lint.md",
+      "specHash": "86189ff22ac13ce71f024ba11b16c1a70775b50df46140c02bfcd095219095d0",
+      "specNumber": "1.8"
+    },
+    {
+      "specFile": "specs/build/claude/lint.md",
+      "specHash": "33dd3133822ce52b0bbb95e3509a0308e86bd5a413ebb3a41a03f1c724768736",
+      "specNumber": "1.9"
+    },
+    {
+      "specFile": "specs/build/claude/lint.md",
+      "specHash": "9a292d2b2509189e9df8f55ed91a2056f3007b1db83837fd272d7152772c8070",
+      "specNumber": "2"
+    },
+    {
+      "specFile": "specs/build/claude/lint.md",
+      "specHash": "21cb7ea1a5d3fa32ebf45d47b438623656a4b0054e85f16935a9e2ac5897141a",
+      "specNumber": "2.1"
+    },
+    {
+      "specFile": "specs/build/claude/prevent-writes.md",
+      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
+      "specNumber": "1"
+    },
+    {
+      "specFile": "specs/build/claude/prevent-writes.md",
+      "specHash": "31f5208488f675ee9dceba61387793958379747f261d18e4aef6beebdfea1f30",
+      "specNumber": "1.1"
+    },
+    {
+      "specFile": "specs/build/claude/prevent-writes.md",
+      "specHash": "90feb29c0782872b75157de7c0029bfed8b8bccbae68fa700af24eba8e96e4b6",
+      "specNumber": "1.2"
+    },
+    {
+      "specFile": "specs/build/claude/prevent-writes.md",
+      "specHash": "289c5b681db3695a0afe0993a534fcd7076e661d720042cd90f0cad572dbbb27",
+      "specNumber": "1.3"
+    },
+    {
+      "specFile": "specs/build/make/build.md",
+      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
+      "specNumber": "1"
+    },
+    {
+      "specFile": "specs/build/make/build.md",
+      "specHash": "d2515cc5c0ba3bf8a61de64a80e3cdaa1173896715eab47ade25155f8f03d020",
+      "specNumber": "1.1"
+    },
+    {
+      "specFile": "specs/claude/e2e.md",
+      "specHash": "41db72f5e26027849946742c31750b6ce310a8be5908ff67fc27272143d4cf39",
+      "specNumber": "1.1"
+    },
+    {
+      "specFile": "specs/claude/e2e.md",
+      "specHash": "22f4b6b3bbdceafbedcec95f67a7daab01ba28da6404d38be60935c747c48af9",
+      "specNumber": "2"
+    },
+    {
+      "specFile": "specs/claude/e2e.md",
+      "specHash": "baed27564043ad3f93236d5724a5dd8922b58356cd82753b52996e3a94e4a87c",
+      "specNumber": "2.1"
+    },
+    {
+      "specFile": "specs/claude/generate.md",
+      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
+      "specNumber": "1"
+    },
+    {
+      "specFile": "specs/claude/generate.md",
+      "specHash": "1dc6f10e488e2fd61c0d7aaf1cf8f05c76795361e724c8ebd69b103df9d35e8f",
+      "specNumber": "1.1"
+    },
+    {
+      "specFile": "specs/claude/generate.md",
+      "specHash": "d9446a2a631b14b7456263c4da509b46c08083014bd5fcfd91fc49d157ba370d",
+      "specNumber": "1.2"
+    },
+    {
+      "specFile": "specs/claude/generate.md",
+      "specHash": "5a412584e041aeb1768da5d928c619f3acd34c5ff9dc54257890e359d0b65ff6",
+      "specNumber": "1.3"
+    },
+    {
+      "specFile": "specs/claude/generate.md",
+      "specHash": "cb0eee5e7a62e45d97b300bdd38c3828695ff21e37949339afbdd97a63a13581",
+      "specNumber": "1.4"
+    },
+    {
+      "specFile": "specs/claude/generate.md",
+      "specHash": "9a292d2b2509189e9df8f55ed91a2056f3007b1db83837fd272d7152772c8070",
+      "specNumber": "2"
+    },
+    {
+      "specFile": "specs/claude/generate.md",
+      "specHash": "4d68292b21aecf898e9083788ad031c9d6043a03999eb1226aebd5dbeae50560",
+      "specNumber": "2.1"
+    },
+    {
+      "specFile": "specs/claude/generate.md",
+      "specHash": "2c603c594e68469bd2bd09e10db50f42a6b8b8f7f9f778c997f553eaf81a021a",
+      "specNumber": "2.2"
+    },
+    {
+      "specFile": "specs/claude/generate.md",
+      "specHash": "875a1c15358a9626032445271dc481ea39a8b52f8fab9cf1bd5cb4c4e29b2292",
+      "specNumber": "2.3"
+    },
+    {
+      "specFile": "specs/claude/generate.md",
+      "specHash": "8755a737601088cd8e8d6c78b9c77c89d1f16acfd2d1b7e3ff9aef70cd088061",
+      "specNumber": "2.4"
+    },
+    {
+      "specFile": "specs/claude/generate.md",
+      "specHash": "f85b8946092d94a177508a019cc80c9267795d04c284cfd2abfc63ba6ff30e8e",
+      "specNumber": "2.5"
+    },
+    {
+      "specFile": "specs/claude/generate.md",
+      "specHash": "765176ea97fdf154382e4edb75f9fa7ae634f46ea02f24347fea602d8b284f58",
+      "specNumber": "2.6"
+    },
+    {
+      "specFile": "specs/claude/lint.md",
+      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
+      "specNumber": "1"
+    },
+    {
+      "specFile": "specs/claude/lint.md",
+      "specHash": "d1bb6e3de1605255fa99e6861650d6c604bc9ebc7c25ab048d5266c4bad3a932",
+      "specNumber": "1.1"
+    },
+    {
+      "specFile": "specs/claude/lint.md",
+      "specHash": "e7febd24c16eccce6c5f9f59983bbf284939a25e5dc3c354f2b9b645dc3e17ef",
+      "specNumber": "1.2"
+    },
+    {
+      "specFile": "specs/claude/lint.md",
+      "specHash": "4377e9f4274959db8f634aa475714d820f355ff8a7f3f80fc9a2d0eedf5bf9e3",
+      "specNumber": "1.3"
+    },
+    {
+      "specFile": "specs/claude/lint.md",
+      "specHash": "db6d0a2e2d0266eefe9f6e94fd38fff65eb549fe4b7d1b06373a592c5e1749ab",
+      "specNumber": "1.4"
+    },
+    {
+      "specFile": "specs/claude/lint.md",
+      "specHash": "14eb2cf58d286e24b765d0ce24a4feafc5bd479ff2d2e31575767507fdb1cb71",
+      "specNumber": "1.6"
+    },
+    {
+      "specFile": "specs/claude/lint.md",
+      "specHash": "93e330963bd7481f4f2690e226d3aca2a19f88e3007391366589bbd54709ffce",
+      "specNumber": "1.6"
+    },
+    {
+      "specFile": "specs/claude/lint.md",
+      "specHash": "2e3fe6633a24cf9828e242bf2d8a4020f49cdfebb3ef5b39313e89f762017718",
+      "specNumber": "1.7"
+    },
+    {
+      "specFile": "specs/claude/lint.md",
+      "specHash": "86189ff22ac13ce71f024ba11b16c1a70775b50df46140c02bfcd095219095d0",
+      "specNumber": "1.8"
+    },
+    {
+      "specFile": "specs/claude/lint.md",
+      "specHash": "33dd3133822ce52b0bbb95e3509a0308e86bd5a413ebb3a41a03f1c724768736",
+      "specNumber": "1.9"
+    },
+    {
+      "specFile": "specs/claude/lint.md",
+      "specHash": "9a292d2b2509189e9df8f55ed91a2056f3007b1db83837fd272d7152772c8070",
+      "specNumber": "2"
+    },
+    {
+      "specFile": "specs/claude/lint.md",
+      "specHash": "21cb7ea1a5d3fa32ebf45d47b438623656a4b0054e85f16935a9e2ac5897141a",
+      "specNumber": "2.1"
+    },
+    {
+      "specFile": "specs/claude/prevent-writes.md",
+      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
+      "specNumber": "1"
+    },
+    {
+      "specFile": "specs/claude/prevent-writes.md",
+      "specHash": "31f5208488f675ee9dceba61387793958379747f261d18e4aef6beebdfea1f30",
+      "specNumber": "1.1"
+    },
+    {
+      "specFile": "specs/claude/prevent-writes.md",
+      "specHash": "90feb29c0782872b75157de7c0029bfed8b8bccbae68fa700af24eba8e96e4b6",
+      "specNumber": "1.2"
+    },
+    {
+      "specFile": "specs/claude/prevent-writes.md",
+      "specHash": "289c5b681db3695a0afe0993a534fcd7076e661d720042cd90f0cad572dbbb27",
+      "specNumber": "1.3"
+    },
+    {
+      "specFile": "specs/features/gg/generate.md",
+      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
+      "specNumber": "1"
+    },
+    {
+      "specFile": "specs/features/gg/generate.md",
+      "specHash": "377eddb70a5ae070be11de499554566d133296f9e7f595f00670ab7e0e06af08",
+      "specNumber": "1.1"
+    },
+    {
+      "specFile": "specs/features/gg/lint.md",
+      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
+      "specNumber": "1"
+    },
+    {
+      "specFile": "specs/features/gg/lint.md",
+      "specHash": "92d0ee033ed5e257d3a4195917f5aa544b4a2ff518562322979e488cab664309",
+      "specNumber": "1.1"
+    },
+    {
+      "specFile": "specs/features/gg/lint.md",
+      "specHash": "864cafd76ff13b57076f32ce2f4e0b1708934240bc8ed038a8f4fcf9b30ddb83",
+      "specNumber": "1.2"
+    },
+    {
+      "specFile": "specs/features/gg/lint.md",
+      "specHash": "12f39e12061998c29c61e69d538cb63c15d226ef9f9c77124a3175365a6e9145",
+      "specNumber": "1.3"
+    },
+    {
+      "specFile": "specs/features/gg/lint.md",
+      "specHash": "086db14e165d9009872817a5e9110c27f6425296298a965841ea44e4291415d2",
+      "specNumber": "1.4"
+    },
+    {
+      "specFile": "specs/features/gg/lint.md",
+      "specHash": "3adea45a45a64474fc196cde721ec002ff0040a6a2e96c11e2e07ecdaf4a80f8",
+      "specNumber": "1.5"
+    },
+    {
+      "specFile": "specs/features/gg/lint.md",
+      "specHash": "19ceb1ffdee0240fce9222573c0edb9ccac321e8bc74165b42f274653ed0994a",
+      "specNumber": "1.6"
+    },
+    {
+      "specFile": "specs/features/gg/lint.md",
+      "specHash": "9a292d2b2509189e9df8f55ed91a2056f3007b1db83837fd272d7152772c8070",
+      "specNumber": "2"
+    },
+    {
+      "specFile": "specs/features/gg/lint.md",
+      "specHash": "74bdd59907ce98fbfa6ef1485883047d23af5f3eec3e7f4051328e05492553f9",
+      "specNumber": "2.1"
+    },
+    {
+      "specFile": "specs/features/gg/lint.md",
+      "specHash": "bee7573e39d47531c0afc61cbdcbf60d165e58daa87c2134aab8cd72afc426eb",
+      "specNumber": "2.2"
+    },
+    {
+      "specFile": "specs/features/gg/skill.md",
+      "specHash": "90644af94bb2bd4c4ac9eeb7a8dcca6feb94a5a714e67d2444700529f3468630",
+      "specNumber": "1.1"
+    },
+    {
+      "specFile": "specs/features/gg/state.md",
+      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
+      "specNumber": "1"
+    },
+    {
+      "specFile": "specs/features/gg/state.md",
+      "specHash": "379574f1fb3ef808531f9cb145dfc211b1f72833e6298943d1fb132cd4edec51",
+      "specNumber": "1.1"
+    },
+    {
+      "specFile": "specs/features/gg/state.md",
+      "specHash": "3be860efcfc0a6bb0dc64818a62e3275dfa0cbe6448564a1791857d19616d76d",
+      "specNumber": "1.2"
+    },
+    {
+      "specFile": "specs/features/gg/state.md",
+      "specHash": "cce2a467ac747edb87853fe17cbacf90d7825f00125fa6ccf988ca73671cef94",
+      "specNumber": "2"
+    },
+    {
+      "specFile": "specs/features/gg/state.md",
+      "specHash": "54d73856e1e88870952348746a6bf0dcdf0468f68da78ed553790cd4c8eee296",
+      "specNumber": "2.1"
+    },
+    {
+      "specFile": "specs/features/gg/state.md",
+      "specHash": "c3fd61094eb91632c8d4a1d25add92e241dfdc4177a0c9c884db306898a9f3a7",
+      "specNumber": "3"
+    },
+    {
+      "specFile": "specs/features/gg/state.md",
+      "specHash": "a5b92e906549c72201d661009f3378862e967e4d599701df8defda61123e36cc",
+      "specNumber": "3.1"
+    },
+    {
+      "specFile": "specs/features/gg/state.md",
+      "specHash": "72d3aab65d49f4da59b09c9e7d4eea2d7a2b0e5c61943dd90e3bba035d7cd0a8",
+      "specNumber": "3.1.1"
+    },
+    {
+      "specFile": "specs/features/gg/state.md",
+      "specHash": "5eaddcb1c6b372c0a6b666641651a56e11a82eae68645f55d9db60ca55088433",
+      "specNumber": "3.2"
+    },
+    {
+      "specFile": "specs/features/gg/state.md",
+      "specHash": "31117cd72e59d0c8369ae450d4494756603550f8a264b1984a911ac3ba10f15e",
+      "specNumber": "3.2.1"
+    },
+    {
+      "specFile": "specs/features/gg/state.md",
+      "specHash": "040fb48a3d78a6a26c3bf0a196eb8d9426c3307dd5fbc59bba70d181862e7039",
+      "specNumber": "3.2.1"
+    },
+    {
+      "specFile": "specs/features/gg/state.md",
+      "specHash": "7f14b3786b23c5bf62a9e9ee4fe9c6cf9a7f2299fa9167cf5a82008217e2afff",
+      "specNumber": "3.2.1"
+    },
+    {
+      "specFile": "specs/features/gg/state.md",
+      "specHash": "51ed87606580b08c65fa624af07d035c472080c192a46194017c2f42018a43ee",
+      "specNumber": "3.3"
+    },
+    {
+      "specFile": "specs/features/gg/state.md",
+      "specHash": "ec3afbe9519a33613c6c49712a0b3a11f8b03c68990b6ebc406d3f830a99e2d4",
+      "specNumber": "3.3.2"
+    },
+    {
+      "specFile": "specs/features/gg/state.md",
+      "specHash": "cd0bfb524a68ca63fed3a20ab4f4bea1233d601cf3298ee8df636b7b16f541e0",
+      "specNumber": "3.3.3"
+    },
+    {
+      "specFile": "specs/gg/generate.md",
+      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
+      "specNumber": "1"
+    },
+    {
+      "specFile": "specs/gg/generate.md",
+      "specHash": "377eddb70a5ae070be11de499554566d133296f9e7f595f00670ab7e0e06af08",
+      "specNumber": "1.1"
+    },
+    {
+      "specFile": "specs/gg/generate.md",
+      "specHash": "4c969b8874c47c74ed68cc9c3821f841f39296a9cdca5f8c8ad8b962c0628a0f",
+      "specNumber": "1.2"
+    },
+    {
+      "specFile": "specs/gg/generate.md",
+      "specHash": "312701306506c7518bb396864a984e69eb10024eb1edd7f97a2a5c8c1ba53fd2",
+      "specNumber": "2"
+    },
+    {
+      "specFile": "specs/gg/generate.md",
+      "specHash": "13b125d230691d92862402e440639d364e1883c0ed4b1d4e6ba2e0c6c556d08c",
+      "specNumber": "2.1"
+    },
+    {
+      "specFile": "specs/gg/generate.md",
+      "specHash": "34389d8dd82bd4b63b322697663d9f1b1ea1e8a4fd4f34b2f9fc5341cd835d85",
+      "specNumber": "2.2"
+    },
+    {
+      "specFile": "specs/gg/generate.md",
+      "specHash": "c43d1b58c7514c3f66a26ea594de138b3c860cbd6c00fcfd114ea408baa09c5f",
+      "specNumber": "2.2.1"
+    },
+    {
+      "specFile": "specs/gg/generate.md",
+      "specHash": "99186b8011e2a5e5bd388433a971fe72f649597f80384266600cf99e207f0a3d",
+      "specNumber": "3"
+    },
+    {
+      "specFile": "specs/gg/generate.md",
+      "specHash": "dd27f3746b10df1f4226812341b435cc9c8af2d36d4d3e24fb9cc0a6641ab5ff",
+      "specNumber": "3.1"
+    },
+    {
+      "specFile": "specs/gg/init.md",
+      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
+      "specNumber": "1"
+    },
+    {
+      "specFile": "specs/gg/init.md",
+      "specHash": "d3abe92bc63418bb97f5e2e9634af61b8606c6ca16ab7e886c0c73591d51d8e4",
+      "specNumber": "1.1"
+    },
+    {
+      "specFile": "specs/gg/init.md",
+      "specHash": "1929b098997a021ad74d8a4a1c2adf2324bb7819ae2dc2addf8da684f24f955b",
+      "specNumber": "1.2"
+    },
+    {
+      "specFile": "specs/gg/lint.md",
+      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
+      "specNumber": "1"
+    },
+    {
+      "specFile": "specs/gg/lint.md",
+      "specHash": "92d0ee033ed5e257d3a4195917f5aa544b4a2ff518562322979e488cab664309",
+      "specNumber": "1.1"
+    },
+    {
+      "specFile": "specs/gg/lint.md",
+      "specHash": "864cafd76ff13b57076f32ce2f4e0b1708934240bc8ed038a8f4fcf9b30ddb83",
+      "specNumber": "1.2"
+    },
+    {
+      "specFile": "specs/gg/lint.md",
+      "specHash": "12f39e12061998c29c61e69d538cb63c15d226ef9f9c77124a3175365a6e9145",
+      "specNumber": "1.3"
+    },
+    {
+      "specFile": "specs/gg/lint.md",
+      "specHash": "086db14e165d9009872817a5e9110c27f6425296298a965841ea44e4291415d2",
+      "specNumber": "1.4"
+    },
+    {
+      "specFile": "specs/gg/lint.md",
+      "specHash": "3adea45a45a64474fc196cde721ec002ff0040a6a2e96c11e2e07ecdaf4a80f8",
+      "specNumber": "1.5"
+    },
+    {
+      "specFile": "specs/gg/lint.md",
+      "specHash": "19ceb1ffdee0240fce9222573c0edb9ccac321e8bc74165b42f274653ed0994a",
+      "specNumber": "1.6"
+    },
+    {
+      "specFile": "specs/gg/lint.md",
+      "specHash": "3a4893b739d5348c21905829efd3044b50ac6c9ef7da1cc7995e0fc5425de742",
+      "specNumber": "1.7"
+    },
+    {
+      "specFile": "specs/gg/lint.md",
+      "specHash": "9a292d2b2509189e9df8f55ed91a2056f3007b1db83837fd272d7152772c8070",
+      "specNumber": "2"
+    },
+    {
+      "specFile": "specs/gg/lint.md",
+      "specHash": "74bdd59907ce98fbfa6ef1485883047d23af5f3eec3e7f4051328e05492553f9",
+      "specNumber": "2.1"
+    },
+    {
+      "specFile": "specs/gg/lint.md",
+      "specHash": "bee7573e39d47531c0afc61cbdcbf60d165e58daa87c2134aab8cd72afc426eb",
+      "specNumber": "2.2"
+    },
+    {
+      "specFile": "specs/gg/lint.md",
+      "specHash": "a0c718cd254481ad07e1cd146bc2ef2add83d1d4148f17e60f7787905855a9f3",
+      "specNumber": "3"
+    },
+    {
+      "specFile": "specs/gg/lint.md",
+      "specHash": "bee9f5b82801ef89b898ed5172fd5e04da550389742a6808848c9aa9493befed",
+      "specNumber": "3.1"
+    },
+    {
+      "specFile": "specs/gg/lint.md",
+      "specHash": "d2a076c45688d3c0e920f4987fc82a83576db740afe149f1cc0c39c93a2e907a",
+      "specNumber": "3.2"
+    },
+    {
+      "specFile": "specs/gg/lint.md",
+      "specHash": "dee94b5d7d33f537d691182a1c86873322904d57184756cb9b55d5b58c88b090",
+      "specNumber": "3.2.1"
+    },
+    {
+      "specFile": "specs/gg/lint.md",
+      "specHash": "9c7f50602d172cd556754c59523ec89d4f30d0944ac0f9ce9b0b067f52311a72",
+      "specNumber": "3.3"
+    },
+    {
+      "specFile": "specs/gg/lint.md",
+      "specHash": "7439c939ea2b1321b15dfdc4c9a0d004feba019c6b6a6934ea50e623d588b0d0",
+      "specNumber": "3.3.1"
+    },
+    {
+      "specFile": "specs/gg/scaffold.md",
+      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
+      "specNumber": "1"
+    },
+    {
+      "specFile": "specs/gg/scaffold.md",
+      "specHash": "9bae7cbc5211b44b04b94819da9b7b083129c2b52bef3bfe474cb42486a5f732",
+      "specNumber": "1.1"
+    },
+    {
+      "specFile": "specs/gg/skill.md",
+      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
+      "specNumber": "1"
+    },
+    {
+      "specFile": "specs/gg/skill.md",
+      "specHash": "90644af94bb2bd4c4ac9eeb7a8dcca6feb94a5a714e67d2444700529f3468630",
+      "specNumber": "1.1"
+    },
+    {
+      "specFile": "specs/gg/state.md",
+      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
+      "specNumber": "1"
+    },
+    {
+      "specFile": "specs/gg/state.md",
+      "specHash": "379574f1fb3ef808531f9cb145dfc211b1f72833e6298943d1fb132cd4edec51",
+      "specNumber": "1.1"
+    },
+    {
+      "specFile": "specs/gg/state.md",
+      "specHash": "3be860efcfc0a6bb0dc64818a62e3275dfa0cbe6448564a1791857d19616d76d",
+      "specNumber": "1.2"
+    },
+    {
+      "specFile": "specs/gg/state.md",
+      "specHash": "cce2a467ac747edb87853fe17cbacf90d7825f00125fa6ccf988ca73671cef94",
+      "specNumber": "2"
+    },
+    {
+      "specFile": "specs/gg/state.md",
+      "specHash": "54d73856e1e88870952348746a6bf0dcdf0468f68da78ed553790cd4c8eee296",
+      "specNumber": "2.1"
+    },
+    {
+      "specFile": "specs/gg/state.md",
+      "specHash": "c3fd61094eb91632c8d4a1d25add92e241dfdc4177a0c9c884db306898a9f3a7",
+      "specNumber": "3"
+    },
+    {
+      "specFile": "specs/gg/state.md",
+      "specHash": "a5b92e906549c72201d661009f3378862e967e4d599701df8defda61123e36cc",
+      "specNumber": "3.1"
+    },
+    {
+      "specFile": "specs/gg/state.md",
+      "specHash": "72d3aab65d49f4da59b09c9e7d4eea2d7a2b0e5c61943dd90e3bba035d7cd0a8",
+      "specNumber": "3.1.1"
+    },
+    {
+      "specFile": "specs/gg/state.md",
+      "specHash": "5eaddcb1c6b372c0a6b666641651a56e11a82eae68645f55d9db60ca55088433",
+      "specNumber": "3.2"
+    },
+    {
+      "specFile": "specs/gg/state.md",
+      "specHash": "51ed87606580b08c65fa624af07d035c472080c192a46194017c2f42018a43ee",
+      "specNumber": "3.3"
+    },
+    {
+      "specFile": "specs/gg/state.md",
+      "specHash": "20c1066482df4ba740c4668bea678a6653cc89f1a1c5defd3ba1c17f5f5e181d",
+      "specNumber": "3.3.1"
+    },
+    {
+      "specFile": "specs/gg/state.md",
+      "specHash": "ec3afbe9519a33613c6c49712a0b3a11f8b03c68990b6ebc406d3f830a99e2d4",
+      "specNumber": "3.3.2"
+    },
+    {
+      "specFile": "specs/gg/state.md",
+      "specHash": "cd0bfb524a68ca63fed3a20ab4f4bea1233d601cf3298ee8df636b7b16f541e0",
+      "specNumber": "3.3.3"
+    },
+    {
+      "specFile": "specs/make/build.md",
+      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
+      "specNumber": "1"
+    },
+    {
+      "specFile": "specs/make/build.md",
+      "specHash": "d2515cc5c0ba3bf8a61de64a80e3cdaa1173896715eab47ade25155f8f03d020",
+      "specNumber": "1.1"
+    },
+    {
+      "specFile": "specs/make/test.md",
+      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
+      "specNumber": "1"
+    },
+    {
+      "specFile": "specs/make/test.md",
+      "specHash": "db37d3386b1df6d6f7bc5d97e49ff5422ddefd797a060b9ea77a5422a95de751",
+      "specNumber": "1.1"
+    },
+    {
+      "specFile": "specs/specs.md",
+      "specHash": "792138ae9155773cf7c780caa8a128326aa0b7e1509f3918790b874c9ab0e1aa",
+      "specNumber": "1"
+    },
+    {
+      "specFile": "specs/specs.md",
+      "specHash": "1223bc4208c3cbfb9112e3711dcdef1df2972568ff06199011ac812f2b1607f4",
+      "specNumber": "1.1"
+    },
+    {
+      "specFile": "specs/specs.md",
+      "specHash": "7654ee4045a7eaa07d109bdd9c65e86f0bfb359f054bfdfd14957268bedcec1b",
+      "specNumber": "1.2"
+    },
+    {
+      "specFile": "specs/specs.md",
+      "specHash": "6d58babc77dbd11468de176c93ada6b3efee486ff4dd9a368da89c650950e7cf",
+      "specNumber": "1.3"
+    },
+    {
+      "specFile": "specs/specs.md",
+      "specHash": "ff49413af41be92e7a7a995f97a2708ac4820d465f2a21f43c3e8b523fac7313",
+      "specNumber": "1.4"
+    },
+    {
+      "specFile": "specs/specs.md",
+      "specHash": "39a9b5a02f89827f64f3119bf88498f5e82c3b5112ee71d01baec59d4f80d68d",
+      "specNumber": "1.5"
+    },
+    {
+      "specFile": "specs/specs.md",
+      "specHash": "8301cbd8eb2ce9cc7514e0764c45119eb438f618180845e62ef23dce09313a44",
+      "specNumber": "1.6"
+    },
+    {
+      "specFile": "specs/specs.md",
+      "specHash": "5bcfb6276c0d6f25f8e16b3075975b33f4c6714ca338e1ac1bc8872bde54715d",
+      "specNumber": "1.7"
+    },
+    {
+      "specFile": "specs/specs.md",
+      "specHash": "f2b046833b50f218c8096f837d2d620bf1b843fe3fc34c8086369ead97e2ed8a",
+      "specNumber": "1.8"
+    },
+    {
+      "specFile": "specs/specs.md",
+      "specHash": "8743c2666a5c4e6add26ea7d1d1e1b93eaebf7c1e28041bb2a652617d20c3f4c",
+      "specNumber": "1.9"
+    },
+    {
+      "specFile": "specs/specs.md",
+      "specHash": "48c226fca595c395c742e5692728cdd3c213139a89a729c26169f78f7a111108",
+      "specNumber": "1.10"
+    },
+    {
+      "specFile": "specs/specs.md",
+      "specHash": "6d90bb5e0494287661016a9654b3d3f90f164bad27794ffb7a3dceff81cdc8a4",
+      "specNumber": "2"
+    },
+    {
+      "specFile": "specs/specs.md",
+      "specHash": "28453c31f4aacd83b26267528abe0226ca7d2f117384801c3b6e8f13d731e170",
+      "specNumber": "2.1"
+    },
+    {
+      "specFile": "specs/specs.md",
+      "specHash": "0d5bc332438adb24b82bae85f9e5b77ec4dbd1d8717c1d31a26745831b0dadda",
+      "specNumber": "2.1.1"
+    },
+    {
+      "specFile": "specs/specs.md",
+      "specHash": "358f1929ecb35fb0caaa50bc0761d109b627819fb524ffad09ea041dc7c66da7",
+      "specNumber": "2.1.2"
+    },
+    {
+      "specFile": "specs/specs.md",
+      "specHash": "413d93a684848582cd5f29e91d9028ac123261c1a511c8b97002cc3252b47d0c",
+      "specNumber": "2.1.3"
+    },
+    {
+      "specFile": "specs/specs.md",
+      "specHash": "82c401dda35e906d11367806d9f8aebfa7fdd7efdc24c4e014680da488bd90bc",
+      "specNumber": "2.1.4"
+    },
+    {
+      "specFile": "specs/specs.md",
+      "specHash": "c52ae402d32acdd1777f8e8e0e05d2a13e1300868dc3d79ae55777b74e02ef18",
+      "specNumber": "2.1.5"
+    },
+    {
+      "specFile": "specs/specs.md",
+      "specHash": "f6cb46aa7d801cd14bbc64a11043052527174d0a8f9d5e54f8c85fcd784e50d5",
+      "specNumber": "2.1.6"
+    }
+  ]
+}
