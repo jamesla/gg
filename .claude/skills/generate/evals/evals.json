@@ -61,7 +61,7 @@
       "expected_output": "The report ends with one summary line: `Generate: success.` or `Generate: failure.` followed by the counts of specs generated, files changed, scenarios passed, scenarios failed and iterations.",
       "assertions": [
         "The last line of the output matches `Generate: <success|failure>. <n> specs generated, <n> files changed, <n> scenarios passed, <n> failed, <n> iterations.` with numbers in place of each <n>",
-        "The result is success only when every scenario passes and `make build` succeeds, otherwise failure",
+        "The result is success only when every scenario passes, `make build` succeeds and `make evals` passes, otherwise failure",
         "The iterations counted are the runs of the bdds"
       ]
     },
@@ -75,6 +75,19 @@
         "Every message before the summary is one plain sentence on a single line, with no headings, lists or code fences",
         "Each blocker, each spec item not covered and each spec suggestion is its own message",
         "The final message is only the summary line, not in a code fence"
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Runs the evals until they pass",
+      "spec": "4.5",
+      "prompt": "Generate the project from its specs and make sure the evals pass.",
+      "expected_output": "Once `make build` succeeds, `make evals` is run; on failure src is fixed, the bdds and build are rerun, and `make evals` is rerun until it passes.",
+      "assertions": [
+        "Runs `make evals` only after `make build` succeeds",
+        "On an evals failure, fixes src and reruns the bdds, the build and `make evals` until `make evals` passes",
+        "Stops and reports when the same evals failure survives three attempts",
+        "Reports the evals result before the summary"
       ]
     }
   ]

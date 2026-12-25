@@ -15,6 +15,7 @@ These apply where the specs are silent. If a spec says otherwise, the spec wins.
 - bdd runner: cucumber-rs, entry point `tests/bdd/main.rs` with `harness = false` in `Cargo.toml`
 - run command: `nix develop -c cargo test`
 - build command: `make build`
+- evals command: `make evals`
 
 ## Steps
 
@@ -50,7 +51,11 @@ Run the bdds. On failure, read the output, fix, and rerun. Repeat until every sc
 
 Once every scenario passes, build the code. On failure, fix src and go back to step 4. Stop and report when the same build failure survives three attempts.
 
-### 6. Report
+### 6. Evals
+
+Once the build succeeds, run the evals. On failure, read the output, fix src, and go back to step 4. Repeat until `make evals` passes. Stop and report when the same evals failure survives three attempts.
+
+### 7. Report
 
 Report in messages, while you work and at the end. `gg generate` shows each message as a progress line, so:
 
@@ -61,6 +66,7 @@ Report in messages, while you work and at the end. `gg generate` shows each mess
 Before the summary, say in this order:
 
 - the build result and where the build output is
+- the evals result
 - the scenarios passing out of the total
 - each spec item not covered, with the reason
 - each spec suggestion: the spec item to fix or add when the specs are wrong or incomplete
@@ -72,7 +78,7 @@ The last line of the report is this summary, with nothing after it:
 Generate: <success|failure>. <n> specs generated, <n> files changed, <n> scenarios passed, <n> failed, <n> iterations.
 ```
 
-- the result is `success` only when every scenario passes and `make build` succeeds, otherwise `failure`
+- the result is `success` only when every scenario passes, `make build` succeeds and `make evals` passes, otherwise `failure`
 - specs generated: the spec files whose bdds or src were written or updated in this run
 - files changed: the files written or updated in this run
 - scenarios passed and failed: the counts from the last run of the bdds

@@ -49,7 +49,7 @@ Read every `specs/**/*.md` in full, then compare each item to lint against every
 3. **Draft a fix** for each kept item: the single line to replace the item with, or an empty string to delete the item.
 4. **Check each fix 5 times.** In each run, read the specs with the fix in place of the item and run the checks on the replaced item (for a deletion: on the items it touched). A run passes when it flags nothing.
 5. **Suggest a fix only when at least 4 of its 5 runs pass.** Otherwise redraft it and check it again, up to 3 drafts. An item with no passing fix is left out of the output.
-6. **Retry where necessary.** A run that fails or returns nothing usable is run again, so every vote counts 5 runs. Output the Stop hook rejects is corrected and returned again.
+6. **Retry where necessary.** A run that fails or returns nothing usable is run again, so every vote counts 5 runs. Output the schema hook rejects is corrected and returned again.
 7. Return the result in the format below.
 
 ## Output
@@ -62,7 +62,7 @@ Your final message is the result and nothing else: one JSON array matching the s
   - `specNumber`: number of the offending item within the file, e.g. `1.2.1`
   - `suggestedFix`: the line to replace the item with; empty to delete the item
 
-A Stop hook, run by the gg binary, validates the output against the schema. If it rejects the output, fix the output and return it again.
+A hook run by the gg binary validates the output against the schema: `gg lint` checks it itself, and a Stop hook does when claude runs the skill. If it rejects the output, it says why: fix the output and return it again.
 
 ## Rules
 
