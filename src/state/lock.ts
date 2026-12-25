@@ -89,12 +89,10 @@ export function snapshot(root: string): Item[] {
   return files.flatMap((file) => items(file, read(join(root, file)) ?? ""));
 }
 
-/** What a spec item is next to the lockfile, as `gg state show` names it. */
+/** What a spec item is next to the lockfile, as `gg state ls` names it. */
 const UNCHANGED = "unchanged";
 const MODIFIED = "modified";
 const ADDED = "added";
-/** The columns of the table `gg state show` shows. */
-const COLUMNS = ["SPEC FILE", "NUMBER", "STATE"] as const;
 
 /**
  * The items the lockfile of the project directory `root` holds. A lockfile that is
@@ -198,13 +196,13 @@ export function rm(root: string, file: string, number: string): string | undefin
 }
 
 /**
- * `gg state show`: the lockfile of the project directory `root` next to its specs, as a
- * table with a row per spec item: `unchanged` when the lockfile holds the item as it is
- * now, `modified` when it holds it as it was and `added` when it does not hold it. Only
- * the added and modified items have a row, unless `all`: the unchanged ones then come
- * after them, a blank line apart. A summary counting each state ends the table.
+ * `gg state ls`: each spec item of the project directory `root` next to the lockfile, as
+ * `<spec file>:<number>` and its state: `unchanged` when the lockfile holds the item as it
+ * is now, `modified` when it holds it as it was and `added` when it does not hold it. Only
+ * the added and modified items are listed, unless `all`: the unchanged ones then come
+ * after them, a blank line apart. A summary counting each state ends the list.
  */
-export function show(root: string, all: boolean): string {
+export function ls(root: string, all: boolean): string {
   const held = entries(root);
   const state = (item: Item) => {
     if (!held.some((entry) => same(entry, item))) {
@@ -214,19 +212,15 @@ export function show(root: string, all: boolean): string {
   };
   const rows = snapshot(root)
     .sort(order)
-    .map((item) => ({ item, state: state(item) }));
-  const width = (column: 0 | 1, cell: (item: Item) => string) =>
-    Math.max(COLUMNS[column].length, ...rows.map((row) => cell(row.item).length));
-  const [files, numbers] = [width(0, (item) => item.file), width(1, (item) => item.number)];
-  const row = (file: string, number: string, state: string) =>
-    `${file.padEnd(files)}  ${number.padEnd(numbers)}  ${state}\n`;
-  const count = (of: string) => rows.filter((row) => row.state === of).length;
+    .map((item) => ({ name: `${item.file}:${item.number}`, state: state(item) }));
+  const listed = rows.filter((row) => all || row.state !== UNCHANGED);
+  const width = Math.max(0, ...listed.map((row) => row.name.length));
   const group = (unchanged: boolean) =>
-    rows
+    listed
       .filter((row) => (row.state === UNCHANGED) === unchanged)
-      .map((found) => row(found.item.file, found.item.number, found.state))
+      .map((row) => `${row.name.padEnd(width)}  ${row.state}\n`)
       .join("");
-  const groups = [row(...COLUMNS) + group(false), all ? group(true) : ""];
+  const count = (of: string) => rows.filter((row) => row.state === of).length;
   const summary = `${count(MODIFIED)} ${MODIFIED}, ${count(ADDED)} ${ADDED}, ${count(UNCHANGED)} ${UNCHANGED}\n`;
-  return [...groups.filter((group) => group !== ""), summary].join("\n");
+  return `\n${[group(false), group(true), summary].filter((part) => part !== "").join("\n")}`;
 }

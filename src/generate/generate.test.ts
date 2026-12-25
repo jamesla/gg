@@ -14,7 +14,7 @@ test("the instructions of a skill are its file without the frontmatter", () => {
   expect(instructions("---\nname: a\ndescription: b\n---\n\n# a\n\ndo it\n")).toBe("# a\n\ndo it");
   expect(instructions("# a\n---\nb\n---\n")).toBe("# a\n---\nb\n---");
   expect(instructions(GENERATE_SKILL)).toStartWith("# generate\n\nFlow: specs -> bdd -> src.");
-  expect(GENERATE_SKILL).toBe(readFileSync(join(import.meta.dir, "../../.claude/skills/generate/SKILL.md"), "utf8"));
+  expect(GENERATE_SKILL).toBe(readFileSync(join(import.meta.dir, "skill/SKILL.md"), "utf8"));
 });
 
 test("each line the agent says is a point, and the summary comes after the points", () => {
@@ -75,7 +75,7 @@ test("generate fails when the agent fails", async () => {
 test("generate refuses while specs are added or modified, unless forced", async () => {
   const [agent, root] = [agentSaying(["done"]), project()];
   add(root, "specs/a.md", "1");
-  const why = "gg: refusing to generate: 1 added or modified specs have not passed lint (see `gg state show`). Run `gg lint` first.\n";
+  const why = "gg: refusing to generate: 1 added or modified specs have not passed lint (see `gg state ls`). Run `gg lint` first.\n";
   expect(await run(agent, root)).toEqual({ code: 1, out: "", err: why });
   expect(agent.tasks).toEqual([]);
   expect(await run(agent, root, { force: true })).toMatchObject({ code: 0, out: "⏺ done\n" });

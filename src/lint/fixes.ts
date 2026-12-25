@@ -148,16 +148,16 @@ export function offending(fix: Fix, content: string): string | undefined {
 }
 
 /**
- * The fix as lint shows it: what will happen to which item, then the offending line
- * marked with the symbol of the action and, when it is replaced, the line replacing it.
+ * The fix as lint shows it, as specs/lint/output.tpl does: what will happen to which item
+ * then, when it is replaced, the offending line marked ~ and the line replacing it.
  */
 export function show(fix: Fix, offending: string | undefined): string {
   const { file, number } = fix;
-  const line = (offending ?? MISSING).trim();
   const suggested = fix.suggested.trim();
   if (suggested === "") {
-    return `  # ${file} ${number} will be deleted\n  - ${line}\n`;
+    return `  # ${file} ${number} will be deleted\n`;
   }
+  const line = (offending ?? MISSING).trim();
   return `  # ${file} ${number} will be replaced\n  ~ ${line}\n    -> ${suggested}\n`;
 }
 

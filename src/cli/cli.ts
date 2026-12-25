@@ -3,7 +3,8 @@
 
 import { Crust } from "crustjs";
 import { help, renderHelp } from "crustjs/extensions";
-import { buildCommandDocumentation, type CommandSnapshot } from "crustjs/tooling";
+import { skills } from "crustjs/skills";
+import type { CommandSnapshot } from "crustjs/tooling";
 
 import type { Agent } from "../agent/agent";
 import { apply } from "../apply/apply";
@@ -16,12 +17,15 @@ import type { Write } from "../agent/log";
 import { init } from "../init/init";
 import { Keys, lintSpecs } from "../lint/lint";
 import { scaffold } from "../scaffold/scaffold";
-import { render } from "../skill/skill";
+import type { Run } from "../test/run";
+import { type Suite, SUITES, test } from "../test/test";
 
 /** Environment variable naming the model gg's agent thinks with, as `<provider>/<id>`; config lives in the environment. */
 const MODEL_ENV = "GG_MODEL";
 /** Environment variable naming the directory of pi's settings, models and credentials. */
 const AGENT_DIR_ENV = "PI_CODING_AGENT_DIR";
+/** Environment variable naming the oauth token endpoint `gg auth` exchanges its code at, in place of anthropic's. */
+const TOKEN_URL_ENV = "GG_ANTHROPIC_TOKEN_URL";
 /** Environment variable naming the project directory, as claude sets it for its hooks. */
 const PROJECT_DIR_ENV = "CLAUDE_PROJECT_DIR";
 
@@ -62,10 +66,14 @@ const NAME = { name: "arg", type: "string", required: true, description: "name o
 const SPEC_FILE = { name: "spec-file", type: "string", required: true, description: "path of the spec file, relative to the project root" } as const;
 const SPEC_NUMBER = { name: "spec-number", type: "string", required: true, description: "number of the item within the file" } as const;
 
-/** gg's command line. `agent` is what `gg generate` and `gg lint` run their skills with. */
-export function cli(agent: Agent) {
+/**
+ * gg's command line. `agent` is what `gg generate` and `gg lint` run their skills with,
+ * `run` what `gg test` runs the project's suites with.
+ */
+export function cli(agent: Agent, run: Run) {
   return new Crust("gg", { description: "spec driven development tool" })
-    .extend(help())
+    // `gg skills install` links gg's skill, generated from its commands, for agents to use gg.
+    .extend(help(), skills())
     .action((context) => usage(context.rootCommand, ["gg"], context))
     .command(
       "apply",
@@ -87,7 +95,7 @@ export function cli(agent: Agent) {
       (command) =>
         command.action(async ({ stdin, stdout, stderr, exitCode }) => {
           const lines = new Lines(stdin.stream());
-          exitCode(await auth(config(AGENT_DIR_ENV), lines, stdout.write, stderr.write));
+          exitCode(await auth(config(AGENT_DIR_ENV), lines, stdout.write, stderr.write, config(TOKEN_URL_ENV)));
           await lines.close();
         }),
     )
@@ -145,14 +153,14 @@ export function cli(agent: Agent) {
             await keys.close();
           }),
     )
-    .command(
-      "scaffold",
-      { description: "scaffolds a new feature: creates the document specs/<arg>.md to write the feature's specs in" },
-      (command) =>
-        command.args(NAME).action((context) => changed(scaffold(process.cwd(), context.args.arg), context)),
-    )
-    .command("skill", { description: "outputs gg's command line as a skill, for an llm to use gg" }, (command) =>
-      command.action(({ rootCommand, stdout }) => stdout.write(render(buildCommandDocumentation(rootCommand, ["gg"])))),
+    .command("scaffold", { description: "scaffolds new parts of a gg project" }, (scaffolds) =>
+      scaffolds
+        .action((context) => usage(context.command, ["gg", "scaffold"], context))
+        .command(
+          "feature",
+          { description: "scaffolds a new feature: creates the document specs/<arg>.md, from the feature template, to write the feature's specs in" },
+          (command) => command.args(NAME).action((context) => changed(scaffold(process.cwd(), context.args.arg), context)),
+        ),
     )
     .command("state", { description: "manages the state of the specs: the lockfile specs.lock" }, (state) =>
       state
@@ -168,16 +176,31 @@ export function cli(agent: Agent) {
             .action((context) => changed(lock.rm(process.cwd(), context.args["spec-file"], context.args["spec-number"]), context)),
         )
         .command(
-          "show",
+          "ls",
           {
             description:
-              "shows the state of the specs next to the lockfile as a table: the added and modified specs, then a summary",
+              "lists each spec item's state against the lockfile: the added and modified items, then a summary",
           },
           (command) =>
             command
-              .flags({ all: { type: "boolean", description: "also shows the unchanged specs" } })
-              .action(({ flags, stdout }) => stdout.write(lock.show(process.cwd(), flags.all ?? false))),
+              .flags({ all: { type: "boolean", description: "also lists the unchanged items" } })
+              .action(({ flags, stdout }) => stdout.write(lock.ls(process.cwd(), flags.all ?? false))),
         ),
+    )
+    .command(
+      "test",
+      { description: "runs the project's unit tests, bdds and evals, and shows their results as a table, what failed, then a summary" },
+      (command) =>
+        command
+          .flags({
+            evals: { type: "boolean", description: "runs just the evals" },
+            bdd: { type: "boolean", description: "runs just the bdds" },
+            unit: { type: "boolean", description: "runs just the unit tests" },
+          })
+          .action(async ({ flags, stdout, exitCode }) => {
+            const only = SUITES.filter((suite: Suite) => flags[suite] === true);
+            exitCode(await test(run, process.cwd(), only, stdout.write));
+          }),
     )
     .command("hook", { description: "runs a claude hook of the project on the hook input on stdin", hidden: true }, (hook) =>
       hook

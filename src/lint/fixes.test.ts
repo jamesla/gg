@@ -101,8 +101,8 @@ test("show marks a replacement with both lines and a deletion with the deleted l
   expect(show(simple("- 1.1 one"), "- 1.1 one thing")).toBe(
     "  # specs/a.md 1.1 will be replaced\n  ~ - 1.1 one thing\n    -> - 1.1 one\n",
   );
-  expect(show(simple(""), "- 1.1 one thing")).toBe("  # specs/a.md 1.1 will be deleted\n  - - 1.1 one thing\n");
-  expect(show(fixOf("a.md", "2", ""), undefined)).toBe("  # a.md 2 will be deleted\n  - (not found)\n");
+  expect(show(simple(""), "- 1.1 one thing")).toBe("  # specs/a.md 1.1 will be deleted\n");
+  expect(show(fixOf("a.md", "2", ""), undefined)).toBe("  # a.md 2 will be deleted\n");
   expect(show(fixOf("a.md", "1.1.1", "  - 1.1.1 b"), "  - 1.1.1 a  ")).toBe(
     "  # a.md 1.1.1 will be replaced\n  ~ - 1.1.1 a\n    -> - 1.1.1 b\n",
   );

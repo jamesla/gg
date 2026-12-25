@@ -7,6 +7,7 @@ import { tempDir } from "../../tests/unit/helpers";
 import type { Agent, Task } from "../agent/agent";
 import { SPECS, SPECS_FILE } from "../init/init";
 import { scaffoldContent } from "../scaffold/scaffold";
+import type { Run } from "../test/run";
 import { cli } from "./cli";
 
 const tasks: Task[] = [];
@@ -20,9 +21,18 @@ const agent: Agent = async (task, watcher) => {
   return { failure: undefined, output: said };
 };
 
+/** The programs `gg test` ran, each as its command line. */
+const ran: string[] = [];
+/** Runs no program: each suite passes one test. */
+const fakeRun: Run = async (command, args) => {
+  ran.push([command, ...args].join(" "));
+  const stdout = args[0] === "src/test/evals.ts" ? "EVAL  RESULT  DESCRIPTION\n2.1  passed  a\n" : " 1 pass\n 0 fail\n";
+  return { code: 0, stdout, stderr: "" };
+};
+
 /** Runs gg in the project directory `cwd`, configured by `env`, with `stdin`. */
 function gg(argv: string[], cwd = tempDir(), options: { env?: Record<string, string>; stdin?: string } = {}) {
-  return captureExecute(cli(agent), argv, { cwd, env: options.env ?? {}, stdin: options.stdin });
+  return captureExecute(cli(agent, fakeRun), argv, { cwd, env: options.env ?? {}, stdin: options.stdin });
 }
 
 /** A project directory whose specs hold three items. */
@@ -79,6 +89,12 @@ test("auth signs in with pi's credentials in the directory named in the environm
   expect(ran.exitCode).toBe(1);
   expect(ran.stdout).toStartWith("Sign in to Anthropic (Claude Pro/Max):\n\n  https://claude.ai/oauth/authorize?");
   expect(ran.stderr).toBe("gg: failed to authenticate: nothing was entered\n");
+  const env = { PI_CODING_AGENT_DIR: agentDir, GG_ANTHROPIC_TOKEN_URL: "http://127.0.0.1:1/v1/oauth/token" };
+  const elsewhere = await gg(["auth"], tempDir(), { env, stdin: "a-code\n" });
+  expect(elsewhere.exitCode).toBe(1);
+  expect(elsewhere.stderr).toContain("url=https://platform.claude.com/v1/oauth/token");
+  // Nothing listens at port 1: the code was sent there, not to anthropic.
+  expect(elsewhere.stderr).toContain("ECONNREFUSED");
 });
 
 test("init creates the specs and scaffold the document of a feature", async () => {
@@ -86,14 +102,17 @@ test("init creates the specs and scaffold the document of a feature", async () =
   expect(await gg(["init"], root)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
   expect(readFileSync(join(root, SPECS_FILE), "utf8")).toBe(SPECS);
   expect(await gg(["init"], root)).toEqual({ exitCode: 1, stdout: "", stderr: "gg: specs/specs.md already exists\n" });
-  expect(await gg(["scaffold", "hello"], root)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+  expect(await gg(["scaffold", "feature", "hello"], root)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
   expect(readFileSync(join(root, "specs/hello.md"), "utf8")).toBe(scaffoldContent("hello"));
-  expect(await gg(["scaffold", "feature"], root)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+  expect(await gg(["scaffold", "feature", "feature"], root)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
   expect(readFileSync(join(root, "specs/feature.md"), "utf8")).toBe(scaffoldContent("feature"));
-  const invalid = await gg(["scaffold", "a.b"], root);
+  const invalid = await gg(["scaffold", "feature", "a.b"], root);
   expect(invalid).toMatchObject({ exitCode: 1, stdout: "" });
   expect(invalid.stderr).toStartWith('gg: "a.b" is not a name to scaffold');
-  expect(await gg(["scaffold"], root)).toMatchObject({ exitCode: 2, stdout: "" });
+  expect(await gg(["scaffold", "feature"], root)).toMatchObject({ exitCode: 2, stdout: "" });
+  const scaffolds = await gg(["scaffold"], root);
+  expect(scaffolds).toMatchObject({ exitCode: 2, stdout: "" });
+  expect(scaffolds.stderr).toContain("  feature ");
 });
 
 test("lint runs the agent, configured through the environment, and reviews its fixes with --fix", async () => {
@@ -115,14 +134,14 @@ test("lint runs the agent, configured through the environment, and reviews its f
   said = "done";
 });
 
-test("state add, rm and show manage the lockfile", async () => {
+test("state add, rm and ls manage the lockfile", async () => {
   const root = specsProject();
   expect(await gg(["state", "add", "specs/a.md", "1"], root)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-  const drifted = "SPEC FILE   NUMBER  STATE\nspecs/a.md  2       added\nspecs/a.md  3       added\n";
+  const drifted = "\nspecs/a.md:2  added\nspecs/a.md:3  added\n";
   const summary = "\n0 modified, 2 added, 1 unchanged\n";
-  expect(await gg(["state", "show"], root)).toEqual({ exitCode: 0, stdout: `${drifted}${summary}`, stderr: "" });
-  const all = `${drifted}\nspecs/a.md  1       unchanged\n${summary}`;
-  expect(await gg(["state", "show", "--all"], root)).toEqual({ exitCode: 0, stdout: all, stderr: "" });
+  expect(await gg(["state", "ls"], root)).toEqual({ exitCode: 0, stdout: `${drifted}${summary}`, stderr: "" });
+  const all = `${drifted}\nspecs/a.md:1  unchanged\n${summary}`;
+  expect(await gg(["state", "ls", "--all"], root)).toEqual({ exitCode: 0, stdout: all, stderr: "" });
   expect(await gg(["state", "add", "specs/a.md", "4"], root)).toEqual({ exitCode: 1, stdout: "", stderr: "gg: specs/a.md 4 is not in the specs\n" });
   expect(await gg(["state", "rm", "specs/a.md", "1"], root)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
   expect(await gg(["state", "rm", "specs/a.md", "1"], root)).toEqual({ exitCode: 1, stdout: "", stderr: "gg: specs/a.md 1 is not in specs.lock\n" });
@@ -131,7 +150,7 @@ test("state add, rm and show manage the lockfile", async () => {
 test("a state command or a hook has to be named, with its arguments", async () => {
   const state = await gg(["state"]);
   expect(state).toMatchObject({ exitCode: 2, stdout: "" });
-  for (const command of ["add", "rm", "show"]) {
+  for (const command of ["add", "rm", "ls"]) {
     expect(state.stderr).toContain(`  ${command} `);
   }
   expect(await gg(["state", "add", "specs/a.md"])).toMatchObject({ exitCode: 2, stdout: "" });
@@ -139,14 +158,6 @@ test("a state command or a hook has to be named, with its arguments", async () =
   expect(hook).toMatchObject({ exitCode: 2, stdout: "" });
   expect(hook.stderr).toContain("prevent-writes");
   expect(hook.stderr).toContain("lint-output");
-});
-
-test("skill outputs the cli as a skill, without its hidden commands", async () => {
-  const { exitCode, stdout, stderr } = await gg(["skill"]);
-  expect({ exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
-  expect(stdout).toStartWith("---\nname: gg\ndescription: spec driven development tool. ");
-  expect(stdout).toContain("\n### `gg state add <spec-file> <spec-number>`\n");
-  expect(stdout).not.toContain("hook");
 });
 
 test("the hooks block what claude may not do, and say why", async () => {
@@ -162,4 +173,18 @@ test("the hooks block what claude may not do, and say why", async () => {
   expect(invalid).toMatchObject({ exitCode: 2, stdout: "" });
   expect(invalid.stderr).toContain("- output is not json");
   expect(await gg(["hook", "lint-output"], root, { stdin: stop("[]") })).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+});
+
+test("test runs the suites its flags name, or every suite", async () => {
+  const all = await gg(["test"]);
+  expect(all).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(all.stdout).toEndWith("Test: success. 3 of 3 suites passed, 2 tests passed, 0 failed.\n");
+  expect(ran.map((line) => line.split(" ").slice(0, 3).join(" "))).toEqual(["bun test", "bun x cucumber-js", "bun src/test/evals.ts"]);
+  ran.length = 0;
+  const some = await gg(["test", "--evals", "--unit"]);
+  expect(some.stdout).toEndWith("Test: success. 2 of 2 suites passed, 2 tests passed, 0 failed.\n");
+  expect(ran).toEqual(["bun test", "bun src/test/evals.ts"]);
+  ran.length = 0;
+  await gg(["test", "--bdd"]);
+  expect(ran.map((line) => line.split(" ").slice(0, 3).join(" "))).toEqual(["bun x cucumber-js"]);
 });

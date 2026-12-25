@@ -3,16 +3,16 @@ import { chmodSync, existsSync, readFileSync, statSync, writeFileSync } from "no
 import { join } from "node:path";
 
 import { pressed, sink, tempDir } from "../../tests/unit/helpers";
-import { answer, auth, Lines, shown } from "./auth";
+import { answer, auth, Lines, redirect, shown, TOKEN_URL } from "./auth";
 
 /** Restores the fetch a test watched or replaced. */
 let fetched: ReturnType<typeof spyOn<typeof globalThis, "fetch">> | undefined;
 afterEach(() => fetched?.mockRestore());
 
 /** Runs `gg auth` with pi's directory `agentDir`, the user entering `entered`. */
-async function run(agentDir: string, entered: string) {
+async function run(agentDir: string, entered: string, tokenUrl?: string) {
   const [out, err] = [sink(), sink()];
-  const code = await auth(agentDir, new Lines(pressed(entered)), out.write, err.write);
+  const code = await auth(agentDir, new Lines(pressed(entered)), out.write, err.write, tokenUrl);
   return { code, stdout: out.text(), stderr: err.text() };
 }
 
@@ -66,6 +66,40 @@ test("signing in stores the credentials where only their owner can read them, an
   const [url, request] = fetched.mock.calls[0] as [string, { body: string }];
   expect(url).toBe("https://platform.claude.com/v1/oauth/token");
   expect(JSON.parse(request.body)).toMatchObject({ grant_type: "authorization_code", code: "a-code" });
+});
+
+test("a redirected fetch sends what it would send to one url to another, and everything else where it was going", async () => {
+  const calls: [unknown, unknown][] = [];
+  const fetcher = (async (input: unknown, init: unknown) => {
+    calls.push([input instanceof Request ? `request ${input.method} ${input.url}` : input, init]);
+    return new Response("");
+  }) as unknown as typeof fetch;
+  const redirected = redirect(fetcher, "https://a.example/token", "http://127.0.0.1:1/token");
+  const init = { method: "POST" };
+  await redirected("https://a.example/token", init);
+  await redirected(new URL("https://a.example/token"));
+  await redirected(new Request("https://a.example/token", { method: "PUT" }));
+  await redirected("https://b.example/token", init);
+  await redirected(new Request("https://b.example/other"));
+  expect(calls).toEqual([
+    ["http://127.0.0.1:1/token", init],
+    ["http://127.0.0.1:1/token", undefined],
+    ["request PUT http://127.0.0.1:1/token", undefined],
+    ["https://b.example/token", init],
+    ["request GET https://b.example/other", undefined],
+  ]);
+});
+
+test("signing in exchanges the code at the token endpoint it is given, and fetches as before once done", async () => {
+  const tokens = { access_token: "a", refresh_token: "r", expires_in: 3600 };
+  fetched = spyOn(globalThis, "fetch").mockImplementation((async () => new Response(JSON.stringify(tokens))) as unknown as typeof fetch);
+  const before = globalThis.fetch;
+  const ran = await run(tempDir(), "a-code\n", "http://127.0.0.1:1/v1/oauth/token");
+  expect(ran).toMatchObject({ code: 0, stderr: "" });
+  expect(globalThis.fetch).toBe(before);
+  const [url] = fetched.mock.calls[0] as [string];
+  expect(url).toBe("http://127.0.0.1:1/v1/oauth/token");
+  expect(TOKEN_URL).toBe("https://platform.claude.com/v1/oauth/token");
 });
 
 test("signing in fails without a code of this sign in, and stores nothing", async () => {

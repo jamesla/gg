@@ -1,7 +1,7 @@
 // `gg generate`: the generate skill, implemented in code: an agent of the pi sdk is given
 // the skill's instructions and runs them in the project directory.
 
-import generateSkill from "../../.claude/skills/generate/SKILL.md" with { type: "text" };
+import generateSkill from "./skill/SKILL.md" with { type: "text" };
 import type { Agent } from "../agent/agent";
 import { Log, type Write } from "../agent/log";
 import { EXIT_FAILURE, EXIT_OK } from "../cli/exit";
@@ -61,7 +61,7 @@ export async function generate(agent: Agent, root: string, options: Options, out
   const drifted = options.force ? 0 : drift(root).length;
   if (drifted > 0) {
     err(
-      `gg: refusing to generate: ${drifted} added or modified specs have not passed lint (see \`gg state show\`). Run \`gg lint\` first.\n`,
+      `gg: refusing to generate: ${drifted} added or modified specs have not passed lint (see \`gg state ls\`). Run \`gg lint\` first.\n`,
     );
     return EXIT_FAILURE;
   }

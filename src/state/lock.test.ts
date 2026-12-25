@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { tempDir } from "../../tests/unit/helpers";
-import { add, drift, entries, FILE, hash, type Item, items, locked, order, read, reason, rm, save, show, snapshot } from "./lock";
+import { add, drift, entries, FILE, hash, type Item, items, locked, order, read, reason, rm, save, ls, snapshot } from "./lock";
 
 /** A project directory whose specs hold the items of `content`. */
 function project(content: string): string {
@@ -142,26 +142,27 @@ test("rm removes an item from the lockfile", () => {
   expect(numbers(entries(root))).toEqual(["2"]);
 });
 
-test("show is a table of the lockfile next to the specs", () => {
+test("ls lists each item of the specs as it is next to the lockfile", () => {
   const root = project("- 1 a\n- 2 b\n- 4 d\n- 5 e\n");
-  expect(show(tempDir(), true)).toBe("SPEC FILE  NUMBER  STATE\n\n0 modified, 0 added, 0 unchanged\n");
-  const allAdded = `SPEC FILE   NUMBER  STATE
-specs/a.md  1       added
-specs/a.md  2       added
-specs/a.md  4       added
-specs/a.md  5       added
+  expect(ls(tempDir(), true)).toBe("\n0 modified, 0 added, 0 unchanged\n");
+  const allAdded = `
+specs/a.md:1  added
+specs/a.md:2  added
+specs/a.md:4  added
+specs/a.md:5  added
 
 0 modified, 4 added, 0 unchanged
 `;
-  expect(show(root, false)).toBe(allAdded);
-  expect(show(root, true)).toBe(allAdded);
+  expect(ls(root, false)).toBe(allAdded);
+  expect(ls(root, true)).toBe(allAdded);
   save(root, snapshot(root));
+  expect(ls(root, false)).toBe("\n0 modified, 0 added, 4 unchanged\n");
   writeFileSync(join(root, "specs/a.md"), "- 1 a\n- 2 B\n- 3 c\n- 5 e\n");
-  const drifted = "SPEC FILE   NUMBER  STATE\nspecs/a.md  2       modified\nspecs/a.md  3       added\n";
-  const unchanged = "\nspecs/a.md  1       unchanged\nspecs/a.md  5       unchanged\n";
+  const drifted = "\nspecs/a.md:2  modified\nspecs/a.md:3  added\n";
+  const unchanged = "\nspecs/a.md:1  unchanged\nspecs/a.md:5  unchanged\n";
   const summary = "\n1 modified, 1 added, 2 unchanged\n";
-  expect(show(root, false)).toBe(`${drifted}${summary}`);
-  expect(show(root, true)).toBe(`${drifted}${unchanged}${summary}`);
+  expect(ls(root, false)).toBe(`${drifted}${summary}`);
+  expect(ls(root, true)).toBe(`${drifted}${unchanged}${summary}`);
 });
 
 test("items are ordered by file, then by number, part by part", () => {

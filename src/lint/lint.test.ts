@@ -8,7 +8,8 @@ import { instructions } from "../generate/generate";
 import { LINT_PROTECTS } from "../hook/hook";
 import * as lock from "../state/lock";
 import * as lint from "./fixes";
-import { confirm, Keys, LINT_RUNS, LINT_SCHEMA, LINT_SKILL, lintPrompt, lintSpecs } from "./lint";
+import { FEATURE_TEMPLATE } from "../scaffold/scaffold";
+import { confirm, Keys, LINT_FEATURE_TEMPLATE, LINT_RUNS, LINT_SCHEMA, LINT_SKILL, lintPrompt, lintSpecs } from "./lint";
 
 /** An agent whose runs end, in turn, as `runs` says, each after reading a file and saying its output. */
 function agentEnding(...runs: Partial<Done>[]): Agent & { tasks: Task[] } {
@@ -45,7 +46,7 @@ const SUGGESTED = JSON.stringify([
   { specFile: "a.md", specNumber: "3", suggestedFix: "" },
 ]);
 const SHOWN_ONE = "\n  # a.md 1 will be replaced\n  ~ - 1 one\n    -> - 1 ONE\n\nAccept? (y/n) ";
-const SHOWN_THREE = "\n  # a.md 3 will be deleted\n  - - 3 three\n\nAccept? (y/n) ";
+const SHOWN_THREE = "\n  # a.md 3 will be deleted\n\nAccept? (y/n) ";
 
 /** What lint shows of the two fixes in `SUGGESTED`, ending with its summary. */
 function shown(changed: number, rejected: number, ignored: number): string {
@@ -83,16 +84,22 @@ test("the agent is asked to run the lint skill, with its schema, under the lint 
   await lintWithAgent(agent, root, "");
   expect(agent.tasks).toMatchObject([{ cwd: root, prompt: lintPrompt(), model: "fake/fake", agentDir: "/pi", protects: LINT_PROTECTS }]);
   expect(lintPrompt()).toStartWith(`${instructions(LINT_SKILL)}\n\n[schema.json](schema.json):\n\n\`\`\`json\n{`);
-  expect(lintPrompt()).toEndWith(`${LINT_SCHEMA.trim()}\n\`\`\``);
+  expect(lintPrompt()).toContain(`${LINT_SCHEMA.trim()}\n\`\`\`\n\n[feature.tpl](feature.tpl):\n\n\`\`\`\n# <arg>\n`);
+  expect(lintPrompt()).toEndWith(`${LINT_FEATURE_TEMPLATE.trim()}\n\`\`\``);
   const check = agent.tasks[0]?.check;
   expect(check?.("[]")).toBeUndefined();
   expect(check?.("PASS")).toStartWith("lint output must be only a JSON array");
 });
 
 test("the skills gg carries are the project's, as they are", () => {
-  const skill = (file: string) => readFileSync(join(import.meta.dir, "../../.claude/skills/lint", file), "utf8");
+  const skill = (file: string) => readFileSync(join(import.meta.dir, "skill", file), "utf8");
   expect(LINT_SKILL).toBe(skill("SKILL.md"));
   expect(LINT_SCHEMA).toBe(skill("schema.json"));
+  expect(LINT_FEATURE_TEMPLATE).toBe(skill("feature.tpl"));
+});
+
+test("the feature template lint checks feature specs against is the one gg scaffold feature uses", () => {
+  expect(LINT_FEATURE_TEMPLATE).toBe(FEATURE_TEMPLATE);
 });
 
 test("lint shows each fix and applies the accepted ones, without the agent", async () => {

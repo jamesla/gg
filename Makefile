@@ -1,7 +1,10 @@
 build:
 	nix build
 
-evals: build
-	nix develop -c bun evals/e2e.ts
+test: build
+	nix develop -c result/bin/gg test
 
-.PHONY: build evals
+evals: build
+	nix develop -c result/bin/gg test --evals
+
+.PHONY: build test evals

@@ -5,7 +5,8 @@ import { execute } from "crustjs";
 
 import { piAgent } from "./agent/agent";
 import { cli } from "./cli/cli";
+import { run } from "./test/run";
 
 // A compiled binary holds pi's sign in flows itself: pi cannot load them from its files.
 registerBunOAuthFlows();
-await execute(cli(piAgent));
+await execute(cli(piAgent, run));

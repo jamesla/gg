@@ -10,7 +10,8 @@ test("scaffold creates the document of the feature", () => {
   expect(scaffold(root, "my-feature")).toBeUndefined();
   expect(readFileSync(join(root, scaffoldFile("my-feature")), "utf8")).toBe(scaffoldContent("my-feature"));
   expect(scaffoldContent("my-feature")).toBe(
-    "# my-feature\n\nbrief summary of what my-feature does\n\n## 1. requirements\n- 1.1 <does something>\n- 1.2 <does something else>\n",
+    "# my-feature\n\nbrief summary of what my-feature does\n\n## 1. requirements\n- 1.1 <does something>\n- 1.2 <does something else>\n\n" +
+      "## 2. evals\n- 2.1 checks that x happens\n- 2.2 checks that y happens\n\n## 3. options\n- 3.1 optional flag --force\n",
   );
   expect(scaffold(root, "my-feature")).toBe("specs/my-feature.md already exists");
   expect(scaffold(root, "gg/my_2")).toBeUndefined();

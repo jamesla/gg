@@ -1,0 +1,77 @@
+---
+name: lint
+description: Lint the specs in specs/ for contradictions, overlaps, misnumbering, wording that can be simplified and feature specs that do not match the feature template. Returns a JSON array of suggested fixes; an empty array means PASS. Use when the user asks to lint, check, or review the specs.
+allowed-tools: Read Glob Grep Agent Bash(result/bin/gg:*)
+hooks:
+  Stop:
+    - hooks:
+        - type: command
+          command: '"${GG_BIN:-$CLAUDE_PROJECT_DIR/result/bin/gg}" hook lint-output'
+          once: true
+---
+
+# lint
+
+Check the project's specs and return the fixes they need. This skill is read-only: it suggests fixes and never edits specs.
+
+## Input
+
+- No argument: lint every `specs/**/*.md`.
+- With an argument (`$ARGUMENTS`): report findings only for that file or directory, but still read all specs so cross-file findings are caught.
+
+## Drifted specs
+
+`./specs.lock` holds the items that already passed lint, each with a hash of its text. Only items that have drifted from it are linted. Before anything else, from the project root, run:
+
+```
+result/bin/gg state ls
+```
+
+`result/bin/gg` is the gg binary `make build` builds. It prints one row per drifted item, `<spec file>:<number>` then its state, e.g. `specs/a.md:1.2  modified`, then a summary line counting each state. The rows whose state is `added` or `modified` have drifted: these are the **items to lint**. The `unchanged` items have no row and are only counted in the summary: they have passed and have not changed since, and are not linted.
+
+- If no row is `added` or `modified`, nothing has drifted: output `[]` and stop.
+- If the gg binary has not been built yet, every item is an item to lint.
+- Do not work out hashes yourself and do not write the lockfile: `gg lint` updates it.
+
+## Checks
+
+Read every `specs/**/*.md` in full, then compare each item to lint against every existing item, locked or not, within a file and across files. Flag only items to lint: a locked item has passed and is not flagged.
+
+- **Contradiction.** Two items contradict when both cannot be true or both cannot be implemented at once.
+- **Overlap.** An item states, in whole or in part, what another item already states.
+- **Simplification.** An item's wording can be made shorter or clearer without changing its meaning: redundant words, or one item stating two separate requirements.
+- **Misnumbering.** An item's number is already used by an earlier item of its file, is out of sequence, or does not start with the number of the section or item it sits under.
+- **Format.** Every feature spec matches the format of the feature template in [feature.tpl](feature.tpl), where `<arg>` is the feature's name: a `# <name>` title, a one line summary, then the sections `## 1. requirements` and `## 2. evals`, each holding numbered items, and optionally `## 3. options`. Every spec file is a feature spec but `specs/specs.md`, the project's own specs. A feature spec holding an item to lint is checked whole: flag the numbered heading or item where it departs from the template, e.g. `## 2. tests` for `## 2. evals`, with that line as the template has it as its fix. Flag only a line the file has: a departure no line of the file can be rewritten to fix, such as a missing section, is not flagged.
+
+## Steps
+
+1. **Run the checks 5 times.** Every item to lint is checked in each of the 5 runs. Each run is given the items to lint and is independent: it reads the specs afresh and does not see the findings of the other runs. Use one subagent per run when the Agent tool is available, otherwise make 5 separate passes. Each run lists the items it flags as `specFile` + `specNumber`.
+2. **Vote.** Keep an item only when at least 3 of the 5 runs flag it. Drop the rest.
+3. **Draft a fix** for each kept item: the single line to replace the item with, or an empty string to delete the item.
+4. **Check each fix 5 times.** In each run, read the specs with the fix in place of the item and run the checks on the replaced item (for a deletion: on the items it touched). A run passes when it flags nothing.
+5. **Suggest a fix only when at least 4 of its 5 runs pass.** Otherwise redraft it and check it again, up to 3 drafts. An item with no passing fix is left out of the output.
+6. **Retry where necessary.** A run that fails or returns nothing usable is run again, so every vote counts 5 runs. Output the schema hook rejects is corrected and returned again.
+7. Return the result in the format below.
+
+## Output
+
+Your final message is the result and nothing else: one JSON array matching the schema in [schema.json](schema.json). No prose before or after it, no code fence.
+
+- **PASS**: there are no fixes to suggest. Output `[]`.
+- **FAIL**: anything else: one object per offending item:
+  - `specFile`: path of the spec file, relative to the project root, e.g. `specs/features/gg/lint.md`
+  - `specNumber`: number of the offending item within the file, e.g. `1.2.1`
+  - `suggestedFix`: the line to replace the item with; empty to delete the item
+
+A hook run by the gg binary validates the output against the schema: `gg lint` checks it itself, and a Stop hook does when claude runs the skill. If it rejects the output, it says why: fix the output and return it again.
+
+## Rules
+
+- Do not edit any file.
+- One object per item, however many checks flag it.
+- `suggestedFix` is a single line, written as the item is written in the file: same list marker, same indentation.
+- Keep item numbering stable: `suggestedFix` keeps the item's number, unless the item is misnumbered: then it is the item's line with the number it should have.
+- For a contradiction or overlap, suggest a fix for the item that should change. Where it is not clear which item should win, flag both. Between an item to lint and a locked item, the item to lint is the one that changes.
+- Do not add requirements the specs do not already state.
+- An empty spec file is not a finding.
+- Do not flag style alone (casing, punctuation) unless it makes the meaning unclear.

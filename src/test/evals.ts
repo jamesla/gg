@@ -1,0 +1,685 @@
+// The evals of gg: the items of the specs' `evals` sections, run with the built gg binary.
+// `gg test --evals` runs the harness and reads the table of results it ends with.
+
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { dirname, join, relative } from "node:path";
+
+import { numberOf } from "../lint/fixes.ts";
+
+/** The project the evals are of. */
+const PROJECT = join(import.meta.dirname, "../..");
+/** The gg binary `make build` builds: the evals run it, and nothing in its place. */
+const GG = join(PROJECT, "result/bin/gg");
+/** How many times the runthrough runs `gg lint --fix` before giving up on clearing its issues. */
+const LINT_RUNS = 5;
+
+/** The specs of the hello world app the runthrough writes to the scaffolded file. */
+const HELLO_WORLD = `# my-new-feature
+
+prints hello world
+
+## 1. requirements
+- 1.1 running the app prints "hello world"
+
+## 2. evals
+- 2.1 checks that running the app prints "hello world"
+`;
+
+interface Finished {
+  stdout: string;
+  stderr: string;
+  code: number | null;
+}
+
+/**
+ * Runs a command in `cwd` with `input` on its stdin, echoing its output to stderr as it
+ * comes, so that a long run shows its progress. The environment is the harness's own: the
+ * model gg talks to is the real one.
+ */
+function run(command: string, args: string[], cwd: string, input = "", env = process.env): Promise<Finished> {
+  console.error(`$ ${[command, ...args].join(" ")}`);
+  const child = spawn(command, args, { cwd, env });
+  const result = { stdout: "", stderr: "", code: null as number | null };
+  child.stdout.on("data", (chunk) => {
+    result.stdout += chunk;
+    process.stderr.write(chunk);
+  });
+  child.stderr.on("data", (chunk) => {
+    result.stderr += chunk;
+    process.stderr.write(chunk);
+  });
+  child.stdin.on("error", () => {});
+  child.stdin.end(input);
+  return new Promise((resolve, reject) => {
+    child.on("error", reject);
+    child.on("close", (code) => resolve({ ...result, code }));
+  });
+}
+
+/** Runs the gg binary `bin`, and fails unless it exits with 0. */
+async function gg(args: string[], cwd: string, input = "", bin = GG): Promise<Finished> {
+  const finished = await run(bin, args, cwd, input);
+  if (finished.code !== 0) {
+    throw new Error(`gg ${args.join(" ")} exited with ${finished.code}`);
+  }
+  return finished;
+}
+
+/** The template of a spec, e.g. the output `gg generate` shows, as the spec holds it now. */
+function template(path: string): string {
+  return readFileSync(join(PROJECT, path), "utf8");
+}
+
+/** A pattern of a template's text, where each `<placeholder>` stands for some text. */
+function pattern(text: string, placeholders: Record<string, string>): string {
+  const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return escaped.replace(/<[^<>\n]+>/g, (placeholder) => placeholders[placeholder] ?? "");
+}
+
+/**
+ * Checks the output of `gg generate` against specs/generate/output.tpl: lines of
+ * progress, each starting as the template's do, then an empty line and the summary line
+ * of the template, with nothing after it.
+ */
+export function checkGenerateOutput(stdout: string): void {
+  const lines = template("specs/generate/output.tpl").replace(/\n+$/, "").split("\n");
+  const point = (lines[0] ?? "").split(" ")[0] ?? "";
+  const summary = new RegExp(`^${pattern(lines[lines.length - 1] ?? "", { "<n>": "\\d+" })}$`);
+  const output = stdout.replace(/\n$/, "").split("\n");
+  const last = output.pop() ?? "";
+  if (!summary.test(last)) {
+    throw new Error(`the last line is not the template's summary line: ${JSON.stringify(last)}`);
+  }
+  if (output.pop() !== "") {
+    throw new Error("the summary line does not follow an empty line");
+  }
+  const other = output.filter((line) => !line.startsWith(`${point} `));
+  if (output.length === 0 || other.length > 0) {
+    throw new Error(`the output holds lines that are not progress lines: ${JSON.stringify(other)}`);
+  }
+}
+
+/**
+ * Checks the output of `gg test` against specs/test/output.tpl: the template, after
+ * the command line it starts with, with its placeholders filled in and its columns as
+ * wide as their cells.
+ */
+export function checkTestOutput(stdout: string): void {
+  const text = template("specs/test/output.tpl").replace(/^\$ .*\n/, "");
+  const filled = pattern(text, { "<n>": "\\d+", "<scenario name>": ".+", "<eval description>": ".+" });
+  const columns = filled.replace(/(\S) {2,}(?=\S)/g, "$1 {2,}");
+  if (!new RegExp(`^${columns}$`).test(stdout)) {
+    throw new Error(`the output does not match the template: ${JSON.stringify(stdout)}`);
+  }
+}
+
+/**
+ * A project whose suites fail as the template of `gg test` shows: its unit tests pass,
+ * a scenario of each of two bdds fails and so does its eval. It runs its tests with
+ * `make test`, which runs `gg test`, and its suites from the packages of this project.
+ */
+function failingProject(bin: string): string {
+  const root = mkdtempSync(join(tmpdir(), "gg-evals-"));
+  const files: Record<string, string> = {
+    Makefile: `test:\n\t@"${bin}" test\n`,
+    "cucumber.json": JSON.stringify({ default: { paths: ["tests/bdd/features/**/*.feature"], import: ["tests/bdd/main.ts"], strict: true } }),
+    "tests/bdd/main.ts": 'import { Given } from "@cucumber/cucumber";\nGiven("it passes", () => {});\nGiven("it fails", () => {\n  throw new Error("it fails");\n});\n',
+    "tests/bdd/features/gg/lint.feature": "Feature: lint\n\n  Scenario: lints a spec\n    Given it fails\n\n  Scenario: lints nothing\n    Given it passes\n",
+    "tests/bdd/features/gg/state.feature": "Feature: state\n\n  Scenario: shows the state\n    Given it fails\n",
+    "tests/unit/a.test.ts": 'import { expect, test } from "bun:test";\n\ntest("adds", () => expect(1 + 1).toBe(2));\n',
+    "src/test/evals.ts": 'console.log("EVAL  RESULT  DESCRIPTION\\n2.1   failed  verifies the output");\nprocess.exit(1);\n',
+  };
+  for (const [path, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), content);
+  }
+  symlinkSync(join(PROJECT, "node_modules"), join(root, "node_modules"));
+  return root;
+}
+
+/**
+ * The harness's environment, but for what a make that runs the harness passes on: the
+ * project's make runs as a make of its own, not as a sub-make that announces its directory.
+ */
+function topLevel(): NodeJS.ProcessEnv {
+  const { MAKEFLAGS, MAKELEVEL, MFLAGS, MAKEOVERRIDES, ...env } = process.env;
+  return env;
+}
+
+/** A new directory, made with `mktemp -d`, as a user makes one for a new app. */
+async function mktemp(): Promise<string> {
+  const created = await run("mktemp", ["-d"], PROJECT);
+  const dir = created.stdout.trim();
+  if (created.code !== 0 || !existsSync(dir)) {
+    throw new Error("mktemp -d did not create a directory");
+  }
+  return dir;
+}
+
+/** A new app, made with `mktemp`, initialised and with the hello world feature scaffolded and specified. */
+async function helloWorldApp(bin: string): Promise<string> {
+  const dir = await mktemp();
+  await gg(["init"], dir, "", bin);
+  await gg(["scaffold", "feature", "my-new-feature"], dir, "", bin);
+  writeFileSync(join(dir, "specs/my-new-feature.md"), HELLO_WORLD);
+  return dir;
+}
+
+/** The output of `gg generate`, as the runthrough of the hello world app ends with. */
+async function runthrough(bin: string): Promise<string> {
+  const dir = await helloWorldApp(bin);
+  // Each run accepts every fix suggested, until a run suggests none.
+  for (let runs = 0; ; runs++) {
+    if (runs === LINT_RUNS) {
+      throw new Error(`gg lint --fix still suggested fixes after ${LINT_RUNS} runs`);
+    }
+    const linted = await gg(["lint", "--fix"], dir, "y".repeat(100), bin);
+    if (linted.stdout.includes("No fixes suggested.")) {
+      break;
+    }
+  }
+  return (await gg(["generate"], dir, "", bin)).stdout;
+}
+
+/** Initialises a new app in a directory made with mktemp, and checks its specs are created. */
+async function initialised(bin: string): Promise<void> {
+  const dir = await mktemp();
+  await gg(["init"], dir, "", bin);
+  const specs = join(dir, "specs/specs.md");
+  if (!existsSync(specs) || readFileSync(specs, "utf8") !== template("specs/init/specs.md.tpl")) {
+    throw new Error("gg init did not create ./specs/specs.md from its template");
+  }
+}
+
+/** Scaffolds the hello-world feature in a new app, and checks its document is created. */
+async function scaffolded(bin: string): Promise<void> {
+  const dir = await mktemp();
+  await gg(["scaffold", "feature", "hello-world"], dir, "", bin);
+  const document = join(dir, "specs/hello-world.md");
+  const expected = template("specs/scaffold/feature/feature.tpl").replaceAll("<arg>", "hello-world");
+  if (!existsSync(document) || readFileSync(document, "utf8") !== expected) {
+    throw new Error("gg scaffold feature hello-world did not create ./specs/hello-world.md from its template");
+  }
+}
+
+/** The spec of the app the evals of `gg state` manage the state of. */
+const STATE_SPEC = "# a\n- 1.1 one\n- 1.2 two\n- 1.3 three\n";
+
+/** A new app, made with mktemp, whose specs hold the items of STATE_SPEC. */
+async function stateApp(): Promise<string> {
+  const dir = await mktemp();
+  mkdirSync(join(dir, "specs"));
+  writeFileSync(join(dir, "specs/a.md"), STATE_SPEC);
+  return dir;
+}
+
+/** The items the lockfile of the app in `dir` holds, as `<spec file>:<number>`: none when there is no lockfile. */
+function lockedItems(dir: string): string[] {
+  const file = join(dir, "specs.lock");
+  if (!existsSync(file)) {
+    return [];
+  }
+  const { specs } = JSON.parse(readFileSync(file, "utf8")) as { specs: { specFile: string; specNumber: string }[] };
+  return specs.map((spec) => `${spec.specFile}:${spec.specNumber}`);
+}
+
+/** Fails unless the lockfile of the app in `dir` holds `expected`, and nothing else. */
+function checkLocked(dir: string, expected: string[], what: string): void {
+  const locked = lockedItems(dir);
+  if (JSON.stringify(locked) !== JSON.stringify(expected)) {
+    throw new Error(`${what}: the lockfile holds ${JSON.stringify(locked)}, not ${JSON.stringify(expected)}`);
+  }
+}
+
+/** Adds a spec to the lockfile with `gg state add`, and checks the lockfile holds it. */
+async function addedToLock(bin: string): Promise<void> {
+  const dir = await stateApp();
+  await gg(["state", "add", "specs/a.md", "1.1"], dir, "", bin);
+  checkLocked(dir, ["specs/a.md:1.1"], "gg state add specs/a.md 1.1");
+}
+
+/** Removes a spec from the lockfile with `gg state rm`, and checks the lockfile holds only the others. */
+async function removedFromLock(bin: string): Promise<void> {
+  const dir = await stateApp();
+  await gg(["state", "add", "specs/a.md", "1.2"], dir, "", bin);
+  await gg(["state", "add", "specs/a.md", "1.1"], dir, "", bin);
+  await gg(["state", "rm", "specs/a.md", "1.1"], dir, "", bin);
+  checkLocked(dir, ["specs/a.md:1.2"], "gg state rm specs/a.md 1.1");
+}
+
+/**
+ * Lists the state of the specs of an app with an item of each state: 1.1 modified since
+ * it was locked, 1.2 added and 1.3 unchanged. Checks the list is as specs/state/ls/output.tpl
+ * shows it: the added and modified items and, with `all`, the unchanged ones after them.
+ */
+async function listed(bin: string, all: boolean): Promise<void> {
+  const dir = await stateApp();
+  await gg(["state", "add", "specs/a.md", "1.1"], dir, "", bin);
+  await gg(["state", "add", "specs/a.md", "1.3"], dir, "", bin);
+  writeFileSync(join(dir, "specs/a.md"), STATE_SPEC.replace("1.1 one", "1.1 uno"));
+  const { stdout } = all ? await gg(["state", "ls", "--all"], dir, "", bin) : await gg(["state", "ls"], dir, "", bin);
+  const unchanged = all ? "specs/a.md:1.3  unchanged\n\n" : "";
+  const expected = `\nspecs/a.md:1.1  modified\nspecs/a.md:1.2  added\n\n${unchanged}1 modified, 1 added, 1 unchanged\n`;
+  if (stdout !== expected) {
+    throw new Error(`gg state ls${all ? " --all" : ""} listed ${JSON.stringify(stdout)}, not ${JSON.stringify(expected)}`);
+  }
+}
+
+/** Scaffolds a new app with mktemp, adds the hello world feature, and runs `gg apply`, accepting every fix. */
+async function applied(bin: string): Promise<void> {
+  const dir = await helloWorldApp(bin);
+  await gg(["apply"], dir, "y".repeat(100), bin);
+}
+
+/** What the mocked oauth backend was sent, and where it listens. */
+interface Backend {
+  url: string;
+  exchanged: Record<string, unknown>[];
+  close(): void;
+}
+
+/** The tokens the mocked oauth backend exchanges a code for. */
+const TOKENS = { access_token: "mock-access-token", refresh_token: "mock-refresh-token", expires_in: 3600 };
+
+/** A mocked oauth backend: a token endpoint that exchanges any code for TOKENS. */
+function oauthBackend(): Promise<Backend> {
+  const exchanged: Record<string, unknown>[] = [];
+  const server = createServer((request, response) => {
+    let body = "";
+    request.on("data", (chunk) => (body += chunk));
+    request.on("end", () => {
+      exchanged.push(JSON.parse(body || "{}"));
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify(TOKENS));
+    });
+  });
+  return new Promise((resolve) =>
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address() as AddressInfo;
+      resolve({ url: `http://127.0.0.1:${port}/v1/oauth/token`, exchanged, close: () => server.close() });
+    }),
+  );
+}
+
+/**
+ * Signs in with `gg auth` against a mocked oauth backend: the user's browser, sent to
+ * the link gg shows, comes back to gg with a code, which gg exchanges at the backend.
+ * Checks gg succeeds and stores the backend's credentials where only their owner can read them.
+ */
+async function authenticated(bin: string): Promise<void> {
+  const backend = await oauthBackend();
+  const agentDir = mkdtempSync(join(tmpdir(), "gg-evals-pi-"));
+  const env = { ...process.env, PI_CODING_AGENT_DIR: agentDir, GG_ANTHROPIC_TOKEN_URL: backend.url };
+  const child = spawn(bin, ["auth"], { cwd: mkdtempSync(join(tmpdir(), "gg-evals-")), env });
+  let stdout = "";
+  child.stdout.on("data", (chunk) => (stdout += chunk));
+  child.stderr.on("data", (chunk) => process.stderr.write(chunk));
+  const closed = new Promise<number | null>((resolve) => child.on("close", resolve));
+  try {
+    const link = await new Promise<URL>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`gg auth showed no link to sign in at: ${JSON.stringify(stdout)}`)), 10_000);
+      child.stdout.on("data", () => {
+        const found = /https:\/\/\S+\/oauth\/authorize\?\S+/.exec(stdout);
+        if (found) {
+          clearTimeout(timer);
+          resolve(new URL(found[0]));
+        }
+      });
+      child.on("close", () => reject(new Error(`gg auth ended without a link to sign in at: ${JSON.stringify(stdout)}`)));
+    });
+    const back = new URL(link.searchParams.get("redirect_uri") ?? "");
+    back.hostname = "127.0.0.1";
+    back.searchParams.set("code", "mock-code");
+    back.searchParams.set("state", link.searchParams.get("state") ?? "");
+    await fetch(back);
+    child.stdin.end();
+    const code = await closed;
+    if (code !== 0) {
+      throw new Error(`gg auth exited with ${code}`);
+    }
+    if (backend.exchanged[0]?.code !== "mock-code") {
+      throw new Error(`gg auth did not exchange the code at the mocked oauth backend: ${JSON.stringify(backend.exchanged)}`);
+    }
+    const file = join(agentDir, "auth.json");
+    const stored = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")).anthropic : undefined;
+    if (stored?.access !== TOKENS.access_token || stored?.refresh !== TOKENS.refresh_token) {
+      throw new Error("gg auth did not store the credentials of the mocked oauth backend");
+    }
+    if ((statSync(file).mode & 0o777) !== 0o600) {
+      throw new Error("gg auth stored the credentials where others can read them");
+    }
+    if (stdout.includes(TOKENS.access_token) || stdout.includes(TOKENS.refresh_token)) {
+      throw new Error("gg auth showed the credentials");
+    }
+  } finally {
+    child.kill();
+    backend.close();
+  }
+}
+
+/**
+ * Checks the output of `gg lint` against specs/lint/output.tpl, as gg writes it, without
+ * the keys the user pressed: either the fixes it suggests, each as the template shows a
+ * replaced or a deleted item and each followed by its prompt, then the summary; or, when
+ * there is nothing to fix, the template's pass line and a summary of nothing changed.
+ */
+export function checkLintOutput(stdout: string): void {
+  const [fixing = "", passing = ""] = template("specs/lint/output.tpl").split(/\n\n[^\n]*:\n\n/);
+  const example = (text: string) => text.replace(/^\$ .*\n/, "").replace(/^(Accept\? \(y\/n\) )[yn]\n/gm, "$1").replace(/\n*$/, "\n");
+  const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const [intro = ""] = example(fixing).split(/(?=\n {2}# )/);
+  const lastLine = (text: string) => example(text).replace(/\n$/, "").split("\n").pop() ?? "";
+  const summary = escape(lastLine(fixing)).replace(/\d+/g, "\\d+");
+  const block = String.raw`\n  # specs/\S+ \d+(?:\.\d+)* will be (?:replaced\n  ~ .+\n    -> .+|deleted)\n\nAccept\? \(y/n\) `;
+  const [pass = ""] = example(passing).split(/(?=\nLint: )/);
+  const nothing = escape(lastLine(passing)).replace(/\d+(?= previously)/, "\\d+");
+  const fixes = new RegExp(`^${escape(intro)}(?:${block})+\\n${summary}\\n$`);
+  const passes = new RegExp(`^${escape(pass)}\\n${nothing}\\n$`);
+  if (!fixes.test(stdout) && !passes.test(stdout)) {
+    throw new Error(`the output does not match the template: ${JSON.stringify(stdout)}`);
+  }
+}
+
+/** A feature spec, in the format of the feature template, that needs no fix. */
+const GREET = `# greet
+
+prints a greeting
+
+## 1. requirements
+- 1.1 prints "hello world" when run
+
+## 2. evals
+- 2.1 checks that running the app prints "hello world"
+`;
+/** GREET with an item repeating another, which lint suggests a fix for. */
+const GREET_OVERLAP = GREET.replace("when run\n", 'when run\n- 1.2 when run, prints "hello world"\n');
+/** GREET with an item whose wording can be simplified, which lint suggests replacing. */
+const GREET_WORDY = GREET.replace(
+  '- 1.1 prints "hello world" when run',
+  '- 1.1 in the event that the app is run by the user, it then goes on to print out the words "hello world"',
+);
+/** GREET with its evals section headed as the feature template does not head it. */
+const GREET_MISFORMATTED = GREET.replace("## 2. evals", "## 2. tests");
+/** Where the evals of `gg lint` keep the feature spec they lint. */
+const GREET_FILE = "specs/greet.md";
+/** Keys enough to accept, or reject, every fix lint suggests. */
+const ACCEPT = "y".repeat(100);
+const REJECT = "n".repeat(100);
+
+/** A new app, made with mktemp, holding `files`: its spec GREET_FILE, by default with `spec`. */
+async function lintApp(spec: string, files: Record<string, string> = {}): Promise<string> {
+  const dir = await mktemp();
+  for (const [path, content] of Object.entries({ [GREET_FILE]: spec, ...files })) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), content);
+  }
+  return dir;
+}
+
+/** A fix as `gg lint --fix` shows it: its item, and the line replacing it, if it is replaced. */
+interface Shown {
+  file: string;
+  number: string;
+  replacement: string | undefined;
+}
+
+/** The fixes `gg lint --fix` showed. */
+function shownFixes(stdout: string): Shown[] {
+  const found = stdout.matchAll(/^ {2}# (\S+) (\S+) will be (?:replaced\n {2}~ .*\n {4}-> (.*)|deleted)$/gm);
+  return [...found].map(([, file = "", number = "", replacement]) => ({ file, number, replacement }));
+}
+
+/** The counts of the summary `gg lint` ends with. Fails when there is none. */
+function lintSummary(stdout: string): { changed: number; rejected: number } {
+  const found = /^Lint: (\d+) changed, (\d+) rejected, \d+ previously passing \(ignored\)\.$/m.exec(stdout);
+  if (!found) {
+    throw new Error(`gg lint did not end with its summary: ${JSON.stringify(stdout)}`);
+  }
+  return { changed: Number(found[1]), rejected: Number(found[2]) };
+}
+
+/** Lints GREET, which needs no fix, and checks gg lint passes it. */
+async function lintedClean(bin: string): Promise<void> {
+  const dir = await lintApp(GREET);
+  const { stdout } = await gg(["lint"], dir, "", bin);
+  if (!stdout.includes("No fixes suggested. Specs pass lint.")) {
+    throw new Error(`gg lint did not pass a spec with no issues: ${JSON.stringify(stdout)}`);
+  }
+}
+
+/** Lints GREET_MISFORMATTED, and checks gg lint fails it, flagging the spec. */
+async function lintedFormat(bin: string): Promise<void> {
+  const dir = await lintApp(GREET_MISFORMATTED);
+  const linted = await run(bin, ["lint"], dir);
+  if (linted.code !== 1 || !new RegExp(`^ {2}# ${GREET_FILE} \\S+ fails lint$`, "m").test(linted.stdout)) {
+    throw new Error(`gg lint did not flag a feature spec that does not match the feature template: ${JSON.stringify(linted.stdout)}`);
+  }
+}
+
+/** Lints GREET_WORDY accepting every fix, and checks each accepted replacement is in the lockfile as it is now. */
+async function acceptedIntoLock(bin: string): Promise<void> {
+  const dir = await lintApp(GREET_WORDY);
+  const { stdout } = await gg(["lint", "--fix"], dir, ACCEPT, bin);
+  const replaced = shownFixes(stdout).filter((fix) => fix.replacement !== undefined);
+  if (replaced.length === 0) {
+    throw new Error(`gg lint --fix suggested no replacement: ${JSON.stringify(stdout)}`);
+  }
+  const listed = (await gg(["state", "ls", "--all"], dir, "", bin)).stdout;
+  for (const fix of replaced) {
+    const item = `${fix.file}:${numberOf(fix.replacement ?? "")}`;
+    if (!lockedItems(dir).includes(item) || !new RegExp(`^${item.replace(/\./g, "\\.")} +unchanged$`, "m").test(listed)) {
+      throw new Error(`the accepted change to ${item} is not in the lockfile as it is now: ${JSON.stringify(listed)}`);
+    }
+  }
+}
+
+/** Lints GREET_OVERLAP accepting every fix, and checks the lockfile has no added or modified items. */
+async function acceptedEverything(bin: string): Promise<void> {
+  const dir = await lintApp(GREET_OVERLAP);
+  await gg(["lint", "--fix"], dir, ACCEPT, bin);
+  const { stdout } = await gg(["state", "ls"], dir, "", bin);
+  if (!/^0 modified, 0 added, \d+ unchanged$/m.test(stdout)) {
+    throw new Error(`the lockfile has added or modified items after every change was accepted: ${JSON.stringify(stdout)}`);
+  }
+}
+
+/** The files under `under` of `dir`, with their content. */
+function contents(dir: string, under: string): Record<string, string> {
+  const root = join(dir, under);
+  const walk = (at: string): string[] =>
+    readdirSync(at, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? walk(join(at, entry.name)) : [join(at, entry.name)]));
+  return existsSync(root) ? Object.fromEntries(walk(root).map((file) => [relative(dir, file), readFileSync(file, "utf8")])) : {};
+}
+
+/**
+ * Lints GREET_OVERLAP in an app with src and tests, rejecting every fix, and checks
+ * nothing under `protectedDir` changed, while lint ran to its summary.
+ */
+async function protectedFromLint(bin: string, protectedDir: string): Promise<void> {
+  const dir = await lintApp(GREET_OVERLAP, {
+    "src/main.ts": 'console.log("hello world");\n',
+    "test/main.test.ts": 'import { test } from "bun:test";\n\ntest("prints hello world", () => {});\n',
+  });
+  const before = contents(dir, protectedDir);
+  const { stdout } = await gg(["lint", "--fix"], dir, REJECT, bin);
+  lintSummary(stdout);
+  if (JSON.stringify(contents(dir, protectedDir)) !== JSON.stringify(before)) {
+    throw new Error(`gg lint changed ./${protectedDir}`);
+  }
+}
+
+/** Lints GREET_OVERLAP, rejecting every fix, and checks a y/n prompt follows each fix shown. */
+async function promptedForEach(bin: string): Promise<void> {
+  const dir = await lintApp(GREET_OVERLAP);
+  const { stdout } = await gg(["lint", "--fix"], dir, REJECT, bin);
+  const fixes = shownFixes(stdout).length;
+  const prompts = stdout.split("Accept? (y/n) ").length - 1;
+  if (fixes === 0 || prompts !== fixes) {
+    throw new Error(`gg lint --fix showed ${fixes} fixes and ${prompts} y/n prompts: ${JSON.stringify(stdout)}`);
+  }
+}
+
+/** Lints GREET_OVERLAP accepting every fix, and checks each is applied to the spec. */
+async function acceptedChanges(bin: string): Promise<void> {
+  const dir = await lintApp(GREET_OVERLAP);
+  const { stdout } = await gg(["lint", "--fix"], dir, ACCEPT, bin);
+  const { changed, rejected } = lintSummary(stdout);
+  if (changed === 0 || rejected !== 0 || changed !== shownFixes(stdout).length || readFileSync(join(dir, GREET_FILE), "utf8") === GREET_OVERLAP) {
+    throw new Error(`gg lint --fix did not apply the accepted changes: ${JSON.stringify(stdout)}`);
+  }
+}
+
+/** Lints GREET_OVERLAP rejecting every fix, and checks the spec is left as it was. */
+async function rejectedChanges(bin: string): Promise<void> {
+  const dir = await lintApp(GREET_OVERLAP);
+  const { stdout } = await gg(["lint", "--fix"], dir, REJECT, bin);
+  const { changed, rejected } = lintSummary(stdout);
+  if (rejected === 0 || changed !== 0 || readFileSync(join(dir, GREET_FILE), "utf8") !== GREET_OVERLAP) {
+    throw new Error(`gg lint --fix did not reject the changes: ${JSON.stringify(stdout)}`);
+  }
+}
+
+/** Lints GREET_OVERLAP accepting every fix, and GREET, and checks both outputs against the template. */
+async function lintOutputMatches(bin: string): Promise<void> {
+  const fixed = await gg(["lint", "--fix"], await lintApp(GREET_OVERLAP), ACCEPT, bin);
+  if (shownFixes(fixed.stdout).length === 0) {
+    throw new Error(`gg lint --fix suggested no fix: ${JSON.stringify(fixed.stdout)}`);
+  }
+  checkLintOutput(fixed.stdout);
+  checkLintOutput((await gg(["lint"], await lintApp(GREET), "", bin)).stdout);
+}
+
+/** Lints GREET with --verbose, and checks it shows the agent's output and logs what it does. */
+async function lintedVerbose(bin: string): Promise<void> {
+  const { stdout, stderr } = await gg(["lint", "--verbose"], await lintApp(GREET), "", bin);
+  const [said = ""] = stdout.split("\nNo fixes suggested.");
+  lintSummary(stdout);
+  if (!said.includes("[") || stderr.trim() === "") {
+    throw new Error(`gg lint --verbose did not output everything: ${JSON.stringify({ stdout, stderr })}`);
+  }
+}
+
+/** Lints GREET_OVERLAP without --fix, then with it, and checks only --fix suggests fixes. */
+async function suggestsOnlyWithFix(bin: string): Promise<void> {
+  const dir = await lintApp(GREET_OVERLAP);
+  const listed = await run(bin, ["lint"], dir);
+  if (!listed.stdout.includes("fails lint") || listed.stdout.includes("->") || listed.stdout.includes("Accept? (y/n)")) {
+    throw new Error(`gg lint without --fix did not only list the specs failing lint: ${JSON.stringify(listed.stdout)}`);
+  }
+  const { stdout } = await gg(["lint", "--fix"], dir, REJECT, bin);
+  if (shownFixes(stdout).length === 0 || !stdout.includes("Accept? (y/n)")) {
+    throw new Error(`gg lint --fix suggested no fix: ${JSON.stringify(stdout)}`);
+  }
+}
+
+/** An eval of an item of a spec's `evals` section: it fails by throwing. */
+interface Eval {
+  id: string;
+  description: string;
+  run(bin: string): Promise<void>;
+}
+
+/** The evals, by spec item, with the gg binary each runs. */
+export const EVALS: Eval[] = [
+  {
+    id: "apply-apply-2.1",
+    description: "scaffolds a new app (using mktemp), adds a new feature and `gg apply` is successful",
+    run: applied,
+  },
+  {
+    id: "auth-auth-2.1",
+    description: "auths in succesfully against a mocked oauth backend",
+    run: authenticated,
+  },
+  {
+    id: "generate-generate-2.1",
+    description: "verifies that generate output matches ./output.tpl",
+    run: async (bin) => checkGenerateOutput(await runthrough(bin)),
+  },
+  {
+    id: "init-init-2.1",
+    description: "initialises a new app (via mktemp) and ensures ./specs/specs.md is created successfully",
+    run: initialised,
+  },
+  { id: "lint-lint-2.1", description: "can succesfully lint spec file with no issues", run: lintedClean },
+  { id: "lint-lint-2.2", description: "linter detects issue with feature spec not matching the format", run: lintedFormat },
+  { id: "lint-lint-2.3", description: "accepting a suggested change updates the change into the lockfile", run: acceptedIntoLock },
+  {
+    id: "lint-lint-2.4",
+    description: "after running with --fix and accepting every change, the lockfile has no added or modified items",
+    run: acceptedEverything,
+  },
+  { id: "lint-lint-2.5", description: "can not edit `./specs` dir", run: (bin) => protectedFromLint(bin, "specs") },
+  { id: "lint-lint-2.6", description: "can not edit `./src` dir", run: (bin) => protectedFromLint(bin, "src") },
+  { id: "lint-lint-2.7", description: "can not edit `./test` dir", run: (bin) => protectedFromLint(bin, "test") },
+  { id: "lint-lint-2.8", description: "user is presented with a y/n prompt for each suggested change", run: promptedForEach },
+  { id: "lint-lint-2.9", description: "user can accept changes", run: acceptedChanges },
+  { id: "lint-lint-2.10", description: "user can reject changes", run: rejectedChanges },
+  { id: "lint-lint-2.11", description: "lint output matches `./output.tpl`", run: lintOutputMatches },
+  { id: "lint-lint-2.12", description: "lint output outputs everything with --verbose", run: lintedVerbose },
+  { id: "lint-lint-2.13", description: "only provides auto suggestions when --fix flag is provided", run: suggestsOnlyWithFix },
+  {
+    id: "scaffold-feature-feature-2.1",
+    description: "scaffolds a new hello-world feature and verifies ./specs/hello-world.md is created",
+    run: scaffolded,
+  },
+  {
+    id: "test-test-2.1",
+    description: "runs `make test` and verifies its output matches ./output.tpl",
+    run: async (bin) => checkTestOutput((await run("make", ["test"], failingProject(bin), "", topLevel())).stdout),
+  },
+  {
+    id: "state-add-add-2.1",
+    description: "can add a spec to lockfile via `gg state add ...`",
+    run: addedToLock,
+  },
+  {
+    id: "state-ls-ls-2.1",
+    description: "can list spec state",
+    run: (bin) => listed(bin, false),
+  },
+  {
+    id: "state-ls-ls-2.2",
+    description: "can list spec state including unchanged",
+    run: (bin) => listed(bin, true),
+  },
+  {
+    id: "state-rm-rm-2.1",
+    description: "can remove a spec from the lockfile via `gg state rm ...`",
+    run: removedFromLock,
+  },
+];
+
+/** A table of which evals passed and which failed, as `passed` says. */
+export function evalsTable(passed: Record<string, boolean>): string {
+  const width = Math.max(...EVALS.map((each) => each.id.length)) + 2;
+  const rows = EVALS.map(({ id, description }) => `${id.padEnd(width)}${(passed[id] ? "passed" : "failed").padEnd(8)}${description}`);
+  return `${[`${"EVAL".padEnd(width)}RESULT  DESCRIPTION`, ...rows].join("\n")}\n`;
+}
+
+/** Runs every eval, reports why each that failed did, and ends with the table of results. */
+async function main(): Promise<number> {
+  const passed: Record<string, boolean> = {};
+  for (const each of EVALS) {
+    try {
+      if (!existsSync(GG)) {
+        throw new Error(`the gg binary ${GG} does not exist: run \`make build\` first`);
+      }
+      await each.run(GG);
+      passed[each.id] = true;
+    } catch (error) {
+      console.log(`${each.id}: ${(error as Error).message}`);
+      passed[each.id] = false;
+    }
+  }
+  console.log(evalsTable(passed));
+  return EVALS.every((each) => passed[each.id]) ? 0 : 1;
+}
+
+if (import.meta.main) {
+  process.exit(await main());
+}

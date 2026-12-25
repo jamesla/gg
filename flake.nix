@@ -59,10 +59,14 @@
             cp -R ${dependencies}/node_modules node_modules
             chmod -R u+w node_modules
             bun build --compile src/main.ts --outfile gg
+            # gg's agent skill, generated from its commands by crust's skills extension as
+            # `crust build` has it written: gg reads it from skills/ next to its binary.
+            CRUST_INTERNAL_SNAPSHOT_PATH=$TMPDIR/snapshot.json CRUST_INTERNAL_BUILD_OUT_DIR=$PWD ./gg
           '';
           installPhase = ''
             mkdir -p $out/bin
             cp gg $out/bin/gg
+            cp -R skills $out/bin/skills
           '';
         };
       });

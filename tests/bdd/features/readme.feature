@@ -18,11 +18,11 @@ Feature: readme
       | says | done |
     When I run "gg generate"
     Then the exit code is 0
-    And the model was asked to follow the claude skill "generate"
+    And the model was asked to follow the skill "generate"
 
   @readme-1.3
   Scenario: the generate skill generates bdds before src
-    Then the claude skill "generate" has the step "Generate bdds" before the step "Generate src"
+    Then the skill "generate" has the step "Generate bdds" before the step "Generate src"
 
   @readme-1.4
   Scenario: the build's output is the gg binary
@@ -33,4 +33,4 @@ Feature: readme
 
   @readme-1.5
   Scenario: the project has the claude generate skill that generates gg
-    Then the project has a claude skill called "generate"
+    Then the project has a skill called "generate"

@@ -19,6 +19,23 @@ const PLAN = "Anthropic (Claude Pro/Max)";
 const CREDENTIALS_FILE = "auth.json";
 /** The mode of a file only its owner can read or write. */
 const OWNER_ONLY = 0o600;
+/** Where pi exchanges the code of a sign in for the credentials: anthropic's oauth token endpoint. */
+export const TOKEN_URL = "https://platform.claude.com/v1/oauth/token";
+
+/**
+ * `fetcher`, but sending what it would send to `from` to `to` instead: how gg attaches
+ * the oauth backend its config names, a backing service, in place of anthropic's.
+ */
+export function redirect(fetcher: typeof fetch, from: string, to: string): typeof fetch {
+  const redirected = (input: string | URL | Request, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (url !== from) {
+      return fetcher(input, init);
+    }
+    return fetcher(input instanceof Request ? new Request(to, input) : to, init);
+  };
+  return Object.assign(redirected, fetcher);
+}
 
 /** How pi talks to the user while they sign in. */
 type Interaction = Parameters<ModelRuntime["login"]>[2];
@@ -101,11 +118,16 @@ function secure(file: string): void {
  * Signs pi in to the user's anthropic subscription plan: shows the link to sign in at on
  * `out`, then waits for the browser to come back or for the user to enter the code, read
  * from `lines`. Pi stores the credentials in its credentials file, in `agentDir` or else
- * pi's own directory; gg never shows them. Returns the exit code.
+ * pi's own directory; gg never shows them. The code is exchanged at `tokenUrl`, else at
+ * anthropic's token endpoint. Returns the exit code.
  */
-export async function auth(agentDir: string | undefined, lines: Lines, out: Write, err: Write): Promise<number> {
+export async function auth(agentDir: string | undefined, lines: Lines, out: Write, err: Write, tokenUrl?: string): Promise<number> {
   const dir = agentDir ?? getAgentDir();
   const file = join(dir, CREDENTIALS_FILE);
+  const fetched = globalThis.fetch;
+  if (tokenUrl !== undefined) {
+    globalThis.fetch = redirect(fetched, TOKEN_URL, tokenUrl);
+  }
   try {
     secure(file);
     const modelRuntime = await ModelRuntime.create({ authPath: file, modelsPath: join(dir, "models.json") });
@@ -123,5 +145,7 @@ export async function auth(agentDir: string | undefined, lines: Lines, out: Writ
   } catch (thrown) {
     err(`gg: failed to authenticate: ${reason(thrown)}\n`);
     return EXIT_FAILURE;
+  } finally {
+    globalThis.fetch = fetched;
   }
 }

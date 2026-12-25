@@ -3,7 +3,7 @@ Feature: specs
   @specs-1.1
   Scenario: gg is written in typescript
     Then the project's nix build is of the typescript package "gg"
-    And every file of the project's src is typescript
+    And every file of the project's src, besides its skills, is typescript
 
   @specs-1.2
   Scenario: gg's command line is defined with crust
@@ -41,11 +41,26 @@ Feature: specs
       written by the agent
       """
 
-  @specs-1.5
+  @specs-1.6
+  Scenario: agents can install gg's command line as a skill with crust's skills
+    When I run "gg skills install --skill gg --agent pi --scope project"
+    Then the exit code is 0
+    And the file ".agents/skills/gg/SKILL.md" mentions "name: gg"
+    And the file ".agents/skills/gg/SKILL.md" mentions "`gg generate`"
+    And the file ".agents/skills/gg/SKILL.md" mentions "`gg lint`"
+    And the file ".agents/skills/gg/commands/generate.md" mentions "--verbose"
+
+  @specs-1.6
+  Scenario: gg lists its skill commands
+    When I run "gg"
+    Then the exit code is 2
+    And stderr mentions "skills"
+
+  @specs-1.7
   Scenario: the unit tests fail under 100% coverage
     Then the project's unit tests need a coverage of 100%
 
-  @specs-1.6
+  @specs-1.8
   Scenario: the model gg lint's agent thinks with is configured through the environment
     Given a fake model whose lint output is:
       """
@@ -56,7 +71,7 @@ Feature: specs
     And stderr mentions "the model nope/nope is not one pi knows"
     And the model was not asked
 
-  @specs-1.6
+  @specs-1.8
   Scenario: the model of the agent is configured through the environment
     Given a fake model that in turn:
       | says | done |
@@ -65,7 +80,7 @@ Feature: specs
     And stderr mentions "the model nope/nope is not one pi knows"
     And the model was not asked
 
-  @specs-1.6
+  @specs-1.8
   Scenario: the agent's output goes to stdout and gg's own messages to stderr
     Given a fake model that in turn:
       | says | hello |
@@ -78,28 +93,36 @@ Feature: specs
     And stdout is empty
     And stderr mentions "gg: failed to generate"
 
-  @specs-1.7
+  @specs-1.9
   Scenario: the project implements no scripts
     Then no file of the project is a script
-    And every claude hook of the project is run by gg
-
-  @specs-1.8
-  Scenario: the project's claude skills follow the agentskills.io format
-    Then every claude skill of the project has a name and a description in the agentskills.io format
-
-  @specs-1.8
-  Scenario: the project's claude skills include evals
-    Then every claude skill of the project has evals in the agentskills.io format
-
-  @specs-1.9
-  Scenario: each eval of the project's claude skills fits in 5000 tokens
-    Then every eval of the project's claude skills, with its skill and the files the skill links, is under 5000 tokens
+    And every hook of the project's skills is run by gg
 
   @specs-1.10
-  Scenario: the project's claude skills disclose their details progressively
-    Then every claude skill of the project keeps its instructions short and links the files that hold its details
+  Scenario: all of gg's code, its skills and its eval harness included, lives in src
+    Then all of the project's code lives in src
+    And the project's eval harness lives in src
+    And the project's nix build compiles gg from src
+    And the project has a skill called "generate"
+    And the project has a skill called "lint"
 
-  @specs-1.11
+  @specs-1.12
+  Scenario: the project's skills follow the agentskills.io format
+    Then every skill of the project has a name and a description in the agentskills.io format
+
+  @specs-1.12
+  Scenario: the project's skills include evals
+    Then every skill of the project has evals in the agentskills.io format
+
+  @specs-1.13
+  Scenario: each eval of the project's skills fits in 5000 tokens
+    Then every eval of the project's skills, with its skill and the files the skill links, is under 5000 tokens
+
+  @specs-1.14
+  Scenario: the project's skills disclose their details progressively
+    Then every skill of the project keeps its instructions short and links the files that hold its details
+
+  @specs-1.15
   Scenario: gg lints without the claude code cli
     Given a fake claude on the PATH
     And a file "specs/a.md" containing:
@@ -116,7 +139,7 @@ Feature: specs
     And claude was not run
     And the model was asked 1 time
 
-  @specs-1.11
+  @specs-1.15
   Scenario: gg generates without the claude code cli
     Given a fake claude on the PATH
     And a fake model that in turn:
@@ -126,15 +149,15 @@ Feature: specs
     And claude was not run
     And the model was asked 1 time
 
-  @specs-1.11
+  @specs-1.15
   Scenario: neither gg nor its tasks run the claude code cli
-    Then no file of the project's src runs another program
+    Then no file of the project's src runs the program "claude"
     When I ask make what "make evals" would run
     Then make would run no command that runs "claude"
     When I ask make what "make build" would run
     Then make would run no command that runs "claude"
 
-  @specs-1.12
+  @specs-1.16
   Scenario: src is grouped in a folder per feature
     Then the project's src has a folder per feature:
       | apply    |
@@ -143,13 +166,13 @@ Feature: specs
       | init     |
       | lint     |
       | scaffold |
-      | skill    |
       | state    |
+      | test     |
       | hook     |
       | agent    |
       | cli      |
 
-  @specs-1.13
+  @specs-1.17
   Scenario: gg is installable as a nix package
     When I ask nix for the name of the project's default package
     Then the package is named "gg" and installs the binary "gg"

@@ -1,5 +1,5 @@
-// `gg scaffold`: the document a new feature's specs start from. It only ever creates
-// files; what is already there is never overwritten.
+// `gg scaffold feature`: the document a new feature's specs start from, made from the
+// feature template. It only ever creates files; what is already there is never overwritten.
 
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -21,14 +21,31 @@ export function create(root: string, file: string, content: string): string | un
   }
 }
 
-/** The document `gg scaffold <arg>` creates for `arg`, relative to the project root. */
+/** The template of a feature's document, where `<arg>` stands for the feature's name. */
+export const FEATURE_TEMPLATE = `# <arg>
+
+brief summary of what <arg> does
+
+## 1. requirements
+- 1.1 <does something>
+- 1.2 <does something else>
+
+## 2. evals
+- 2.1 checks that x happens
+- 2.2 checks that y happens
+
+## 3. options
+- 3.1 optional flag --force
+`;
+
+/** The document `gg scaffold feature <arg>` creates for `arg`, relative to the project root. */
 export function scaffoldFile(arg: string): string {
   return `specs/${arg}.md`;
 }
 
-/** The content of the document `gg scaffold <arg>` creates for `arg`: a spec to fill in. */
+/** The content of the document `gg scaffold feature <arg>` creates for `arg`: the template, for `arg`. */
 export function scaffoldContent(arg: string): string {
-  return `# ${arg}\n\nbrief summary of what ${arg} does\n\n## 1. requirements\n- 1.1 <does something>\n- 1.2 <does something else>\n`;
+  return FEATURE_TEMPLATE.replaceAll("<arg>", arg);
 }
 
 /**

@@ -4,8 +4,9 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import lintSchema from "../../.claude/skills/lint/schema.json" with { type: "text" };
-import lintSkill from "../../.claude/skills/lint/SKILL.md" with { type: "text" };
+import featureTemplate from "./skill/feature.tpl" with { type: "text" };
+import lintSchema from "./skill/schema.json" with { type: "text" };
+import lintSkill from "./skill/SKILL.md" with { type: "text" };
 import type { Agent } from "../agent/agent";
 import { Log, type Write } from "../agent/log";
 import { EXIT_FAILURE, EXIT_OK } from "../cli/exit";
@@ -19,13 +20,20 @@ export const LINT_SKILL: string = lintSkill;
 /** The schema of the lint skill's output, which the skill links to. */
 // Imported as text, whatever the file holds.
 export const LINT_SCHEMA = lintSchema as unknown as string;
+/** The feature template the skill checks feature specs against, which the skill links to. */
+export const LINT_FEATURE_TEMPLATE: string = featureTemplate;
+
+/** A file of the skill as the agent is given it: its link, then its content in a code fence. */
+function linked(file: string, content: string, language = ""): string {
+  return `[${file}](${file}):\n\n\`\`\`${language}\n${content.trim()}\n\`\`\``;
+}
 
 /**
- * What the agent is asked: the lint skill's instructions, then the schema they link to,
- * since the project linted does not hold the skill's files.
+ * What the agent is asked: the lint skill's instructions, then the files they link to,
+ * the schema and the feature template, since the project linted does not hold the skill's files.
  */
 export function lintPrompt(): string {
-  return `${instructions(LINT_SKILL)}\n\n[schema.json](schema.json):\n\n\`\`\`json\n${LINT_SCHEMA.trim()}\n\`\`\``;
+  return `${instructions(LINT_SKILL)}\n\n${linked("schema.json", LINT_SCHEMA, "json")}\n\n${linked("feature.tpl", LINT_FEATURE_TEMPLATE)}`;
 }
 
 /** How many times the lint skill is run before a run that fails fails lint. */

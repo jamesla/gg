@@ -3,9 +3,9 @@
 
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, extname, join, relative } from "node:path";
+import { dirname, extname, join, relative } from "node:path";
 
 import { After, BeforeAll, type DataTable, Given, setDefaultTimeout, Then, When } from "@cucumber/cucumber";
 import { AstBuilder, GherkinClassicTokenMatcher, Parser } from "@cucumber/gherkin";
@@ -47,6 +47,10 @@ BeforeAll(async function () {
     const build = spawn("bun", ["build", "--compile", "src/main.ts", "--outfile", GG], { cwd: PROJECT });
     const built = await finish(build);
     assert.equal(built.code, 0, `failed to build gg: ${built.stdout}${built.stderr}`);
+    // gg's agent skill, written next to the binary as the nix build writes it.
+    const env = { ...process.env, CRUST_INTERNAL_SNAPSHOT_PATH: join(TMP, "snapshot.json"), CRUST_INTERNAL_BUILD_OUT_DIR: TMP };
+    const skill = await finish(spawn(GG, [], { cwd: TMP, env }));
+    assert.equal(skill.code, 0, `failed to write gg's skill: ${skill.stdout}${skill.stderr}`);
   }
 });
 
@@ -73,8 +77,6 @@ interface World {
   shown?: number;
   /** The keys pressed while gg ran. */
   keys?: string;
-  /** The transcript of the claude session a hook is run in. */
-  transcript?: string;
   /** The lockfile as it was when the scenario remembered it. */
   remembered?: Lockfile;
 }
@@ -254,7 +256,7 @@ function firstPrompt(w: World): string {
   return message.content.map((block) => block.text).join("");
 }
 
-Then("the model was asked to follow the claude skill {string}", function (this: World, name: string) {
+Then("the model was asked to follow the skill {string}", function (this: World, name: string) {
   assert.equal(firstPrompt(this), skillInstructions(name));
 });
 
@@ -268,20 +270,26 @@ function promptOf(w: World, n: number): string | undefined {
   return message?.role === "user" ? message.content.map((block) => block.text).join("") : undefined;
 }
 
-Then("the model was asked, in its request {int}, to follow the claude skill {string}", function (this: World, n: number, name: string) {
+Then("the model was asked, in its request {int}, to follow the skill {string}", function (this: World, n: number, name: string) {
   assert.equal(promptOf(this, n), skillInstructions(name));
 });
 
-Then("the model was never asked to follow the claude skill {string}", function (this: World, name: string) {
+Then("the model was never asked to follow the skill {string}", function (this: World, name: string) {
   const asked = (this.model?.requests ?? []).map((_, n) => promptOf(this, n + 1));
-  assert.ok(!asked.includes(skillInstructions(name)), `the model was asked to follow the claude skill ${name}`);
+  assert.ok(!asked.includes(skillInstructions(name)), `the model was asked to follow the skill ${name}`);
 });
 
-/** The skill's instructions, then the file of the skill they link to, as it is. */
-Then("the model was asked to follow the claude skill {string} with its file {string}", function (this: World, name: string, file: string) {
-  const content = readFileSync(join(PROJECT, ".claude/skills", name, file), "utf8").trim();
+/**
+ * The skill's instructions, then the files of the skill they link to, as they are: among
+ * them `file`, its link then its content in a code fence.
+ */
+Then("the model was asked to follow the skill {string} with its file {string}", function (this: World, name: string, file: string) {
+  const content = projectFile(join(skillDir(name), file)).trim();
+  const language = extname(file) === ".json" ? "json" : "";
   assert.ok(skillInstructions(name).includes(`](${file})`), `the skill ${name} does not link ${file}`);
-  assert.equal(firstPrompt(this), `${skillInstructions(name)}\n\n[${file}](${file}):\n\n\`\`\`json\n${content}\n\`\`\``);
+  const prompt = firstPrompt(this);
+  assert.ok(prompt.startsWith(`${skillInstructions(name)}\n\n[`), "the model was not asked to follow the skill's instructions first");
+  assert.ok(prompt.includes(`\n\n[${file}](${file}):\n\n\`\`\`${language}\n${content}\n\`\`\``), `the model was not given ${file}`);
 });
 
 /** Pi asks a model as a coding agent, giving it pi's tools. */
@@ -523,17 +531,52 @@ Then("the file {string} does not mention {string}", function (this: World, path:
   assert.ok(!content.includes(unexpected), `${path}: ${content}`);
 });
 
+Then("the file {string} mentions {string}", function (this: World, path: string, expected: string) {
+  const content = readFileSync(join(dir(this), path), "utf8");
+  assert.ok(content.includes(expected), `${path}: ${content}`);
+});
+
 Then("the file {string} contains:", function (this: World, path: string, expected: string) {
   assert.equal(readFileSync(join(dir(this), path), "utf8"), docstring(expected));
 });
 
-// The project's claude skills and hooks.
+/** A file gg creates is a template of the specs, as the specs hold it now. */
+Then("the file {string} is the template {string}", function (this: World, path: string, template: string) {
+  assert.equal(readFileSync(join(dir(this), path), "utf8"), projectFile(template));
+});
 
-function skillFile(name: string): string {
-  return readFileSync(join(PROJECT, ".claude/skills", name, "SKILL.md"), "utf8");
+/** A file gg creates is a template of the specs, with each of its placeholders filled in. */
+Then("the file {string} is the template {string} with {string} as {string}", function (this: World, path: string, template: string, placeholder: string, value: string) {
+  const content = projectFile(template);
+  assert.ok(content.includes(placeholder), `${template} has no ${placeholder}`);
+  assert.equal(readFileSync(join(dir(this), path), "utf8"), content.replaceAll(placeholder, value));
+});
+
+/** The files of the scenario's project directory, relative to it. */
+function filesOf(root: string, under = ""): string[] {
+  return readdirSync(join(root, under)).flatMap((name) => {
+    const path = join(under, name);
+    return lstatSync(join(root, path)).isDirectory() ? filesOf(root, path) : [path];
+  });
 }
 
-Then("the project has a claude skill called {string}", function (name: string) {
+Then("the project directory holds only the file {string}", function (this: World, path: string) {
+  assert.deepEqual(filesOf(dir(this)), [path]);
+});
+
+// The project's skills and their hooks. Each skill is gg's own, so it lives in src, in the
+// folder of the feature that runs it: `src/<feature>/skill/`.
+
+/** The directory of the project's skill called `name`, relative to the project. */
+function skillDir(name: string): string {
+  return join("src", name, "skill");
+}
+
+function skillFile(name: string): string {
+  return projectFile(join(skillDir(name), "SKILL.md"));
+}
+
+Then("the project has a skill called {string}", function (name: string) {
   assert.ok(skillFile(name).includes(`name: ${name}\n`), `the skill ${name} is not named`);
 });
 
@@ -550,37 +593,6 @@ function projectFiles(root: string): string[] {
   });
 }
 
-/** Records a claude session whose transcript holds `entry`, after a plain prompt. */
-function session(w: World, entry?: Record<string, unknown>): void {
-  const prompt = { type: "user", message: { role: "user", content: "please tidy up the generate skill" } };
-  w.transcript = join(dir(w), "transcript.jsonl");
-  writeFileSync(w.transcript, [prompt, ...(entry ? [entry] : [])].map((line) => `${JSON.stringify(line)}\n`).join(""));
-}
-
-Given("claude is running no skill", function (this: World) {
-  session(this);
-});
-
-/** The user started the skill as a slash command. */
-Given("claude is running the {string} skill", function (this: World, skill: string) {
-  const content = `<command-message>${skill}</command-message>\n<command-name>/${skill}</command-name>`;
-  session(this, { type: "user", message: { role: "user", content } });
-});
-
-/** Claude started the skill itself, with its Skill tool. */
-Given("claude is running the {string} skill, started by the tool", function (this: World, skill: string) {
-  const call = { type: "tool_use", id: "toolu_1", name: "Skill", input: { skill } };
-  session(this, { type: "assistant", message: { role: "assistant", content: [call] } });
-});
-
-/** The PreToolUse hook commands the project's claude settings register for `tool`. */
-function hookCommands(tool: string): string[] {
-  const settings = JSON.parse(readFileSync(join(PROJECT, ".claude/settings.json"), "utf8"));
-  const entries: { matcher?: string; hooks?: { command?: string }[] }[] = settings.hooks?.PreToolUse ?? [];
-  const matching = entries.filter(({ matcher = "" }) => matcher === "" || matcher.split("|").includes(tool));
-  return matching.flatMap((entry) => (entry.hooks ?? []).flatMap((hook) => hook.command ?? []));
-}
-
 /** Runs hook commands with `input` on stdin, stopping at the first that blocks. */
 async function runHooks(w: World, commands: string[], input: Record<string, unknown>): Promise<void> {
   w.code = 0;
@@ -595,19 +607,6 @@ async function runHooks(w: World, commands: string[], input: Record<string, unkn
   }
 }
 
-/** Runs the hooks claude would run before using `tool` on `file`, as claude runs them. */
-When("claude tries to {string} the file {string}", async function (this: World, tool: string, file: string) {
-  const pathKey = tool === "NotebookEdit" ? "notebook_path" : "file_path";
-  const input = {
-    hook_event_name: "PreToolUse",
-    cwd: PROJECT,
-    transcript_path: this.transcript ?? null,
-    tool_name: tool,
-    tool_input: { [pathKey]: join(PROJECT, file) },
-  };
-  await runHooks(this, hookCommands(tool), input);
-});
-
 /** The Stop hook commands a project skill registers in its frontmatter. */
 function skillStopHookCommands(name: string): string[] {
   const frontmatter = skillFile(name).split("---\n")[1] ?? "";
@@ -620,7 +619,7 @@ function skillStopHookCommands(name: string): string[] {
  * Runs the hooks claude would run when the skill is about to stop with the docstring as
  * its final message, as claude runs them.
  */
-When("the claude skill {string} outputs:", async function (this: World, name: string, output: string) {
+When("the skill {string} outputs:", async function (this: World, name: string, output: string) {
   assert.ok(!output.includes("<output>"), "the outline's example was not filled in");
   const input = { hook_event_name: "Stop", cwd: PROJECT, stop_hook_active: false, last_assistant_message: docstring(output).trimEnd() };
   const commands = skillStopHookCommands(name);
@@ -644,15 +643,19 @@ function stepPosition(skill: string, step: string): number {
   return at;
 }
 
-Then("the claude skill {string} has the step {string} before the step {string}", function (name: string, first: string, second: string) {
+Then("the skill {string} has the step {string} before the step {string}", function (name: string, first: string, second: string) {
   const skill = skillFile(name);
   assert.ok(stepPosition(skill, first) < stepPosition(skill, second));
+});
+
+Then("the skill {string} has the file {string}, which is the template {string}", function (name: string, file: string, template: string) {
+  assert.equal(projectFile(join(skillDir(name), file)), projectFile(template));
 });
 
 function skillMentions(name: string, text: string): void {
   assert.ok(skillFile(name).includes(text), `the skill ${name} does not mention ${JSON.stringify(text)}`);
 }
-Then("the claude skill {string} mentions {string}", skillMentions);
+Then("the skill {string} mentions {string}", skillMentions);
 
 // make and the build.
 
@@ -693,9 +696,10 @@ function projectFile(path: string): string {
   return readFileSync(join(PROJECT, path), "utf8");
 }
 
-// The eval harness of specs/evals.md, which the bdds check without running it.
+// The eval harness, `src/test/evals.ts`, which runs the evals of the specs' `evals` sections.
+// The bdds check it, and run the evals that need no real model.
 
-const HARNESS = "evals/e2e.ts";
+const HARNESS = "src/test/evals.ts";
 
 function harness(): string {
   return projectFile(HARNESS);
@@ -705,21 +709,36 @@ function harnessMentions(text: string): void {
   assert.ok(harness().includes(text), `the eval harness does not mention ${JSON.stringify(text)}`);
 }
 
-Then("the eval harness mentions {string}", harnessMentions);
-
-Then("the eval harness does not mention {string}", function (text: string) {
-  assert.ok(!harness().includes(text), `the eval harness mentions ${JSON.stringify(text)}`);
-});
-
-/** The position of the step `name` in the harness's list of steps. */
-function harnessStep(name: string): number {
-  const at = harness().indexOf(`name: ${JSON.stringify(name)},`);
-  assert.ok(at >= 0, `the eval harness has no step ${JSON.stringify(name)}`);
-  return at;
+interface Eval {
+  id: string;
+  description: string;
+  run(gg: string): Promise<void>;
 }
 
-Then("the eval harness has the step {string} before the step {string}", function (first: string, second: string) {
-  assert.ok(harnessStep(first) < harnessStep(second), `${first} is not before ${second}`);
+/** Imports the harness; importing it runs no eval. */
+async function harnessModule(): Promise<{
+  EVALS: Eval[];
+  checkGenerateOutput(stdout: string): void;
+  checkLintOutput(stdout: string): void;
+  checkTestOutput(stdout: string): void;
+}> {
+  return import(join(PROJECT, HARNESS));
+}
+
+async function harnessEval(id: string): Promise<Eval> {
+  const found = (await harnessModule()).EVALS.find((each) => each.id === id);
+  assert.ok(found, `the eval harness has no eval ${id}`);
+  return found;
+}
+
+Then("the eval harness has the eval {string} {string}", async function (id: string, description: string) {
+  assert.equal((await harnessEval(id)).description, description);
+});
+
+/** The harness reads the template from the spec, so it checks against the template as it is. */
+Then("the eval harness checks gg {word} output against {string}", function (_command: string, path: string) {
+  assert.ok(existsSync(join(PROJECT, path)), `${path} does not exist`);
+  harnessMentions(`template(${JSON.stringify(path)})`);
 });
 
 Then("the eval harness runs {string} with {string}", function (command: string, args: string) {
@@ -730,64 +749,142 @@ Then("the eval harness runs gg with the arguments {string}", function (args: str
   harnessMentions(`gg([${args.split(" ").map((arg) => JSON.stringify(arg)).join(", ")}]`);
 });
 
-Then("the eval harness writes to {string}", function (path: string) {
-  harnessMentions(`writeFileSync(join(dir, ${JSON.stringify(path)})`);
-});
-
-/** The harness runs the binary at `path` in the project, and only it, as gg. */
-Then("the eval harness runs the gg binary {string}", function (path: string) {
-  harnessMentions(`const GG = join(PROJECT, ${JSON.stringify(path)});`);
-  harnessMentions("spawn(command, args, { cwd, env: process.env })");
-  assert.ok(!harness().includes("GG_BIN"), "the eval harness runs a gg named in the environment");
-});
-
-/** Imports the harness's check of the output of `gg generate`; importing it runs no step. */
-async function checkGenerateOutput(): Promise<(stdout: string) => void> {
-  const module = await import(join(PROJECT, HARNESS));
-  return module.checkGenerateOutput;
-}
-
 Then("the eval harness accepts as gg generate output:", async function (output: string) {
-  (await checkGenerateOutput())(docstring(output));
+  (await harnessModule()).checkGenerateOutput(docstring(output));
 });
 
 Then("the eval harness rejects as gg generate output {string}", async function (output: string) {
-  const check = await checkGenerateOutput();
-  assert.throws(() => check(`${output.replaceAll("\\n", "\n")}\n`));
+  const { checkGenerateOutput } = await harnessModule();
+  assert.throws(() => checkGenerateOutput(`${output.replaceAll("\\n", "\n")}\n`));
 });
 
-/** Imports the harness's table of evals; importing it runs no step. */
-Then(
-  "the eval harness, when eval {string} {word} and eval {string} {word}, shows the table:",
-  async function (first: string, firstResult: string, second: string, secondResult: string, expected: string) {
-    const module = await import(join(PROJECT, HARNESS));
-    const passed = { [first]: firstResult === "passes", [second]: secondResult === "passes" };
-    assert.equal(module.evalsTable(passed), docstring(expected));
-  },
-);
-
-/** The harness runs on its own: it needs neither the bdds, their runner nor gg's src. */
-Then("the eval harness is a standalone program at {string}", function (path: string) {
-  assert.equal(path, HARNESS);
-  const imports = [...harness().matchAll(/^import .* from "(.+)";$/gm)].map((found) => found[1] as string);
-  assert.ok(imports.length > 0, "the eval harness imports nothing");
-  for (const imported of imports) {
-    assert.ok(imported.startsWith("node:"), `the eval harness imports ${imported}`);
-  }
-  harnessMentions("if (import.meta.main) {");
+Then("the eval harness accepts as gg lint output:", async function (output: string) {
+  // The docstring loses the blank line gg's output starts with.
+  (await harnessModule()).checkLintOutput(`\n${docstring(output)}`);
 });
 
-/** No profile of the bdd runner reaches the harness, and no bdd starts it. */
-Then("no bdd of the project runs the eval harness", function () {
-  for (const [name, profile] of Object.entries(JSON.parse(projectFile("cucumber.json")) as Record<string, { paths: string[] }>)) {
-    for (const path of profile.paths) {
-      assert.ok(path.startsWith("tests/bdd/"), `the cucumber profile ${name} runs ${path}`);
+Then("the eval harness rejects as gg lint output {string}", async function (output: string) {
+  const { checkLintOutput } = await harnessModule();
+  assert.throws(() => checkLintOutput(`${output.replaceAll("\\n", "\n")}\n`));
+});
+
+Then("the eval harness rejects as gg test output {string}", async function (output: string) {
+  const { checkTestOutput } = await harnessModule();
+  assert.throws(() => checkTestOutput(`${output.replaceAll("\\n", "\n")}\n`));
+});
+
+/** Runs the eval, against the gg binary the bdds test: it fails by throwing. */
+Then("the eval harness's eval {string} passes with the gg under test", async function (id: string) {
+  await (await harnessEval(id)).run(GG);
+});
+
+/** A gg that does nothing, and succeeds at it: an eval must not pass with it. */
+function idleGg(): string {
+  const bin = join(TMP, "idle-gg");
+  writeFileSync(bin, "#!/bin/sh\nexit 0\n");
+  chmodSync(bin, 0o755);
+  return bin;
+}
+
+Then("the eval harness's eval {string} fails with a gg that does nothing", async function (id: string) {
+  await assert.rejects((await harnessEval(id)).run(idleGg()));
+});
+
+/** Runs `body` with the environment the scenario runs gg with: its fake model, configured. */
+async function withEnvironmentOf<T>(w: World, body: () => Promise<T>): Promise<T> {
+  assert.ok(w.model, "no fake model");
+  const configured: Record<string, string> = { PI_CODING_AGENT_DIR: aside(w, "pi"), GG_MODEL: "fake/fake" };
+  const before = Object.fromEntries(Object.keys(configured).map((name) => [name, process.env[name]]));
+  Object.assign(process.env, configured);
+  try {
+    return await body();
+  } finally {
+    for (const [name, value] of Object.entries(before)) {
+      if (value === undefined) {
+        delete process.env[name];
+      } else {
+        process.env[name] = value;
+      }
     }
   }
-  for (const file of projectFiles(join(PROJECT, "tests")).filter((file) => extname(file) === ".ts")) {
-    const code = readFileSync(file, "utf8");
-    assert.ok(!/spawn\([^)]*(evals\/|HARNESS)/.test(code), `${relative(PROJECT, file)} runs the eval harness`);
+}
+
+Then("the eval harness's eval {string} passes with the gg under test and the fake model", async function (this: World, id: string) {
+  const found = await harnessEval(id);
+  await withEnvironmentOf(this, () => found.run(GG));
+});
+
+Then("the eval harness's eval {string} fails with the gg under test and the fake model", async function (this: World, id: string) {
+  const found = await harnessEval(id);
+  await withEnvironmentOf(this, () => assert.rejects(found.run(GG)));
+});
+
+/** Runs the eval as a sub-make runs it: with what the make that runs the harness passes on. */
+Then("the eval harness's eval {string} passes with the gg under test, when make runs the harness", async function (id: string) {
+  const make = { MAKELEVEL: "1", MAKEFLAGS: "w" };
+  const before = Object.fromEntries(Object.keys(make).map((name) => [name, process.env[name]]));
+  Object.assign(process.env, make);
+  try {
+    await (await harnessEval(id)).run(GG);
+  } finally {
+    for (const [name, value] of Object.entries(before)) {
+      if (value === undefined) {
+        delete process.env[name];
+      } else {
+        process.env[name] = value;
+      }
+    }
   }
+});
+
+// The suites `gg test` runs: unit tests, bdds and evals of a project of the scenario's own.
+
+/**
+ * Writes a project whose suites hold the tests the table names, each passing or failing:
+ * a unit test by its name, a bdd scenario as `<feature file>: <name>` and an eval as
+ * `<number> <description>`. The project runs its unit tests with bun, its bdds with
+ * cucumber-js, from the packages of this project, and its evals with `src/test/evals.ts`.
+ */
+Given("a project whose suites hold:", function (this: World, table: DataTable) {
+  const root = dir(this);
+  const write = (path: string, content: string) => {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), content);
+  };
+  symlinkSync(join(PROJECT, "node_modules"), join(root, "node_modules"));
+  write("cucumber.json", JSON.stringify({ default: { paths: ["tests/bdd/features/**/*.feature"], import: ["tests/bdd/main.ts"], strict: true } }));
+  write("tests/bdd/main.ts", 'import { Given } from "@cucumber/cucumber";\nGiven("it passes", () => {});\nGiven("it fails", () => {\n  throw new Error("it fails");\n});\n');
+  const units: string[] = [];
+  const features = new Map<string, string[]>();
+  const evals: [string, string, boolean][] = [];
+  for (const [suite = "", name = "", result = ""] of table.raw()) {
+    const passes = result === "passes";
+    if (suite === "unit") {
+      units.push(`test(${JSON.stringify(name)}, () => {\n  if (${!passes}) throw new Error("it fails");\n});\n`);
+    } else if (suite === "bdd") {
+      const [file = "", scenario = ""] = name.split(": ");
+      features.set(file, [...(features.get(file) ?? []), `  Scenario: ${scenario}\n    Given it ${passes ? "passes" : "fails"}\n`]);
+    } else if (suite === "evals") {
+      const [number = "", ...description] = name.split(" ");
+      evals.push([number, description.join(" "), passes]);
+    }
+  }
+  if (units.length > 0) {
+    write("tests/unit/a.test.ts", `import { test } from "bun:test";\n\n${units.join("\n")}`);
+  }
+  for (const [file, scenarios] of features) {
+    write(file, `Feature: ${file}\n\n${scenarios.join("\n")}`);
+  }
+  if (evals.length > 0) {
+    const rows = evals.map(([number, description, passes]) => `${number}  ${passes ? "passed" : "failed"}  ${description}`);
+    const failed = evals.some(([, , passes]) => !passes);
+    write("src/test/evals.ts", `console.log(${JSON.stringify(["EVAL  RESULT  DESCRIPTION", ...rows].join("\n"))});\nprocess.exit(${failed ? 1 : 0});\n`);
+  }
+});
+
+/** gg's output starts with a blank line, which a docstring cannot. */
+Then("stdout, after the blank line it starts with, is:", function (this: World, expected: string) {
+  assert.equal(this.stdout, `\n${docstring(expected)}`, `stderr: ${this.stderr}`);
 });
 
 /** The flake's default package is the typescript src, compiled into the binary it installs. */
@@ -801,12 +898,56 @@ Then("the project's nix build is of the typescript package {string}", function (
   assert.ok(existsSync(join(PROJECT, "tsconfig.json")), "the project has no tsconfig.json");
 });
 
-Then("every file of the project's src is typescript", function () {
-  const files = projectFiles(join(PROJECT, "src"));
+/** The files of src that are code: all but the skills, which are instructions for an agent. */
+function codeFiles(): string[] {
+  const skillDirs = skills().map((name) => join(PROJECT, skillDir(name)));
+  return projectFiles(join(PROJECT, "src")).filter((file) => !skillDirs.some((dir) => file.startsWith(`${dir}/`)));
+}
+
+Then("every file of the project's src, besides its skills, is typescript", function () {
+  const files = codeFiles();
   assert.ok(files.length > 0, "the project has no src");
   for (const file of files) {
     assert.equal(extname(file), ".ts", `${file} is not typescript`);
   }
+});
+
+/** The relative imports of a typescript file: the files of the project it imports. */
+function relativeImports(file: string): string[] {
+  const specifiers = [...readFileSync(file, "utf8").matchAll(/\bfrom\s+"(\.{1,2}\/[^"]+)"/g)].map((match) => match[1] as string);
+  return specifiers.map((specifier) => join(dirname(file), specifier));
+}
+
+/**
+ * The code of the project is what the gg binary is built from: the code of src and every
+ * file it imports, and its eval harness. All of it is under src, and no code of the project
+ * is anywhere else but in its tests, which are not part of gg.
+ */
+Then("all of the project's code lives in src", function () {
+  const src = join(PROJECT, "src");
+  for (const file of srcFiles().filter((file) => file.endsWith(".ts"))) {
+    for (const imported of relativeImports(file)) {
+      assert.ok(imported.startsWith(`${src}/`), `${relative(PROJECT, file)} imports ${relative(PROJECT, imported)}, outside src`);
+      assert.ok(existsSync(imported) || existsSync(`${imported}.ts`), `${relative(PROJECT, file)} imports ${relative(PROJECT, imported)}, which does not exist`);
+    }
+  }
+  const elsewhere = projectFiles(PROJECT)
+    .map((file) => relative(PROJECT, file))
+    .filter((file) => [".ts", ".md", ".json"].some((ext) => file.endsWith(ext)) && /^[^/]+\//.test(file))
+    .filter((file) => !["src/", "tests/", "specs/"].some((dir) => file.startsWith(dir)));
+  assert.deepEqual(elsewhere, [], "code outside src");
+});
+
+/** The eval harness is in src, and nothing the project runs looks for one elsewhere. */
+Then("the project's eval harness lives in src", async function () {
+  assert.ok(existsSync(join(PROJECT, HARNESS)), `${HARNESS} does not exist`);
+  assert.ok(!existsSync(join(PROJECT, "evals")), "the project keeps code in evals/");
+  assert.ok(!JSON.parse(projectFile("tsconfig.json")).include.includes("evals"), "tsconfig.json includes evals/");
+  assert.ok((await harnessModule()).EVALS.length > 0, "the eval harness has no evals");
+});
+
+Then("the project's nix build compiles gg from src", function () {
+  assert.match(projectFile("flake.nix"), /bun build --compile src\/main\.ts/);
 });
 
 /** The files of src, leaving out the unit tests, which are not part of gg. */
@@ -815,16 +956,18 @@ function srcFiles(): string[] {
 }
 
 /**
- * Src runs no other program: no file of it starts a process, which running claude's
- * command line would take.
+ * Src never runs the program: no file of it that starts a process names the program, and
+ * only the files of one feature, that runs the project's suites, start processes at all.
  */
-Then("no file of the project's src runs another program", function () {
-  const files = srcFiles();
+Then("no file of the project's src runs the program {string}", function (program: string) {
+  const files = srcFiles().filter((file) => file.endsWith(".ts"));
   assert.ok(files.length > 0, "the project has no src");
   for (const file of files) {
     const code = readFileSync(file, "utf8");
-    for (const runs of ["node:child_process", "Bun.spawn", "Bun.$", "from \"bun\""]) {
-      assert.ok(!code.includes(runs), `${relative(PROJECT, file)} uses ${runs}`);
+    const runs = ["node:child_process", "Bun.spawn", "Bun.$", 'from "bun"'].some((runs) => code.includes(runs));
+    if (runs) {
+      assert.ok(relative(PROJECT, file).startsWith("src/test/"), `${relative(PROJECT, file)} runs programs`);
+      assert.ok(!code.includes(`"${program}"`), `${relative(PROJECT, file)} runs ${program}`);
     }
   }
 });
@@ -901,15 +1044,42 @@ Then("the lockfile locks the items:", function (this: World, table: DataTable) {
   assert.deepEqual(locked, rows(table));
 });
 
-/** Checks the lockfile against the schema in specs/gg/state.md 2.1. */
-Then("the lockfile matches the lockfile schema", function (this: World) {
-  const lock = lockfile(this);
-  assert.deepEqual(Object.keys(lock), ["specs"]);
-  assert.ok(Array.isArray(lock.specs) && lock.specs.length > 0, "the lockfile holds no specs");
-  for (const spec of lock.specs) {
-    assert.deepEqual(Object.keys(spec).sort(), ["specFile", "specHash", "specNumber"]);
-    assert.ok(Object.values(spec).every((value) => typeof value === "string"), JSON.stringify(spec));
+/** A json schema, as far as the lockfile's schema uses it. */
+interface Schema {
+  type?: string;
+  properties?: Record<string, Schema>;
+  items?: Schema;
+  required?: string[];
+  additionalProperties?: boolean;
+}
+
+/** Checks `value`, at `path`, against `schema`, as json schema checks the keywords the schema uses. */
+function validate(value: unknown, schema: Schema, path: string): void {
+  const type = Array.isArray(value) ? "array" : value === null ? "null" : typeof value;
+  assert.ok(schema.type === undefined || schema.type === type, `${path} is ${type}, not ${schema.type}`);
+  if (Array.isArray(value) && schema.items) {
+    value.forEach((item, at) => validate(item, schema.items as Schema, `${path}[${at}]`));
   }
+  if (type === "object") {
+    const object = value as Record<string, unknown>;
+    for (const name of schema.required ?? []) {
+      assert.ok(name in object, `${path} has no ${name}`);
+    }
+    for (const [name, property] of Object.entries(object)) {
+      const known = schema.properties?.[name];
+      assert.ok(known || schema.additionalProperties !== false, `${path} has the unknown property ${name}`);
+      if (known) {
+        validate(property, known, `${path}.${name}`);
+      }
+    }
+  }
+}
+
+/** Checks the lockfile against the json schema the template of the specs holds. */
+Then("the lockfile matches the schema {string}", function (this: World, template: string) {
+  const schema = JSON.parse(projectFile(template)) as Schema;
+  assert.equal(schema.type, "object", `${template} is not the schema of a lockfile`);
+  validate(lockfile(this), schema, "specs.lock");
 });
 
 When("I remember the lockfile", function (this: World) {
@@ -932,27 +1102,27 @@ Then("the specHash of {string} item {string} has not changed", function (this: W
  * Runs the command the skill uses to find the specs that have drifted, in the scenario's
  * project directory, as claude runs it: the command is the one the skill names.
  */
-When("the claude skill {string} looks for the specs that have drifted with {string}", async function (this: World, name: string, line: string) {
+When("the skill {string} looks for the specs that have drifted with {string}", async function (this: World, name: string, line: string) {
   skillMentions(name, `\n${line.replace("gg", "result/bin/gg")}\n`);
   await run(this, line);
 });
 
 /**
- * The rows of the table on stdout, after its head and without its summary, whose state
- * the skill lints: the states are the ones the skill names.
+ * The items `gg state ls` lists on stdout, each as `<spec file>:<number>` and its state,
+ * whose state the skill lints: the states are the ones the skill names.
  */
 function drifted(w: World): string[] {
   assert.equal(w.code, 0, `stderr: ${w.stderr}`);
-  const found = w.stdout.split("\n").slice(1).map((line) => line.split(/\s+/).filter((cell) => cell !== ""));
+  const found = w.stdout.split("\n").map((line) => /^(\S+):(\S+) +(\S+)$/.exec(line)?.slice(1) ?? []);
   return found.filter((row) => row.length === 3 && ["added", "modified"].includes(row[2] as string)).map((row) => row.join(" "));
 }
 
-Then("the claude skill {string} lints the specs:", function (this: World, name: string, table: DataTable) {
+Then("the skill {string} lints the specs:", function (this: World, name: string, table: DataTable) {
   skillMentions(name, "The rows whose state is `added` or `modified` have drifted");
   assert.deepEqual(drifted(this), rows(table), `stdout: ${this.stdout}`);
 });
 
-Then("the claude skill {string} has no specs to lint", function (this: World, name: string) {
+Then("the skill {string} has no specs to lint", function (this: World, name: string) {
   skillMentions(name, "If no row is `added` or `modified`, nothing has drifted: output `[]` and stop.");
   assert.deepEqual(drifted(this), [], `stdout: ${this.stdout}`);
 });
@@ -976,25 +1146,25 @@ Then("no file of the project is a script", function () {
   assert.equal(JSON.parse(projectFile("package.json")).scripts, undefined, "package.json keeps scripts");
 });
 
-/** The hooks claude is told to run, in the project's settings or a skill, as lines. */
+/** The hooks the project's skills name, as lines. */
 function hookLines(): string[] {
-  const files = projectFiles(join(PROJECT, ".claude")).filter((file) => ["settings.json", "SKILL.md"].includes(basename(file)));
+  const files = skills().map((name) => join(PROJECT, skillDir(name), "SKILL.md"));
   const lines = files.flatMap((file) => readFileSync(file, "utf8").split("\n"));
   return lines.filter((line) => line.trimStart().replace(/^"/, "").startsWith("command"));
 }
 
-Then("every claude hook of the project is run by gg", function () {
+Then("every hook of the project's skills is run by gg", function () {
   const hooks = hookLines();
-  assert.ok(hooks.length >= 2, `hooks: ${hooks}`);
+  assert.ok(hooks.length >= 1, `hooks: ${hooks}`);
   for (const hook of hooks) {
     const gg = '"${GG_BIN:-$CLAUDE_PROJECT_DIR/result/bin/gg}" hook ';
     assert.ok(hook.replaceAll('\\"', '"').includes(gg), `${hook} is not run by gg`);
   }
 });
 
-/** The project's claude skills, by name. */
+/** The project's skills, by name: the features of src that hold a skill. */
 function skills(): string[] {
-  return readdirSync(join(PROJECT, ".claude/skills"));
+  return readdirSync(join(PROJECT, "src")).filter((name) => existsSync(join(PROJECT, skillDir(name), "SKILL.md")));
 }
 
 /** The value of a field in the frontmatter of a skill. */
@@ -1013,7 +1183,7 @@ function assertDescribed(skill: string, where: string): void {
  * Checks each skill against the specification at agentskills.io: a SKILL.md whose
  * frontmatter names the skill as its directory does and describes it.
  */
-Then("every claude skill of the project has a name and a description in the agentskills.io format", function () {
+Then("every skill of the project has a name and a description in the agentskills.io format", function () {
   assert.ok(skills().length >= 2, `skills: ${skills()}`);
   for (const name of skills()) {
     const skill = skillFile(name);
@@ -1028,9 +1198,9 @@ Then("every claude skill of the project has a name and a description in the agen
  * Checks each skill's evals against the format at agentskills.io: `evals/evals.json`
  * naming the skill, each eval with an id, a prompt, an expected output and assertions.
  */
-Then("every claude skill of the project has evals in the agentskills.io format", function () {
+Then("every skill of the project has evals in the agentskills.io format", function () {
   for (const name of skills()) {
-    const path = `.claude/skills/${name}/evals/evals.json`;
+    const path = join(skillDir(name), "evals/evals.json");
     const { skill_name: skillName, evals } = JSON.parse(projectFile(path));
     assert.equal(skillName, name, path);
     assert.ok(Array.isArray(evals) && evals.length > 0, `${path}: no evals`);
@@ -1052,13 +1222,13 @@ Then("every claude skill of the project has evals in the agentskills.io format",
  * as the worst case of progressive disclosure, every other file of the skill. Tokens are
  * counted conservatively, as one per 3 characters, so the bound holds for any tokenizer.
  */
-Then("every eval of the project's claude skills, with its skill and the files the skill links, is under {int} tokens", function (limit: number) {
+Then("every eval of the project's skills, with its skill and the files the skill links, is under {int} tokens", function (limit: number) {
   const tokens = (text: string): number => Math.ceil([...text].length / 3);
   for (const name of skills()) {
-    const root = join(PROJECT, ".claude/skills", name);
+    const root = join(PROJECT, skillDir(name));
     const details = projectFiles(root).map((file) => relative(root, file)).filter((file) => !file.startsWith("evals/"));
     const skill = details.reduce((sum, file) => sum + tokens(readFileSync(join(root, file), "utf8")), 0);
-    const { evals } = JSON.parse(projectFile(`.claude/skills/${name}/evals/evals.json`));
+    const { evals } = JSON.parse(projectFile(join(skillDir(name), "evals/evals.json")));
     for (const each of evals) {
       const used = skill + tokens(JSON.stringify(each));
       assert.ok(used < limit, `${name} eval ${each.id}: ${used} tokens`);
@@ -1070,9 +1240,9 @@ Then("every eval of the project's claude skills, with its skill and the files th
  * Checks each skill discloses progressively, as agentskills.io describes it: a SKILL.md
  * short enough to load whole, with the skill's other files linked from it to load on demand.
  */
-Then("every claude skill of the project keeps its instructions short and links the files that hold its details", function () {
+Then("every skill of the project keeps its instructions short and links the files that hold its details", function () {
   for (const name of skills()) {
-    const root = join(PROJECT, ".claude/skills", name);
+    const root = join(PROJECT, skillDir(name));
     const skill = skillFile(name);
     assert.ok(skill.split("\n").length <= 500, `${name}: SKILL.md is longer than 500 lines`);
     // The evals test the skill; they are not part of its instructions.
@@ -1080,36 +1250,5 @@ Then("every claude skill of the project keeps its instructions short and links t
     for (const file of details) {
       assert.ok(skill.includes(file), `${name}: SKILL.md does not link ${file}`);
     }
-  }
-});
-
-/**
- * Checks stdout against the specification at agentskills.io, as the project's own skills
- * are checked: frontmatter naming and describing the skill, then its instructions.
- */
-Then("stdout is a skill called {string} in the agentskills.io format", function (this: World, name: string) {
-  assert.equal(frontmatterField(this.stdout, "name"), name, `stdout: ${this.stdout}`);
-  assertDescribed(this.stdout, "stdout");
-  const body = this.stdout.split("\n---\n")[1] ?? "";
-  assert.ok(body.includes(`# ${name}\n`), `the skill has no instructions: ${this.stdout}`);
-});
-
-/**
- * The commands gg's help lists: the first word of each line under "Commands:" that is
- * not the rest of the line before it, which is indented further.
- */
-function listedCommands(help: string): string[] {
-  const lines = (help.split("Commands:\n")[1] ?? "").split("\n");
-  const end = lines.findIndex((line) => !line.startsWith("  "));
-  const named = lines.slice(0, end < 0 ? lines.length : end).filter((line) => !line.startsWith("   "));
-  return named.map((line) => line.trim().split(/\s+/)[0] as string);
-}
-
-Then("every command gg lists is a command of the skill {string} outputs", async function (this: World, line: string) {
-  const commands = listedCommands(this.stderr);
-  assert.ok(commands.length >= 4, `gg lists: ${commands}; stderr: ${this.stderr}`);
-  await run(this, line);
-  for (const command of commands.filter((command) => command !== "help")) {
-    assert.ok(this.stdout.includes(`\n### \`gg ${command}`), `the skill has no command ${command}: ${this.stdout}`);
   }
 });
