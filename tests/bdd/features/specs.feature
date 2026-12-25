@@ -1,15 +1,20 @@
 Feature: specs
 
   @specs-1.1
-  Scenario: gg is written in rust
-    Then the project's nix build is of the rust package "gg"
+  Scenario: gg is written in typescript
+    Then the project's nix build is of the typescript package "gg"
+    And every file of the project's src is typescript
 
   @specs-1.2
-  Scenario: gg's command line is defined with usage-rs
-    Then the project depends on the rust library "usage-lib"
+  Scenario: gg's command line is defined with crust
+    Then the project depends on the library "crustjs"
     When I run "gg"
     Then the exit code is 2
-    And stderr mentions "Usage: gg"
+    And stderr mentions "Usage:"
+    And stderr mentions "gg [options]"
+    When I run "gg nope"
+    Then the exit code is 2
+    And stderr mentions "Error: Unknown command"
 
   @specs-1.3
   Scenario: the project is developed and built with a nix flake
@@ -21,20 +26,57 @@ Feature: specs
   Scenario: the bdds are written in gherkin
     Then every bdd of the project is a gherkin feature
 
-  @specs-1.6
-  Scenario: the claude executable is configured through the environment
-    Given a fake claude that records its arguments
-    When I run "gg lint"
+  @specs-1.5
+  Scenario: gg's agent is one of the pi sdk
+    Given a fake model that in turn:
+      | writes | hello.txt |
+      | says   | done      |
+    Then the project depends on the library "@earendil-works/pi-coding-agent"
+    When I run "gg generate"
     Then the exit code is 0
-    And claude was run non-interactively with "/lint"
+    And stdout is "⏺ done"
+    And the model was asked as pi asks a model
+    And the file "hello.txt" contains:
+      """
+      written by the agent
+      """
+
+  @specs-1.5
+  Scenario: the unit tests fail under 100% coverage
+    Then the project's unit tests need a coverage of 100%
 
   @specs-1.6
-  Scenario: claude's output goes to stdout and gg's own messages to stderr
-    Given a fake claude that says "hello" and exits with 3
+  Scenario: the model gg lint's agent thinks with is configured through the environment
+    Given a fake model whose lint output is:
+      """
+      []
+      """
+    When I run "gg lint" with "GG_MODEL" set to "nope/nope"
+    Then the exit code is 1
+    And stderr mentions "the model nope/nope is not one pi knows"
+    And the model was not asked
+
+  @specs-1.6
+  Scenario: the model of the agent is configured through the environment
+    Given a fake model that in turn:
+      | says | done |
+    When I run "gg generate" with "GG_MODEL" set to "nope/nope"
+    Then the exit code is 1
+    And stderr mentions "the model nope/nope is not one pi knows"
+    And the model was not asked
+
+  @specs-1.6
+  Scenario: the agent's output goes to stdout and gg's own messages to stderr
+    Given a fake model that in turn:
+      | says | hello |
     When I run "gg generate"
-    Then the exit code is 3
+    Then the exit code is 0
     And stdout is "⏺ hello"
     And stderr is empty
+    When I run "gg generate" with "GG_MODEL" set to "nope/nope"
+    Then the exit code is 1
+    And stdout is empty
+    And stderr mentions "gg: failed to generate"
 
   @specs-1.7
   Scenario: the project implements no scripts
@@ -49,6 +91,65 @@ Feature: specs
   Scenario: the project's claude skills include evals
     Then every claude skill of the project has evals in the agentskills.io format
 
+  @specs-1.9
+  Scenario: each eval of the project's claude skills fits in 5000 tokens
+    Then every eval of the project's claude skills, with its skill and the files the skill links, is under 5000 tokens
+
   @specs-1.10
   Scenario: the project's claude skills disclose their details progressively
     Then every claude skill of the project keeps its instructions short and links the files that hold its details
+
+  @specs-1.11
+  Scenario: gg lints without the claude code cli
+    Given a fake claude on the PATH
+    And a file "specs/a.md" containing:
+      """
+      # a
+      - 1.1 one thing
+      """
+    And a fake model whose lint output is:
+      """
+      []
+      """
+    When I run "gg lint"
+    Then the exit code is 0
+    And claude was not run
+    And the model was asked 1 time
+
+  @specs-1.11
+  Scenario: gg generates without the claude code cli
+    Given a fake claude on the PATH
+    And a fake model that in turn:
+      | says | done |
+    When I run "gg generate"
+    Then the exit code is 0
+    And claude was not run
+    And the model was asked 1 time
+
+  @specs-1.11
+  Scenario: neither gg nor its tasks run the claude code cli
+    Then no file of the project's src runs another program
+    When I ask make what "make evals" would run
+    Then make would run no command that runs "claude"
+    When I ask make what "make build" would run
+    Then make would run no command that runs "claude"
+
+  @specs-1.12
+  Scenario: src is grouped in a folder per feature
+    Then the project's src has a folder per feature:
+      | apply    |
+      | auth     |
+      | generate |
+      | init     |
+      | lint     |
+      | scaffold |
+      | skill    |
+      | state    |
+      | hook     |
+      | agent    |
+      | cli      |
+
+  @specs-1.13
+  Scenario: gg is installable as a nix package
+    When I ask nix for the name of the project's default package
+    Then the package is named "gg" and installs the binary "gg"

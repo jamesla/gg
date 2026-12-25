@@ -11,10 +11,7 @@ Feature: gg state
 
   @gg-state-1.1
   Scenario: gg state runs as code, without claude
-    Given a fake claude whose lint output is:
-      """
-      []
-      """
+    Given a fake claude on the PATH
     When I run "gg state add specs/a.md 1.1"
     Then the exit code is 0
     When I run "gg state show"

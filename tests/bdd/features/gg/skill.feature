@@ -16,11 +16,12 @@ Feature: gg skill
 
     Examples:
       | usage                                    |
+      | gg apply                                 |
+      | gg auth                                  |
       | gg generate [--force] [--verbose]        |
       | gg init                                  |
       | gg lint [--fix] [--verbose]              |
-      | gg scaffold <arg> [SUBCOMMAND]           |
-      | gg scaffold feature <arg>                |
+      | gg scaffold <arg>                        |
       | gg skill                                 |
       | gg state add <spec-file> <spec-number>   |
       | gg state rm <spec-file> <spec-number>    |
@@ -29,7 +30,7 @@ Feature: gg skill
   @gg-skill-1.1
   Scenario: the skill says what each command, argument and flag is for
     When I run "gg skill"
-    Then stdout mentions "lints the specs with the claude lint skill"
+    Then stdout mentions "lints the specs that drifted from the lockfile with the lint skill, run by an agent of the pi sdk"
     And stdout mentions "- `<spec-file>`: path of the spec file, relative to the project root"
     And stdout mentions "- `--all`: also shows the unchanged specs"
 

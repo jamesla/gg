@@ -13,11 +13,12 @@ Feature: readme
     Then the exit code is 2
 
   @readme-1.2
-  Scenario: gg generate hands generation from the specs to the generate skill
-    Given a fake claude that records its arguments
+  Scenario: gg generate generates from the specs as the generate skill says
+    Given a fake model that in turn:
+      | says | done |
     When I run "gg generate"
     Then the exit code is 0
-    And claude was run non-interactively with "/generate"
+    And the model was asked to follow the claude skill "generate"
 
   @readme-1.3
   Scenario: the generate skill generates bdds before src
@@ -28,7 +29,7 @@ Feature: readme
     When I ask make what "make build" would run
     Then the exit code is 0
     And make would run "nix build"
-    And the project's nix build is of the rust package "gg"
+    And the project's nix build is of the typescript package "gg"
 
   @readme-1.5
   Scenario: the project has the claude generate skill that generates gg
