@@ -1,7 +1,7 @@
 build:
 	nix build
 
-test:
-	claude -p /e2e
+evals: build
+	nix develop -c bun evals/e2e.ts
 
-.PHONY: build test
+.PHONY: build evals
