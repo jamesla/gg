@@ -1,0 +1,90 @@
+import { afterAll, expect, test } from "bun:test";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { type Answers, type Model, startModel } from "../../tests/bdd/support/model.ts";
+import { tempDir } from "../../tests/unit/helpers";
+import { CHECK_RETRIES, piAgent, type Task } from "./agent";
+
+const models: Model[] = [];
+afterAll(() => Promise.all(models.map((model) => model.close())));
+
+/** Runs the pi agent on a prompt against a fake model that answers as `answers` says. */
+async function run(answers: Answers, options: { model?: string; apiKey?: string; task?: Partial<Task> } = {}) {
+  const model = await startModel(answers);
+  models.push(model);
+  const [cwd, agentDir] = [tempDir(), tempDir()];
+  const fake = { baseUrl: model.url, api: "anthropic-messages", apiKey: options.apiKey ?? "fake", models: [{ id: "fake", reasoning: true }] };
+  writeFileSync(join(agentDir, "models.json"), JSON.stringify({ providers: { fake } }));
+  const seen: string[] = [];
+  const { failure, output } = await piAgent(
+    { cwd, prompt: "/generate the project", model: options.model ?? "fake/fake", agentDir, protects: ["specs"], ...options.task },
+    {
+      thinking: () => seen.push("thinking"),
+      tool: (name, input) => seen.push(`${name} ${JSON.stringify(input)}`),
+      says: (text) => seen.push(`says ${text}`),
+    },
+  );
+  return { failure, output, seen, cwd, requests: model.requests.map((request) => JSON.parse(request)) };
+}
+
+test("the agent works on its prompt with its tools until it is done", async () => {
+  const write = { type: "tool" as const, name: "write", input: { path: "a.txt", content: "written\n" } };
+  const first = [{ type: "thinking" as const }, { type: "text" as const, text: "one" }, { type: "text" as const, text: "more" }, write];
+  const ran = await run({ replies: [first, [{ type: "text", text: "  " }], [{ type: "text", text: "never said" }]] });
+  expect(ran.failure).toBeUndefined();
+  expect(ran.output).toBe("one\nmore");
+  expect(ran.seen).toEqual(["thinking", "says one\nmore", `write ${JSON.stringify(write.input)}`]);
+  expect(readFileSync(join(ran.cwd, "a.txt"), "utf8")).toBe("written\n");
+  expect(ran.requests).toHaveLength(2);
+  expect(ran.requests[0].messages[0].content[0].text).toBe("/generate the project");
+});
+
+test("the agent fails when its model fails", async () => {
+  const ran = await run({ replies: [], error: "the prompt is not valid" });
+  expect(ran.failure).toContain("the prompt is not valid");
+  expect(ran.seen).toEqual([]);
+});
+
+test("the agent fails without a model it knows or the key to it", async () => {
+  const unknown = await run({ replies: [] }, { model: "nope/nope" });
+  expect(unknown.failure).toBe("the model nope/nope is not one pi knows: name it as <provider>/<id>");
+  const locked = await run({ replies: [] }, { apiKey: "$GG_TEST_NO_SUCH_KEY" });
+  expect(locked.failure).toBeString();
+  expect([...unknown.requests, ...locked.requests]).toEqual([]);
+});
+
+test("the agent may not write to the specs", async () => {
+  const write = { type: "tool" as const, name: "write", input: { path: "specs/a.md", content: "written\n" } };
+  const ran = await run({ replies: [[write]] });
+  expect(ran.failure).toBeUndefined();
+  expect(existsSync(join(ran.cwd, "specs/a.md"))).toBe(false);
+  expect(JSON.stringify(ran.requests[1].messages)).toContain("specs/ is protected: the agent may not write to it");
+});
+
+test("the agent may not write where its task protects", async () => {
+  const write = { type: "tool" as const, name: "write", input: { path: "src/a.ts", content: "written\n" } };
+  const ran = await run({ replies: [[write]] }, { task: { protects: ["specs", "src"] } });
+  expect(existsSync(join(ran.cwd, "src/a.ts"))).toBe(false);
+  expect(JSON.stringify(ran.requests[1].messages)).toContain("src/ is protected: the agent may not write to it");
+});
+
+/** A reply in which the model says `text`. */
+function says(text: string) {
+  return [{ type: "text" as const, text }];
+}
+
+test("the agent is told why its final message is rejected, and answers again", async () => {
+  const check = (output: string) => (output === "[]" ? undefined : "answer with []");
+  const ran = await run({ replies: [says("PASS"), says("[]"), says("never said")] }, { task: { check } });
+  expect(ran.failure).toBeUndefined();
+  expect(ran.output).toBe("[]");
+  expect(ran.requests).toHaveLength(2);
+  expect(JSON.stringify(ran.requests[1].messages)).toContain("answer with []");
+});
+
+test("the agent answers again only so many times", async () => {
+  const ran = await run({ replies: [says("PASS")] }, { task: { check: () => "answer with []" } });
+  expect(ran.output).toBe("done");
+  expect(ran.requests).toHaveLength(1 + CHECK_RETRIES);
+});

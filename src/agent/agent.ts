@@ -1,0 +1,154 @@
+// The agent gg runs its skills with: a coding agent of the pi sdk, run on one prompt in
+// the project directory until it is done.
+
+import { join } from "node:path";
+
+import {
+  createAgentSession,
+  DefaultResourceLoader,
+  getAgentDir,
+  ModelRuntime,
+  SessionManager,
+  SettingsManager,
+} from "@earendil-works/pi-coding-agent";
+
+import { agentWrites } from "../hook/hook";
+import { reason } from "../state/lock";
+
+/** The tools the agent works with. */
+const TOOLS = ["read", "bash", "edit", "write", "grep", "find", "ls"];
+
+/** What the agent is told to do, and where. */
+export interface Task {
+  /** The project directory the agent works in. */
+  cwd: string;
+  /** What the agent is asked. */
+  prompt: string;
+  /** The model the agent thinks with, as `<provider>/<id>`. Without it, the one pi is set up with. */
+  model: string | undefined;
+  /** The directory holding pi's settings, models and credentials. Without it, pi's own. */
+  agentDir: string | undefined;
+  /** The project directories the agent may not write to. */
+  protects: string[];
+  /**
+   * The hook the agent's final message has to pass: returns why it is rejected, if it is.
+   * The agent is told why and answers again, up to `CHECK_RETRIES` times.
+   */
+  check?: (output: string) => string | undefined;
+}
+
+/** How many times the agent is asked to answer again when its final message is rejected. */
+export const CHECK_RETRIES = 3;
+
+/** How the agent's run ended: why it failed, if it did, and its final message. */
+export interface Done {
+  failure: string | undefined;
+  /** The last thing the agent said. */
+  output: string;
+}
+
+/** What the agent does while it works, as it happens. */
+export interface Watcher {
+  /** The agent started thinking. */
+  thinking(): void;
+  /** The agent called the tool `name` with `input`. */
+  tool(name: string, input: unknown): void;
+  /** The agent said `text`: one whole message. */
+  says(text: string): void;
+}
+
+/** Runs an agent on a task. */
+export type Agent = (task: Task, watcher: Watcher) => Promise<Done>;
+
+/** Runs a pi agent on `task` until it is done, telling `watcher` what it does. */
+export const piAgent: Agent = async (task, watcher) => {
+  let output = "";
+  const failure = await run(task, {
+    ...watcher,
+    says: (text) => {
+      output = text;
+      watcher.says(text);
+    },
+  }, () => output);
+  return { failure, output };
+};
+
+/** Runs a pi agent on `task`. `output` is what it said last. Returns why it failed, if it did. */
+async function run(task: Task, watcher: Watcher, output: () => string): Promise<string | undefined> {
+  const { cwd, prompt } = task;
+  const agentDir = task.agentDir ?? getAgentDir();
+  const modelRuntime = await ModelRuntime.create({
+    authPath: join(agentDir, "auth.json"),
+    modelsPath: join(agentDir, "models.json"),
+  });
+  try {
+    const [provider = "", ...id] = (task.model ?? "").split("/");
+    const model = task.model === undefined ? undefined : modelRuntime.getModel(provider, id.join("/"));
+    if (task.model !== undefined && !model) {
+      return `the model ${task.model} is not one pi knows: name it as <provider>/<id>`;
+    }
+    const settingsManager = SettingsManager.create(cwd, agentDir);
+    const resourceLoader = new DefaultResourceLoader({
+      cwd,
+      agentDir,
+      settingsManager,
+      noExtensions: true,
+      noSkills: true,
+      noPromptTemplates: true,
+      noThemes: true,
+      // The hooks the agent works under: it may not write where it is protected from.
+      extensionFactories: [
+        (pi) => {
+          pi.on("tool_call", (event) => {
+            const blocked = agentWrites(cwd, task.protects, event.toolName, event.input);
+            return blocked === undefined ? undefined : { block: true, reason: blocked };
+          });
+        },
+      ],
+    });
+    await resourceLoader.reload();
+    const { session } = await createAgentSession({
+      cwd,
+      agentDir,
+      model,
+      modelRuntime,
+      resourceLoader,
+      settingsManager,
+      tools: TOOLS,
+      sessionManager: SessionManager.inMemory(cwd),
+    });
+    // The last message tells how the run ended: an earlier failure may have been retried.
+    let failure: string | undefined;
+    session.subscribe((event) => {
+      if (event.type === "message_update" && event.assistantMessageEvent.type === "thinking_start") {
+        watcher.thinking();
+      } else if (event.type === "tool_execution_start") {
+        watcher.tool(event.toolName, event.args);
+      } else if (event.type === "message_end" && event.message.role === "assistant") {
+        const { content, stopReason, errorMessage } = event.message;
+        const text = content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n");
+        if (text.trim() !== "") {
+          watcher.says(text);
+        }
+        failure = stopReason === "error" || stopReason === "aborted" ? (errorMessage ?? `the request was ${stopReason}`) : undefined;
+      }
+    });
+    try {
+      await session.prompt(prompt, { expandPromptTemplates: false });
+      for (let retry = 0; retry < CHECK_RETRIES && failure === undefined; retry++) {
+        const rejected = task.check?.(output());
+        if (rejected === undefined) {
+          break;
+        }
+        await session.prompt(rejected, { expandPromptTemplates: false });
+      }
+      return failure;
+    } finally {
+      session.dispose();
+    }
+  } catch (thrown) {
+    return reason(thrown);
+  } finally {
+    await modelRuntime.dispose();
+  }
+}
