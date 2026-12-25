@@ -1,10 +1,10 @@
 # generate
 
-creates a generate subcommand callable via `gg generate`
+creates a generate subcommand callable via `gg generate` via a combination of cli and calling pi agent sdk to generate the code
 
 ## 1. requirements
-- 1.1 runs the claude generate skill non-interactively
-- 1.2 refuses to generate if there are added or modified specs, advises to run lint first
+- 1.1 refuses to generate if there are added or modified specs, advises to run lint first
+- 1.2 runs the generate skill
 
 ## 2. optional flags
 - 2.1 --force
@@ -15,7 +15,7 @@ creates a generate subcommand callable via `gg generate`
 ## 3. output
 - 3.1 when generating without --verbose, outputs only ⏺-prefixed progress lines, then the summary line of the claude generate skill, e.g.:
 ```
- gg state show reports 3 added and 1 modified item, so only specs/gg/lint.md and
+⏺ gg state show reports 3 added and 1 modified item, so only specs/gg/lint.md and
 pecs/gg/state.md need regenerating.
 ⏺ specs/gg/lint.md 1.7 is new and has no scenario yet, so I'll add one to
 ests/bdd/features/gg/lint.feature before touching src.
@@ -45,3 +45,13 @@ idn't break ordering.
 
 Generate: success. <n> specs generated, <n> files changed, <n> scenarios passed, <n> failed, <n> iterations.
 ```
+
+## 4. generate skill
+- 4.1 generates bdds from specs
+- 4.2 generates src from specs
+- 4.3 runs bdds against src and loops until all pass
+- 4.4 runs `make build` 
+- 4.5 runs `make evals` and rebuilds if necessary until passing
+
+## 5. hooks
+- 5.1 includes a hook that prevents the generate skill from writing to ./specs

@@ -4,7 +4,6 @@ creates a init subcommand callable via `gg init` with the purpose of initialisin
 
 ## 1. requirements
 - 1.1 creates `./specs/specs.md` with the content below
-- 1.2 copies this project's generate and lint skills into `./claude/skills/generate` and `./claude/skills/lint`
 
 ./specs/specs.md
 ```
