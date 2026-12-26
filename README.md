@@ -14,6 +14,9 @@ specs -> bdd -> src
 ## Table of Contents
 
 - [Background](#background)
+  - [A Terraform-like workflow](#a-terraform-like-workflow)
+  - [Regression free by construction](#regression-free-by-construction)
+  - [Any tech stack](#any-tech-stack)
 - [Install](#install)
 - [Usage](#usage)
   - [Quickstart](#quickstart)
@@ -29,15 +32,64 @@ specs -> bdd -> src
 
 Working with a coding agent often turns into an argument. You explain what you want, it writes something close, you correct it, and the intent you agreed on lives only in a chat log that is gone next session. Existing spec driven frameworks help, but they are not robust enough: nothing stops the agent editing the spec to suit its code, and nothing tells you which parts of the spec the code no longer matches.
 
-gg makes the specs the source of truth and enforces it:
+gg makes the specs the source of truth and enforces it, borrowing its workflow from [Terraform](https://developer.hashicorp.com/terraform) and its scaffolding and conventions from [Rails](https://rubyonrails.org).
 
-- **Numbered spec items.** Every requirement has a number, so a bdd scenario, a lockfile entry and a review comment can all point at exactly one line.
-- **A lockfile.** `specs.lock` records a hash of each item that has been checked, so gg knows what was added or modified since.
-- **Plan, then apply.** `gg plan` checks the drifted items and proposes fixes you accept or reject. `gg apply` generates the code.
-- **Hooks.** The agent is blocked from writing to `specs/`, so it cannot change the requirements to make its code pass.
-- **Tests as proof.** Generation is not finished until the bdds, evals and unit tests pass.
+### A Terraform-like workflow
 
-gg is inspired by [Terraform](https://developer.hashicorp.com/terraform), for the plan, apply and state workflow, and by [Rails](https://rubyonrails.org), for scaffolding and convention over configuration.
+Terraform keeps a state file that records what your infrastructure looked like when it was last applied, so it can tell you what has drifted. gg does the same for specs.
+
+`specs.lock` is gg's state file. It holds a hash of every numbered spec item that has been checked and implemented, which locks the specs against the implementation: if a spec item's text changes, or a new item appears, its hash no longer matches and gg knows that item, and only that item, is out of step with the code.
+
+The CLI follows the same shape, so it will feel familiar if you have used Terraform:
+
+| Terraform | gg | What it does |
+| --- | --- | --- |
+| `terraform init` | `gg init` | Sets up a new project. |
+| `terraform plan` | `gg plan` | Works out what drifted since the last apply and shows you what it would change, without touching the code. |
+| `terraform apply` | `gg apply` | Makes the implementation match the specs. |
+| `terraform state list` | `gg state ls` | Shows each item's state: added, modified or unchanged. |
+| `terraform state rm` | `gg state add`, `gg state rm` | Edits the state by hand, without a model. |
+
+Because only drifted items are checked and regenerated, a one line spec change costs a small plan and a small apply, not a rebuild of the whole project.
+
+### Regression free by construction
+
+The real problem with agent written code is not the first version, it is the tenth change. Ask an agent for a new feature and it will quietly break an old one, because nothing it can see tells it what the old one was supposed to do. Prompting an agent directly gives you no protection against this, and most spec driven frameworks do not either: they turn a spec into code, but nothing holds the code to every earlier spec afterwards.
+
+gg is built so that a change cannot land unless everything specified before it still works.
+
+gg never goes straight from a spec to code. Every change passes through the same pipeline:
+
+```
+spec -> bdd -> src -> bdd / evals / unit tests
+```
+
+1. **spec -> bdd.** Before any code is written, each spec item becomes Gherkin scenarios that link back to it by number. The scenarios cover what the item says should happen and the inverse cases: bad input, missing files, the flag left off, the command that should be refused.
+2. **bdd -> src.** The agent generates `src` against those scenarios. It is blocked by a hook from writing to `specs/`, so it cannot change the requirements to suit its code, and `gg apply` refuses to generate at all while a spec item has no bdd.
+3. **src -> tests.** The agent then runs all three suites and keeps fixing `src` until they pass: the bdds test each feature functionally from the outside, the evals run the built app end to end as each spec's `evals` section describes, and the unit tests cover the code itself.
+
+That gives three properties which together are what make it regression free:
+
+- **Every behaviour has a test that came first.** Each spec item has scenarios, including its failure cases, written before the code that satisfies them.
+- **Every apply reruns everything.** A change to one feature runs the scenarios of every other feature, so a regression fails the same apply that introduced it and is fixed before the apply ends.
+- **The tests cannot be bargained away.** The agent cannot edit the specs, and the lockfile shows any spec item that changed, so the bar only moves when you move it.
+
+The guarantee is as strong as your specs: behaviour you never specified has no scenario and is not protected. Everything you did specify is, on every change, which is something neither prompting an agent nor a spec to code generator can promise.
+
+### Any tech stack
+
+gg has no opinion on what you build with. The tech stack is itself a spec: the first section of `specs/specs.md` lists it as numbered items, and the agent follows them like any other requirement.
+
+```markdown
+## 1. requirements
+# tech stack
+- 1.1 written in rust
+- 1.2 uses nix flakes for local development and build
+- 1.3 bdds are written in gherkin
+- 1.4 100% unit test coverage
+```
+
+Change those lines to Go and Docker, Python and uv, or TypeScript and Bun, and that is what gets generated. The spec format, the lockfile and the plan and apply workflow are the same whatever is underneath. gg itself is written in TypeScript and generated from its own specs.
 
 ## Install
 
