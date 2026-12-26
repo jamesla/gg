@@ -1,34 +1,36 @@
-# lint
+# plan
 
-creates a lint subcommand callable via `gg lint`
+creates a plan subcommand callable via `gg plan`
 
 ## 1. requirements
-- 1.1 runs the lint skill non-interactively and reads its json output
+- 1.1 runs the plan skill non-interactively and reads its json output
 - 1.2 prompts the user to accept (y) or reject (n) each suggested change
 - 1.3 applies accepted changes without claude
 - 1.4 updates the lockfile via `gg state add`/`gg state rm`
 - 1.5 adds an item to the lockfile when its replacement is accepted
 - 1.6 removes every other item with a suggested change from the lockfile
 - 1.7 adds every drifted item without a suggested change to the lockfile
-- 1.8 includes hook to prevent lint skill from editing ./specs, ./src or ./test
-- 1.9 runs the lint skill
+- 1.8 includes hook to prevent plan skill from editing ./specs, ./src or ./test
+- 1.9 the plan skill
   - 1.9.1 checks only specs that have drifted via `gg state ls`
   - 1.9.2 checks contradictions against existing specs
   - 1.9.3 checks for overlaps against existing specs
   - 1.9.4 checks for wording that can be simplified
   - 1.9.5 checks each spec 5 times
   - 1.9.6 reports an item when at least 3 runs flag it
-  - 1.9.7 includes a hook that rejects output that does not match the schema in `./lint-output.json.tpl`
+  - 1.9.7 includes a hook that rejects output that does not match the schema in `./plan-output.json.tpl`
   - 1.9.8 outputs an item reported under 1.9.6 only when its suggestedFix passes the checks in at least 4 runs
   - 1.9.9 reruns a run that errors or whose output the hook in 1.9.7 rejects
-  - 1.9.10 outputs only a json array matching the schema described in `./lint-output.json.tpl`
+  - 1.9.10 outputs only a json array matching the schema described in `./plan-output.json.tpl`
 - 1.10 writes nothing to stdout but the format described in `./output.tpl`
-- 1.11 writes nothing to stderr unless lint fails
+- 1.11 writes nothing to stderr unless plan fails
 - 1.12 ensures that feature specs all match the format in `../scaffold/feature/feature.tpl`
+- 1.13 generates a bdd from the specs for each spec that no bdd covers
+- 1.14 each bdd links back to the spec it covers via naming convention
 
 ## 2. evals
-- 2.1 can succesfully lint spec file with no issues
-- 2.2 linter detects issue with feature spec not matching the format
+- 2.1 can succesfully plan spec file with no issues
+- 2.2 planer detects issue with feature spec not matching the format
 - 2.3 accepting a suggested change updates the change into the lockfile
 - 2.4 after running with --fix and accepting every change, the lockfile has no added or modified items
 - 2.5 can not edit `./specs` dir
@@ -37,8 +39,8 @@ creates a lint subcommand callable via `gg lint`
 - 2.8 user is presented with a y/n prompt for each suggested change
 - 2.9 user can accept changes
 - 2.10 user can reject changes
-- 2.11 lint output matches `./output.tpl`
-- 2.12 lint output outputs everything with --verbose
+- 2.11 plan output matches `./output.tpl`
+- 2.12 plan output outputs everything with --verbose
 - 2.13 only provides auto suggestions when --fix flag is provided
 
 ## 3. options
@@ -47,4 +49,4 @@ creates a lint subcommand callable via `gg lint`
 - 3.2 --fix
   - 3.2.1 suggests fixes
 - 3.3 --verbose
-  - 3.3.1 logs all output, overriding 2.1 and 2.2
+  - 3.3.1 logs all output, overriding 1.10 and 1.11

@@ -1,5 +1,5 @@
 // How `gg test` runs a suite: as a program of its own, in the project directory, with
-// gg's environment, keeping what it writes.
+// gg's environment, keeping what it writes and passing on its stdout as it comes.
 
 import { spawn } from "node:child_process";
 
@@ -10,15 +10,22 @@ export interface Ran {
   stderr: string;
 }
 
-/** Runs a program to its end. */
-export type Run = (command: string, args: string[], cwd: string) => Promise<Ran>;
+/**
+ * Runs a program to its end. `onStdout`, when given, is passed each piece of the
+ * program's stdout as the program writes it.
+ */
+export type Run = (command: string, args: string[], cwd: string, onStdout?: (chunk: string) => void) => Promise<Ran>;
 
 /** Runs `command` with `args` in `cwd`; a program that cannot be started exits with null. */
-export const run: Run = (command, args, cwd) =>
+export const run: Run = (command, args, cwd, onStdout) =>
   new Promise((resolve) => {
     const ran: Ran = { code: null, stdout: "", stderr: "" };
     const child = spawn(command, args, { cwd, env: process.env, stdio: ["ignore", "pipe", "pipe"] });
-    child.stdout.on("data", (chunk) => (ran.stdout += chunk));
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => {
+      ran.stdout += chunk;
+      onStdout?.(chunk);
+    });
     child.stderr.on("data", (chunk) => (ran.stderr += chunk));
     child.on("error", (error) => resolve({ ...ran, stderr: `${ran.stderr}${error.message}\n` }));
     child.on("close", (code) => resolve({ ...ran, code }));

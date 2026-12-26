@@ -47,7 +47,8 @@ Feature: specs
     Then the exit code is 0
     And the file ".agents/skills/gg/SKILL.md" mentions "name: gg"
     And the file ".agents/skills/gg/SKILL.md" mentions "`gg generate`"
-    And the file ".agents/skills/gg/SKILL.md" mentions "`gg lint`"
+    And the file ".agents/skills/gg/SKILL.md" mentions "`gg plan`"
+    And the file ".agents/skills/gg/SKILL.md" mentions "`gg apply`"
     And the file ".agents/skills/gg/commands/generate.md" mentions "--verbose"
 
   @specs-1.6
@@ -61,12 +62,12 @@ Feature: specs
     Then the project's unit tests need a coverage of 100%
 
   @specs-1.8
-  Scenario: the model gg lint's agent thinks with is configured through the environment
-    Given a fake model whose lint output is:
+  Scenario: the model gg plan's agent thinks with is configured through the environment
+    Given a fake model whose plan output is:
       """
       []
       """
-    When I run "gg lint" with "GG_MODEL" set to "nope/nope"
+    When I run "gg plan" with "GG_MODEL" set to "nope/nope"
     Then the exit code is 1
     And stderr mentions "the model nope/nope is not one pi knows"
     And the model was not asked
@@ -104,7 +105,8 @@ Feature: specs
     And the project's eval harness lives in src
     And the project's nix build compiles gg from src
     And the project has a skill called "generate"
-    And the project has a skill called "lint"
+    And the project has a skill called "plan"
+    And the project has a skill called "bdd"
 
   @specs-1.12
   Scenario: the project's skills follow the agentskills.io format
@@ -123,18 +125,22 @@ Feature: specs
     Then every skill of the project keeps its instructions short and links the files that hold its details
 
   @specs-1.15
-  Scenario: gg lints without the claude code cli
+  Scenario: gg plans without the claude code cli
     Given a fake claude on the PATH
     And a file "specs/a.md" containing:
       """
       # a
       - 1.1 one thing
       """
-    And a fake model whose lint output is:
+    And a file "tests/bdd/features/a.feature" containing:
+      """
+      Feature: a
+      """
+    And a fake model whose plan output is:
       """
       []
       """
-    When I run "gg lint"
+    When I run "gg plan"
     Then the exit code is 0
     And claude was not run
     And the model was asked 1 time
@@ -162,9 +168,10 @@ Feature: specs
     Then the project's src has a folder per feature:
       | apply    |
       | auth     |
+      | bdd      |
       | generate |
       | init     |
-      | lint     |
+      | plan     |
       | scaffold |
       | state    |
       | test     |

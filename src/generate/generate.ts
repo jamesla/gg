@@ -1,11 +1,13 @@
-// `gg generate`: the generate skill, implemented in code: an agent of the pi sdk is given
-// the skill's instructions and runs them in the project directory.
+// The generate skill, implemented in code: an agent of the pi sdk is given the skill's
+// instructions and runs them in the project directory. `gg generate` runs it on its own,
+// `gg apply` once it has planned.
 
 import generateSkill from "./skill/SKILL.md" with { type: "text" };
-import type { Agent } from "../agent/agent";
+import { type Agent, instructions } from "../agent/agent";
 import { Log, type Write } from "../agent/log";
 import { EXIT_FAILURE, EXIT_OK } from "../cli/exit";
 import { GENERATE_PROTECTS } from "../hook/hook";
+import { uncovered } from "../bdd/bdd";
 import { drift } from "../state/lock";
 
 /** The generate skill of this project, as gg was built: what `gg generate` runs. */
@@ -15,11 +17,6 @@ export const GENERATE_SKILL: string = generateSkill;
 const POINT = "⏺";
 /** What the summary the generate skill ends with starts with. */
 const SUMMARY = "Generate: ";
-
-/** The instructions of a skill: its file without the frontmatter that names and describes it. */
-export function instructions(skill: string): string {
-  return skill.replace(/^---\n[\s\S]*?\n---\n/, "").trim();
-}
 
 /**
  * One thing the agent said, as gg shows it: each of its lines that is not blank a point,
@@ -39,9 +36,9 @@ export function point(said: string): string {
   return points.join("") + (summary === "" ? "" : `\n${summary}\n`);
 }
 
-/** How `gg generate` was called, and what it is configured with. */
+/** How the generate skill is run, and what it is configured with. */
 export interface Options {
-  /** Generates even if specs are added or modified since they passed lint. */
+  /** Generates even if plan changes are outstanding: specs are added or modified since they passed plan. */
   force: boolean;
   /** Logs what the agent does and thinks, as it happens, as well. */
   verbose: boolean;
@@ -52,16 +49,22 @@ export interface Options {
 }
 
 /**
- * Runs the generate skill with `agent` in the project directory `root`, unless specs have
- * been added or modified since they passed lint: gg then refuses to generate and advises
- * to run lint first. Each thing the agent says is output as a point, and the summary it
- * ends with after them. Returns the exit code.
+ * Runs the generate skill with `agent` in the project directory `root`. Refuses to generate
+ * any code while a spec is missing a bdd, and, unless `force`, while specs have been added
+ * or modified since they passed plan: gg then advises to run plan first. Each thing the
+ * agent says is output as a point, and the summary it ends with after them. Returns the
+ * exit code.
  */
 export async function generate(agent: Agent, root: string, options: Options, out: Write, err: Write): Promise<number> {
+  const missing = uncovered(root);
+  if (missing.length > 0) {
+    err(`gg: refusing to generate: ${missing.length} specs are missing a bdd (${missing.join(", ")}). Run \`gg plan\` first.\n`);
+    return EXIT_FAILURE;
+  }
   const drifted = options.force ? 0 : drift(root).length;
   if (drifted > 0) {
     err(
-      `gg: refusing to generate: ${drifted} added or modified specs have not passed lint (see \`gg state ls\`). Run \`gg lint\` first.\n`,
+      `gg: refusing to generate: ${drifted} added or modified specs have not passed plan (see \`gg state ls\`). Run \`gg plan --fix\` first.\n`,
     );
     return EXIT_FAILURE;
   }

@@ -1,11 +1,11 @@
-// The lockfile `specs.lock`: a snapshot of the spec items that pass lint, so that lint,
+// The lockfile `specs.lock`: a snapshot of the spec items that pass plan, so that plan,
 // which is not deterministic, only has to look at the items that have drifted from it.
 
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { isNumber, lines, numberOf } from "../lint/fixes";
+import { isNumber, lines, numberOf } from "../plan/fixes";
 
 /** The lockfile, in the project directory. */
 export const FILE = "specs.lock";
@@ -80,13 +80,17 @@ function specFiles(root: string, dir: string): string[] {
   });
 }
 
+/** The spec files of the project directory `root`: its markdown files under specs, in order of their path. */
+export function specs(root: string): string[] {
+  return specFiles(root, SPECS).sort();
+}
+
 /**
  * The current state of the specs of the project directory `root`: every item of every
  * spec file, files in order of their path.
  */
 export function snapshot(root: string): Item[] {
-  const files = specFiles(root, SPECS).sort();
-  return files.flatMap((file) => items(file, read(join(root, file)) ?? ""));
+  return specs(root).flatMap((file) => items(file, read(join(root, file)) ?? ""));
 }
 
 /** What a spec item is next to the lockfile, as `gg state ls` names it. */
@@ -125,7 +129,7 @@ function holds(held: Item[], item: Item): boolean {
 
 /**
  * How many items of the specs of the project directory `root` the lockfile holds as they
- * are now: they passed lint before and have not changed since.
+ * are now: they passed plan before and have not changed since.
  */
 export function locked(root: string): number {
   const held = entries(root);
@@ -134,7 +138,7 @@ export function locked(root: string): number {
 
 /**
  * The items of the specs of the project directory `root` that have drifted from the
- * lockfile: added or modified since they passed lint.
+ * lockfile: added or modified since they passed plan.
  */
 export function drift(root: string): Item[] {
   const held = entries(root);

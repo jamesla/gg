@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { type Answers, type Model, startModel } from "../../tests/bdd/support/model.ts";
 import { tempDir } from "../../tests/unit/helpers";
-import { CHECK_RETRIES, piAgent, type Task } from "./agent";
+import { CHECK_RETRIES, instructions, piAgent, type Task } from "./agent";
 
 const models: Model[] = [];
 afterAll(() => Promise.all(models.map((model) => model.close())));
@@ -87,4 +87,9 @@ test("the agent answers again only so many times", async () => {
   const ran = await run({ replies: [says("PASS")] }, { task: { check: () => "answer with []" } });
   expect(ran.output).toBe("done");
   expect(ran.requests).toHaveLength(1 + CHECK_RETRIES);
+});
+
+test("the instructions of a skill are its file without the frontmatter", () => {
+  expect(instructions("---\nname: a\ndescription: b\n---\n\n# a\n\ndo it\n")).toBe("# a\n\ndo it");
+  expect(instructions("# a\n---\nb\n---\n")).toBe("# a\n---\nb\n---");
 });

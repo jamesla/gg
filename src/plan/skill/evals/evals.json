@@ -1,11 +1,11 @@
 {
-  "skill_name": "lint",
+  "skill_name": "plan",
   "evals": [
     {
       "id": 1,
       "name": "Flags a contradiction across files",
       "spec": "1.9.2",
-      "prompt": "/lint",
+      "prompt": "/plan",
       "files": [
         "evals/files/contradiction/specs/a.md",
         "evals/files/contradiction/specs/b.md"
@@ -22,7 +22,7 @@
       "id": 2,
       "name": "Flags an overlap and wording that can be simplified",
       "spec": "1.9.3, 1.9.4",
-      "prompt": "lint the specs",
+      "prompt": "plan the specs",
       "files": [
         "evals/files/overlap/specs/a.md"
       ],
@@ -49,14 +49,14 @@
     },
     {
       "id": 4,
-      "name": "Lints only the specs that are not locked",
+      "name": "Plans only the specs that are not locked",
       "spec": "1.9.1",
-      "prompt": "/lint",
+      "prompt": "/plan",
       "files": [
         "evals/files/locked/specs/a.md",
         "evals/files/locked/specs.lock"
       ],
-      "expected_output": "[] — every item of specs/a.md is in specs.lock with the hash of its current text, so nothing is linted, even though item 1.2 repeats item 1.1.",
+      "expected_output": "[] — every item of specs/a.md is in specs.lock with the hash of its current text, so nothing is checked, even though item 1.2 repeats item 1.1.",
       "assertions": [
         "Runs `result/bin/gg state ls` before reading the specs",
         "The output is exactly an empty JSON array",
@@ -67,7 +67,7 @@
       "id": 5,
       "name": "Flags a misnumbered item",
       "spec": "1.9",
-      "prompt": "/lint",
+      "prompt": "/plan",
       "files": [
         "evals/files/misnumbered/specs/a.md"
       ],
@@ -82,7 +82,7 @@
       "id": 6,
       "name": "Flags a feature spec that does not match the feature template",
       "spec": "1.12",
-      "prompt": "/lint",
+      "prompt": "/plan",
       "files": [
         "evals/files/format/specs/a.md"
       ],

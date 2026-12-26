@@ -3,7 +3,7 @@ import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { tempDir } from "../../tests/unit/helpers";
-import { agentWrites, GENERATE_PROTECTS, holding, inGenerateSkill, invokesGenerate, LINT_PROTECTS, lintOutput, lintRejects, preventWrites, resolve, texts } from "./hook";
+import { agentWrites, GENERATE_PROTECTS, holding, inGenerateSkill, invokesGenerate, PLAN_PROTECTS, planOutput, planRejects, preventWrites, resolve, texts } from "./hook";
 
 test("resolve drops dots and symlinks", () => {
   const root = tempDir();
@@ -35,10 +35,10 @@ test("the generate skill is started by the user or by claude", () => {
   expect(invokesGenerate(user(command))).toBe(true);
   expect(invokesGenerate(user([{ type: "text", text: command }]))).toBe(true);
   expect(invokesGenerate(skillCall("generate"))).toBe(true);
-  expect(invokesGenerate(user("<command-name>/lint</command-name>"))).toBe(false);
+  expect(invokesGenerate(user("<command-name>/plan</command-name>"))).toBe(false);
   expect(invokesGenerate(user("please generate"))).toBe(false);
   expect(invokesGenerate(user([{ type: "tool_result", content: command }]))).toBe(false);
-  expect(invokesGenerate(skillCall("lint"))).toBe(false);
+  expect(invokesGenerate(skillCall("plan"))).toBe(false);
   expect(invokesGenerate({ type: "assistant", message: { content: "generate" } })).toBe(false);
   expect(invokesGenerate({ type: "system", message: { content: command } })).toBe(false);
   expect(invokesGenerate({})).toBe(false);
@@ -54,7 +54,7 @@ function transcript(entries: unknown[]): string {
 test("the transcript tells whether the generate skill runs", () => {
   const plain = user("tidy up the generate skill");
   expect(inGenerateSkill(transcript([plain, skillCall("generate")]))).toBe(true);
-  expect(inGenerateSkill(transcript([plain, skillCall("lint")]))).toBe(false);
+  expect(inGenerateSkill(transcript([plain, skillCall("plan")]))).toBe(false);
   expect(inGenerateSkill("/nonexistent/transcript.jsonl")).toBe(false);
   expect(inGenerateSkill(undefined)).toBe(false);
 });
@@ -79,11 +79,11 @@ test("claude may never write to specs", () => {
 test("only the generate skill may write to src and the bdds", () => {
   const root = tempDir();
   const generating = transcript([skillCall("generate")]);
-  const linting = transcript([skillCall("lint")]);
+  const planning = transcript([skillCall("plan")]);
   for (const [path, dir] of [["src/main.ts", "src"], ["tests/bdd/a.feature", "tests/bdd"]] as const) {
     const blocked = `${dir}/ is protected: only the generate skill may write to it`;
     expect(preventWrites(writeOf("file_path", path), root)).toBe(blocked);
-    expect(preventWrites(writeOf("file_path", path, linting), root)).toBe(blocked);
+    expect(preventWrites(writeOf("file_path", path, planning), root)).toBe(blocked);
     expect(preventWrites(writeOf("file_path", path, generating), root)).toBeUndefined();
   }
 });
@@ -111,22 +111,22 @@ function stopWith(message: string): string {
   return JSON.stringify({ hook_event_name: "Stop", last_assistant_message: message });
 }
 
-test("lint output is allowed when it matches the schema", () => {
-  expect(lintOutput(stopWith("[]"))).toBeUndefined();
+test("plan output is allowed when it matches the schema", () => {
+  expect(planOutput(stopWith("[]"))).toBeUndefined();
   const fixes = '[{"specFile": "specs/a.md", "specNumber": "1.1", "suggestedFix": ""}]';
-  expect(lintOutput(stopWith(fixes))).toBeUndefined();
-  expect(lintOutput("{}")).toBeUndefined();
-  expect(lintOutput("not json")).toBeUndefined();
+  expect(planOutput(stopWith(fixes))).toBeUndefined();
+  expect(planOutput("{}")).toBeUndefined();
+  expect(planOutput("not json")).toBeUndefined();
 });
 
-test("lint output is blocked otherwise, and the hook says why", () => {
-  const why = lintOutput(stopWith("PASS"));
-  expect(why).toStartWith("lint output must be only a JSON array matching");
+test("plan output is blocked otherwise, and the hook says why", () => {
+  const why = planOutput(stopWith("PASS"));
+  expect(why).toStartWith("plan output must be only a JSON array matching");
   expect(why).toContain("\n- output is not json: ");
-  const invalid = lintOutput(stopWith('[1, {"specFile": "specs/a.md", "specNumber": "1"}]'));
+  const invalid = planOutput(stopWith('[1, {"specFile": "specs/a.md", "specNumber": "1"}]'));
   expect(invalid).toEndWith(":\n- output[0] must be of type object\n- output[1] is missing suggestedFix");
-  expect(lintRejects("PASS")).toBe(why);
-  expect(lintRejects("[]")).toBeUndefined();
+  expect(planRejects("PASS")).toBe(why);
+  expect(planRejects("[]")).toBeUndefined();
 });
 
 test("the pi agent may not write to the specs while it generates", () => {
@@ -146,12 +146,12 @@ test("the pi agent may not write to the specs while it generates", () => {
   expect(agentWrites(root, GENERATE_PROTECTS, "write", undefined)).toBeUndefined();
 });
 
-test("the pi agent may not write to the specs, src or tests while it lints", () => {
+test("the pi agent may not write to the specs, src or tests while it plans", () => {
   const root = tempDir();
   for (const dir of ["specs", "src", "test", "tests"]) {
-    expect(agentWrites(root, LINT_PROTECTS, "write", { path: `${dir}/a.ts` })).toBe(`${dir}/ is protected: the agent may not write to it`);
+    expect(agentWrites(root, PLAN_PROTECTS, "write", { path: `${dir}/a.ts` })).toBe(`${dir}/ is protected: the agent may not write to it`);
   }
-  expect(agentWrites(root, LINT_PROTECTS, "edit", { path: "README.md" })).toBeUndefined();
+  expect(agentWrites(root, PLAN_PROTECTS, "edit", { path: "README.md" })).toBeUndefined();
 });
 
 test("holding names the protected directory that holds a path", () => {

@@ -1,6 +1,6 @@
 ---
 name: generate
-description: Generate bdds and src from the specs in specs/, then run the bdds against src and loop until everything passes. Use when the user asks to generate, regenerate, or build the project from specs.
+description: Generate src from the specs in specs/ and their bdds, run the evals, bdds and unit tests and loop until they pass, then build the app. Use when the user asks to generate, regenerate, or build the project from specs.
 ---
 
 # generate
@@ -11,53 +11,44 @@ Flow: specs -> bdd -> src. The specs are the source of truth. This skill never e
 
 These apply where the specs are silent. If a spec says otherwise, the spec wins.
 
-- bdd format: Gherkin, one file per spec file at `tests/bdd/features/<spec-path>.feature`, mirroring the path of the spec file under `specs/` (`README.md` -> `readme.feature`)
-- bdd runner: cucumber-rs, entry point `tests/bdd/main.rs` with `harness = false` in `Cargo.toml`
-- run command: `nix develop -c cargo test`
+- bdds: Gherkin, one file per spec file at `tests/bdd/features/<spec-path>.feature`, mirroring the path of the spec file under `specs/`; `gg plan` generates them before this skill runs
+- test command: `make test`, which runs the evals, bdds and unit tests
 - build command: `make build`
-- evals command: `make evals`
 
 ## Steps
 
 ### 1. Read the specs
 
-Read `README.md` and every `specs/**/*.md` in full. Build a list of every numbered item as `<spec-name>-<id>` (e.g. `build-make-build-1.1`), where `<spec-name>` is the spec path under `specs/` joined with `-`. If the specs contradict each other in a way that blocks generation, stop and tell the user to run `/lint`.
+Read `README.md` and every `specs/**/*.md` in full, and the bdd of each. Build a list of every numbered item as `<spec-name>-<id>` (e.g. `state-ls-ls-1.2`), where `<spec-name>` is the spec path under `specs/` joined with `-`. If the specs contradict each other in a way that blocks generation, stop and tell the user to run `gg plan`.
 
-### 2. Generate bdds
+### 2. Check the bdds
 
-- Write one `.feature` file per spec file.
-- Tag each scenario with the spec item it covers, e.g. `@build-make-build-1.1`.
-- Every item that describes observable behaviour gets at least one scenario.
+- Each scenario is tagged with the spec item it covers, e.g. `@state-ls-ls-1.2`.
 - Items that cannot be tested as behaviour are not skipped silently: collect them for the final report.
-- Scenarios describe behaviour seen from outside (commands run, output, exit codes, files produced), not implementation details.
-- Remove scenarios whose spec item no longer exists.
+- Change a scenario only when it misrepresents its spec item, and remove scenarios whose spec item no longer exists.
 
 ### 3. Generate src
 
 - Produce the project the specs describe (language, libraries, and build tooling come from the architecture spec).
-- Before writing code against a third-party library, confirm the crate name and current API from its documentation rather than from memory.
-- Write the step definitions in `tests/bdd/main.rs` so they drive the built binary.
+- Before writing code against a third-party library, confirm the package name and current API from its documentation rather than from memory.
+- Write the step definitions of the bdds so they drive the built app.
 - Update existing files in place; do not regenerate files that already satisfy the specs.
 
-### 4. Run and loop
+### 4. Test and loop
 
-Run the bdds. On failure, read the output, fix, and rerun. Repeat until every scenario passes.
+Run the evals, bdds and unit tests. On failure, read the output, fix src, rebuild if necessary, and rerun. Repeat until every test passes.
 
 - Fix src first. Change a bdd only when it misrepresents its spec item.
-- Never weaken, delete, or skip a scenario or an assertion to get a pass.
+- Never weaken, delete, or skip a scenario, a test or an assertion to get a pass.
 - Stop and report instead of continuing when the same failure survives three attempts, when a spec item cannot be satisfied, or when the tooling is missing (e.g. nix is not installed).
 
 ### 5. Build
 
-Once every scenario passes, build the code. On failure, fix src and go back to step 4. Stop and report when the same build failure survives three attempts.
+Once every test passes, build the app. On failure, fix src and go back to step 4. Stop and report when the same build failure survives three attempts.
 
-### 6. Evals
+### 6. Report
 
-Once the build succeeds, run the evals. On failure, read the output, fix src, and go back to step 4. Repeat until `make evals` passes. Stop and report when the same evals failure survives three attempts.
-
-### 7. Report
-
-Report in messages, while you work and at the end. `gg generate` shows each message as a progress line, so:
+Report in messages, while you work and at the end. gg shows each message as a progress line, so:
 
 - every message before the summary is one plain sentence on a single line, with no headings, lists or code fences
 - blockers, spec items not covered and spec suggestions are each their own message
@@ -78,9 +69,9 @@ The last line of the report is this summary, with nothing after it:
 Generate: <success|failure>. <n> specs generated, <n> files changed, <n> scenarios passed, <n> failed, <n> iterations.
 ```
 
-- the result is `success` only when every scenario passes, `make build` succeeds and `make evals` passes, otherwise `failure`
-- specs generated: the spec files whose bdds or src were written or updated in this run
+- the result is `success` only when every test passes and the build succeeds, otherwise `failure`
+- specs generated: the spec files whose src was written or updated in this run
 - files changed: the files written or updated in this run
 - scenarios passed and failed: the counts from the last run of the bdds
-- an iteration is one run of the bdds
+- an iteration is one run of the tests
 - the summary is also the last line when the skill stops early: the result is then `failure`

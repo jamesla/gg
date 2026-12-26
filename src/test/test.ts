@@ -1,10 +1,12 @@
 // `gg test`: the project's test harness. It runs its unit tests, bdds and evals, each as
-// the project's stack runs them, and shows one table of their results, what failed in
-// each, then a summary.
+// the project's stack runs them, streaming a progress line as each suite starts and ends,
+// as each bdd feature and each eval ends, then shows one table of their results, what
+// failed in each, then a summary.
 
 import { readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { StringDecoder } from "node:string_decoder";
 
 import type { Write } from "../agent/log";
 import { EXIT_FAILURE, EXIT_OK } from "../cli/exit";
@@ -21,6 +23,12 @@ export interface Result {
   failed: number;
   failures: string[];
 }
+
+/** The time now, in milliseconds. */
+export type Clock = () => number;
+
+/** How often gg test reads what cucumber has reported so far, in milliseconds. */
+const POLL_MS = 100;
 
 /** A command line, as gg shows it. */
 function shown(command: string, args: string[]): string {
@@ -48,38 +56,6 @@ export function unitResult(ran: Ran): Result {
   return { suite: "unit", passed: count("pass"), failed: count("fail"), failures };
 }
 
-/** A feature of cucumber's json report: its scenarios and the results of their steps. */
-interface Feature {
-  uri: string;
-  elements?: { name: string; type: string; steps?: { result?: { status: string } }[] }[];
-}
-
-/**
- * The bdds' results, from cucumber's json report: a scenario passes when each of its
- * steps, hooks included, passed. A failure is shown as `<feature file>: <scenario>`.
- */
-export function bddResult(report: string): Result {
-  let features: Feature[] = [];
-  try {
-    features = JSON.parse(report);
-  } catch {
-    // No report: cucumber did not run, which its exit code says.
-  }
-  const result: Result = { suite: "bdd", passed: 0, failed: 0, failures: [] };
-  const sorted = [...(Array.isArray(features) ? features : [])].sort((a, b) => a.uri.localeCompare(b.uri));
-  for (const feature of sorted) {
-    for (const scenario of (feature.elements ?? []).filter((element) => element.type === "scenario")) {
-      if ((scenario.steps ?? []).every((step) => step.result?.status === "passed")) {
-        result.passed++;
-      } else {
-        result.failed++;
-        result.failures.push(`${feature.uri}: ${scenario.name}`);
-      }
-    }
-  }
-  return result;
-}
-
 /** The evals' results, from the table the eval harness writes: `<number>  <passed|failed>  <description>`. */
 export function evalsResult(ran: Ran): Result {
   const result: Result = { suite: "evals", passed: 0, failed: 0, failures: [] };
@@ -95,28 +71,218 @@ export function evalsResult(ran: Ran): Result {
   return result;
 }
 
-/** Runs a suite of the project in `root`, as the project's stack runs it. */
-async function runSuite(suite: Suite, root: string, run: Run): Promise<Result> {
+/** A feed of text, as it comes, that passes on each whole line once its end has come. */
+export function lineFeed(onLine: (line: string) => void): (text: string) => void {
+  let partial = "";
+  return (text) => {
+    const lines = `${partial}${text}`.split("\n");
+    partial = lines.pop() as string;
+    lines.forEach(onLine);
+  };
+}
+
+/** Seconds since `start`, as gg shows a duration. */
+function seconds(now: Clock, start: number): string {
+  return `${((now() - start) / 1000).toFixed(1)}s`;
+}
+
+/** Shows the progress of a suite: a line starting with the suite's name. */
+type Say = (text: string) => void;
+
+function progress(suite: Suite, out: Write): Say {
+  return (text) => out(`⏺ ${suite.padEnd(7)}${text}\n`);
+}
+
+/** The scenarios of a bdd feature that have ended, as cucumber reported them. */
+interface Feature {
+  uri: string;
+  start: number;
+  failed: boolean;
+}
+
+/**
+ * Follows cucumber's messages, one json object a line, as cucumber reports them: shows how
+ * many features run once the run starts, and each feature once its scenarios have ended,
+ * and keeps the result of each scenario. A scenario passes when every one of its steps,
+ * hooks included, passed.
+ */
+export class BddProgress {
+  readonly result: Result = { suite: "bdd", passed: 0, failed: 0, failures: [] };
+  private started = false;
+  private readonly pickles = new Map<string, { uri: string; name: string }>();
+  private readonly testCases = new Map<string, string>();
+  private readonly running = new Map<string, { uri: string; name: string; failed: boolean }>();
+  private feature: Feature | undefined;
+
+  constructor(
+    private readonly say: Say,
+    private readonly now: Clock,
+  ) {}
+
+  /** Takes in a line of cucumber's messages. */
+  message(line: string): void {
+    let message: Record<string, Record<string, unknown>>;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      return;
+    }
+    const { pickle, testRunStarted, testCase, testCaseStarted, testStepFinished, testCaseFinished, testRunFinished } = message;
+    if (pickle) {
+      this.pickles.set(pickle.id as string, { uri: pickle.uri as string, name: pickle.name as string });
+    } else if (testRunStarted) {
+      this.start();
+    } else if (testCase) {
+      this.testCases.set(testCase.id as string, testCase.pickleId as string);
+    } else if (testCaseStarted) {
+      const scenario = this.pickles.get(this.testCases.get(testCaseStarted.testCaseId as string) ?? "") ?? { uri: "", name: "" };
+      if (this.feature?.uri !== scenario.uri) {
+        this.endFeature();
+        this.feature = { uri: scenario.uri, start: this.now(), failed: false };
+      }
+      this.running.set(testCaseStarted.id as string, { ...scenario, failed: false });
+    } else if (testStepFinished) {
+      const scenario = this.running.get(testStepFinished.testCaseStartedId as string);
+      const status = (testStepFinished.testStepResult as { status?: string } | undefined)?.status;
+      if (scenario && status !== "PASSED") {
+        scenario.failed = true;
+      }
+    } else if (testCaseFinished) {
+      this.endScenario(testCaseFinished);
+    } else if (testRunFinished) {
+      this.end();
+    }
+  }
+
+  /** Shows how many features run, once. */
+  private start(): void {
+    if (!this.started) {
+      this.started = true;
+      this.say(`running ${new Set([...this.pickles.values()].map((pickle) => pickle.uri)).size} features`);
+    }
+  }
+
+  private endScenario(finished: Record<string, unknown>): void {
+    const id = finished.testCaseStartedId as string;
+    const scenario = this.running.get(id);
+    this.running.delete(id);
+    if (!scenario || finished.willBeRetried === true) {
+      return;
+    }
+    if (scenario.failed) {
+      this.result.failed++;
+      this.result.failures.push(`${scenario.uri}: ${scenario.name}`);
+      if (this.feature) {
+        this.feature.failed = true;
+      }
+    } else {
+      this.result.passed++;
+    }
+  }
+
+  private endFeature(): void {
+    if (this.feature) {
+      this.say(`${this.feature.uri} ${this.feature.failed ? "failed" : "passed"} (${seconds(this.now, this.feature.start)})`);
+      this.feature = undefined;
+    }
+  }
+
+  /** Ends the run: shows the feature still running, and how many features ran if that was never shown. */
+  end(): void {
+    this.start();
+    this.endFeature();
+  }
+}
+
+/**
+ * Follows the eval harness's stdout as it comes: shows how many evals run once the harness
+ * says (`1..<n>`), and each eval once its row of the table comes.
+ */
+export class EvalsProgress {
+  private count: number | undefined;
+  private rows = 0;
+  private table = false;
+  private last: number;
+
+  constructor(
+    private readonly say: Say,
+    private readonly now: Clock,
+  ) {
+    this.last = now();
+  }
+
+  /** Takes in a line of the harness's stdout. */
+  line(line: string): void {
+    const plan = /^1\.\.(\d+)$/.exec(line);
+    if (plan && this.count === undefined) {
+      this.count = Number(plan[1]);
+      this.say(`running ${this.count} evals`);
+    } else if (/^EVAL +RESULT +DESCRIPTION$/.test(line)) {
+      this.table = true;
+    } else {
+      const row = /^(\S+) +(passed|failed) +(.*)$/.exec(line);
+      if (row && this.table) {
+        this.rows++;
+        this.say(`${row[1]} ${row[3]} ${row[2]} (${seconds(this.now, this.last)})`);
+        this.last = this.now();
+      }
+    }
+  }
+
+  /** Ends the run: shows how many evals ran if the harness never said. */
+  end(): void {
+    if (this.count === undefined) {
+      this.count = this.rows;
+      this.say(`running ${this.count} evals`);
+    }
+  }
+}
+
+/** Runs cucumber, following the messages it reports, as it reports them, from the file it writes them to. */
+async function runBdds(root: string, run: Run, say: Say, now: Clock): Promise<Result> {
+  const report = join(tmpdir(), `gg-test-${process.pid}-${Date.now()}.ndjson`);
+  const args = ["x", "cucumber-js", "--format", `message:${report}`];
+  const followed = new BddProgress(say, now);
+  const feed = lineFeed((line) => followed.message(line));
+  const decoder = new StringDecoder("utf8");
+  let read = 0;
+  const poll = () => {
+    let bytes: Buffer;
+    try {
+      bytes = readFileSync(report);
+    } catch {
+      return; // Nothing reported yet.
+    }
+    feed(decoder.write(bytes.subarray(read)));
+    read = bytes.length;
+  };
+  const timer = setInterval(poll, POLL_MS);
+  const ran = await run("bun", args, root);
+  clearInterval(timer);
+  poll();
+  feed("\n");
+  followed.end();
+  rmSync(report, { force: true });
+  return ended(followed.result, ran, "bun", args);
+}
+
+/** Runs a suite of the project in `root`, as the project's stack runs it, showing its progress. */
+async function runSuite(suite: Suite, root: string, run: Run, say: Say, now: Clock): Promise<Result> {
   if (suite === "unit") {
+    say("running");
     const args = ["test"];
     const ran = await run("bun", args, root);
     return ended(unitResult(ran), ran, "bun", args);
   }
   if (suite === "bdd") {
-    const report = join(tmpdir(), `gg-test-${process.pid}-${Date.now()}.json`);
-    const args = ["x", "cucumber-js", "--format", `json:${report}`];
-    const ran = await run("bun", args, root);
-    let json = "";
-    try {
-      json = readFileSync(report, "utf8");
-      rmSync(report);
-    } catch {
-      // No report: cucumber did not run, which its exit code says.
-    }
-    return ended(bddResult(json), ran, "bun", args);
+    return runBdds(root, run, say, now);
   }
   const args = ["src/test/evals.ts"];
-  const ran = await run("bun", args, root);
+  const followed = new EvalsProgress(say, now);
+  const feed = lineFeed((line) => followed.line(line));
+  const ran = await run("bun", args, root, feed);
+  feed("\n");
+  followed.end();
   return ended(evalsResult(ran), ran, "bun", args);
 }
 
@@ -133,8 +299,8 @@ function columns(rows: string[][]): string {
 }
 
 /**
- * What gg test shows: a table of the suites' results, what failed in each suite that
- * failed, then a summary.
+ * What gg test shows once the suites have run: a table of the suites' results, what
+ * failed in each suite that failed, then a summary.
  */
 export function report(results: Result[]): string {
   const rows = results.map((result) => [result.suite, passed(result) ? "passed" : "failed", `${result.passed}`, `${result.failed}`]);
@@ -151,12 +317,18 @@ export function report(results: Result[]): string {
 
 /**
  * Runs the suites `only` names, or every suite when it names none, of the project in
- * `root`, and shows their results. Returns the exit code: failure unless every suite passed.
+ * `root`, streaming their progress, then shows their results. Returns the exit code:
+ * failure unless every suite passed.
  */
-export async function test(run: Run, root: string, only: Suite[], out: Write): Promise<number> {
+export async function test(run: Run, root: string, only: Suite[], out: Write, now: Clock = Date.now): Promise<number> {
   const results: Result[] = [];
+  out("\n");
   for (const suite of SUITES.filter((suite) => only.length === 0 || only.includes(suite))) {
-    results.push(await runSuite(suite, root, run));
+    const say = progress(suite, out);
+    const start = now();
+    const result = await runSuite(suite, root, run, say, now);
+    say(`${(passed(result) ? "passed" : "failed").padEnd(8)}${result.passed} passed, ${result.failed} failed (${seconds(now, start)})`);
+    results.push(result);
   }
   out(report(results));
   return results.every(passed) ? EXIT_OK : EXIT_FAILURE;

@@ -1,27 +1,28 @@
-// `gg lint`: runs the lint skill with an agent of the pi sdk, lets the user accept or
-// reject each fix it suggests, applies the accepted ones and updates the lockfile.
+// `gg plan`: runs the plan skill with an agent of the pi sdk, lets the user accept or
+// reject each fix it suggests, applies the accepted ones, updates the lockfile and
+// generates a bdd for each spec that no bdd covers.
 
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import featureTemplate from "./skill/feature.tpl" with { type: "text" };
-import lintSchema from "./skill/schema.json" with { type: "text" };
-import lintSkill from "./skill/SKILL.md" with { type: "text" };
-import type { Agent } from "../agent/agent";
+import planSchema from "./skill/schema.json" with { type: "text" };
+import planSkill from "./skill/SKILL.md" with { type: "text" };
+import { type Agent, instructions } from "../agent/agent";
+import { generateBdds } from "../bdd/bdd";
 import { Log, type Write } from "../agent/log";
 import { EXIT_FAILURE, EXIT_OK } from "../cli/exit";
-import { instructions } from "../generate/generate";
-import { LINT_PROTECTS, lintRejects } from "../hook/hook";
+import { PLAN_PROTECTS, planRejects } from "../hook/hook";
 import * as lock from "../state/lock";
-import * as lint from "./fixes";
+import * as plan from "./fixes";
 
-/** The lint skill of this project, as gg was built: what `gg lint` runs. */
-export const LINT_SKILL: string = lintSkill;
-/** The schema of the lint skill's output, which the skill links to. */
+/** The plan skill of this project, as gg was built: what `gg plan` runs. */
+export const PLAN_SKILL: string = planSkill;
+/** The schema of the plan skill's output, which the skill links to. */
 // Imported as text, whatever the file holds.
-export const LINT_SCHEMA = lintSchema as unknown as string;
+export const PLAN_SCHEMA = planSchema as unknown as string;
 /** The feature template the skill checks feature specs against, which the skill links to. */
-export const LINT_FEATURE_TEMPLATE: string = featureTemplate;
+export const PLAN_FEATURE_TEMPLATE: string = featureTemplate;
 
 /** A file of the skill as the agent is given it: its link, then its content in a code fence. */
 function linked(file: string, content: string, language = ""): string {
@@ -29,15 +30,15 @@ function linked(file: string, content: string, language = ""): string {
 }
 
 /**
- * What the agent is asked: the lint skill's instructions, then the files they link to,
- * the schema and the feature template, since the project linted does not hold the skill's files.
+ * What the agent is asked: the plan skill's instructions, then the files they link to,
+ * the schema and the feature template, since the project planned does not hold the skill's files.
  */
-export function lintPrompt(): string {
-  return `${instructions(LINT_SKILL)}\n\n${linked("schema.json", LINT_SCHEMA, "json")}\n\n${linked("feature.tpl", LINT_FEATURE_TEMPLATE)}`;
+export function planPrompt(): string {
+  return `${instructions(PLAN_SKILL)}\n\n${linked("schema.json", PLAN_SCHEMA, "json")}\n\n${linked("feature.tpl", PLAN_FEATURE_TEMPLATE)}`;
 }
 
-/** How many times the lint skill is run before a run that fails fails lint. */
-export const LINT_RUNS = 3;
+/** How many times the plan skill is run before a run that fails fails plan. */
+export const PLAN_RUNS = 3;
 
 /** The keys the user presses, one at a time. */
 export class Keys {
@@ -84,17 +85,17 @@ type Answer = "changed" | "rejected" | "failed";
  * offending line is read from the fix's file under `root`, and accepted fixes are applied
  * to it, without the agent. Returns the answer to each fix.
  */
-export async function review(fixes: lint.Fix[], root: string, keys: Keys, out: Write, err: Write): Promise<Answer[]> {
+export async function review(fixes: plan.Fix[], root: string, keys: Keys, out: Write, err: Write): Promise<Answer[]> {
   const answers: Answer[] = [];
   for (const fix of fixes) {
-    const content = lint.isSafe(fix) ? lock.read(join(root, fix.file)) : undefined;
-    const offending = content === undefined ? undefined : lint.offending(fix, content);
-    out(`\n${lint.show(fix, offending)}\n${lint.PROMPT}`);
+    const content = plan.isSafe(fix) ? lock.read(join(root, fix.file)) : undefined;
+    const offending = content === undefined ? undefined : plan.offending(fix, content);
+    out(`\n${plan.show(fix, offending)}\n${plan.PROMPT}`);
     if (!(await confirm(keys))) {
       answers.push("rejected");
       continue;
     }
-    const fixed = content === undefined ? undefined : lint.apply(fix, content);
+    const fixed = content === undefined ? undefined : plan.apply(fix, content);
     let applied = false;
     if (fixed !== undefined) {
       try {
@@ -113,14 +114,14 @@ export async function review(fixes: lint.Fix[], root: string, keys: Keys, out: W
 }
 
 /**
- * Updates the lockfile under `root` after lint, as `gg state add` and `gg state rm` do:
+ * Updates the lockfile under `root` after plan, as `gg state add` and `gg state rm` do:
  * an item whose fix was accepted is added as it is now, so that it is unchanged next to
  * the lockfile, and an item whose fix was rejected, or which the fix deleted, is removed
- * when the lockfile holds it. Every item of `drift`, the items that had drifted when lint
- * ran, that no fix was suggested for passed lint and is added as well. Returns false when
+ * when the lockfile holds it. Every item of `drift`, the items that had drifted when plan
+ * ran, that no fix was suggested for passed plan and is added as well. Returns false when
  * the lockfile could not be updated.
  */
-export function updateLock(fixes: lint.Fix[], answers: Answer[], drift: lock.Item[], root: string, err: Write): boolean {
+export function updateLock(fixes: plan.Fix[], answers: Answer[], drift: lock.Item[], root: string, err: Write): boolean {
   const changes: (string | undefined)[] = [];
   fixes.forEach((fix, n) => {
     const answer = answers[n];
@@ -129,7 +130,7 @@ export function updateLock(fixes: lint.Fix[], answers: Answer[], drift: lock.Ite
     }
     const is = (item: lock.Item, number: string | undefined) => item.file === fix.file && item.number === number;
     // The item as the accepted fix left it: under the number of the line replacing it.
-    const number = answer === "changed" ? lint.numberOf(fix.suggested) : undefined;
+    const number = answer === "changed" ? plan.numberOf(fix.suggested) : undefined;
     const added = lock.snapshot(root).some((item) => is(item, number)) ? number : undefined;
     const held = lock.entries(root).some((item) => is(item, fix.number));
     if (held && added !== fix.number) {
@@ -148,7 +149,7 @@ export function updateLock(fixes: lint.Fix[], answers: Answer[], drift: lock.Ite
   return failures.length === 0;
 }
 
-/** How `gg lint` was called, and what it is configured with. */
+/** How `gg plan` was called, and what it is configured with. */
 export interface Options {
   /** Suggests fixes, for the user to accept or reject. */
   fix: boolean;
@@ -161,19 +162,19 @@ export interface Options {
 }
 
 /**
- * Runs the lint skill with `agent` in `root`, non-interactively, and returns its output,
- * or why it failed. A run that fails is run again, up to `LINT_RUNS` runs. Nothing is
+ * Runs the plan skill with `agent` in `root`, non-interactively, and returns its output,
+ * or why it failed. A run that fails is run again, up to `PLAN_RUNS` runs. Nothing is
  * shown unless `verbose`: then what the agent says goes to `out`, and what it does to `err`.
  */
 export async function runSkill(agent: Agent, root: string, options: Options, out: Write, err: Write): Promise<{ failure?: string; output: string }> {
   const log = new Log(options.verbose, err);
   const task = {
     cwd: root,
-    prompt: lintPrompt(),
+    prompt: planPrompt(),
     model: options.model,
     agentDir: options.agentDir,
-    protects: LINT_PROTECTS,
-    check: lintRejects,
+    protects: PLAN_PROTECTS,
+    check: planRejects,
   };
   const watcher = {
     thinking: () => log.activity("thinking"),
@@ -185,8 +186,8 @@ export async function runSkill(agent: Agent, root: string, options: Options, out
       }
     },
   };
-  let done = { failure: "lint was not run" as string | undefined, output: "" };
-  for (let run = 0; run < LINT_RUNS && done.failure !== undefined; run++) {
+  let done = { failure: "plan was not run" as string | undefined, output: "" };
+  for (let run = 0; run < PLAN_RUNS && done.failure !== undefined; run++) {
     done = await agent(task, watcher);
     log.end();
   }
@@ -194,52 +195,63 @@ export async function runSkill(agent: Agent, root: string, options: Options, out
 }
 
 /**
- * Runs the lint skill with `agent` and reads the fixes in its json output. With `fix`, the
+ * Runs the plan skill with `agent` and reads the fixes in its json output. With `fix`, the
  * user accepts or rejects each fix, and the accepted ones are applied. Without it, the
- * items lint flags are only listed, and lint fails when there are any. Either way the
+ * items plan flags are only listed, and plan fails when there are any. Either way the
  * lockfile is updated: for the fixes, and with every drifted item that no fix was
- * suggested for. Finally shows a summary: how many fixes changed the specs, how many were
- * rejected and how many items had passed before, which lint ignored. Returns the exit code.
+ * suggested for. When the specs pass, a bdd is generated from them for each spec that no
+ * bdd covers. Finally shows a summary: how many fixes changed the specs, how many were
+ * rejected and how many items had passed before, which plan ignored. Returns the exit code.
  */
-export async function lintSpecs(agent: Agent, root: string, options: Options, keys: Keys, out: Write, err: Write): Promise<number> {
+export async function planSpecs(agent: Agent, root: string, options: Options, keys: Keys, out: Write, err: Write): Promise<number> {
   const [ignored, drift] = [lock.locked(root), lock.drift(root)];
   const { failure, output } = await runSkill(agent, root, options, out, err);
   if (failure !== undefined) {
-    err(`gg: failed to lint: ${failure}\n`);
+    err(`gg: failed to plan: ${failure}\n`);
     return EXIT_FAILURE;
   }
-  let fixes: lint.Fix[];
+  let fixes: plan.Fix[];
   try {
-    fixes = lint.parse(output);
+    fixes = plan.parse(output);
   } catch (thrown) {
-    err(`gg: invalid lint output: ${lock.reason(thrown)}\n`);
+    err(`gg: invalid plan output: ${lock.reason(thrown)}\n`);
     return EXIT_FAILURE;
   }
-  if (!options.fix) {
-    return report(fixes, drift, ignored, root, out, err);
+  let changed = 0;
+  let rejected = 0;
+  let passes: boolean;
+  if (options.fix) {
+    out(`\n${fixes.length === 0 ? plan.PASS : plan.INTRO}`);
+    const answers = await review(fixes, root, keys, out, err);
+    const count = (answer: Answer) => answers.filter((given) => given === answer).length;
+    [changed, rejected] = [count("changed"), count("rejected")];
+    const locked = updateLock(fixes, answers, drift, root, err);
+    passes = count("failed") === 0 && locked;
+  } else {
+    passes = report(fixes, drift, root, out, err);
   }
-  out(`\n${fixes.length === 0 ? lint.PASS : lint.INTRO}`);
-  const answers = await review(fixes, root, keys, out, err);
-  const count = (answer: Answer) => answers.filter((given) => given === answer).length;
-  const locked = updateLock(fixes, answers, drift, root, err);
-  out(`\n${lint.summary(count("changed"), count("rejected"), ignored)}`);
-  return count("failed") === 0 && locked ? EXIT_OK : EXIT_FAILURE;
+  const bdds = passes ? await generateBdds(agent, root, options, out, err) : undefined;
+  out(`\n${plan.summary(changed, rejected, ignored)}`);
+  if (!options.fix && fixes.length > 0) {
+    err(`gg: ${fixes.length} specs fail plan: run \`gg plan --fix\` to fix them\n`);
+  }
+  if (bdds !== undefined) {
+    err(`gg: ${bdds}\n`);
+    return EXIT_FAILURE;
+  }
+  return passes ? EXIT_OK : EXIT_FAILURE;
 }
 
 /**
- * Lists the items lint flags, without the fixes suggested for them, and updates the
- * lockfile as if each fix was rejected. Fails when lint flags an item.
+ * Lists the items plan flags, without the fixes suggested for them, and updates the
+ * lockfile as if each fix was rejected. Returns whether the specs pass: plan flags no item.
  */
-function report(fixes: lint.Fix[], drift: lock.Item[], ignored: number, root: string, out: Write, err: Write): number {
-  out(`\n${fixes.length === 0 ? lint.PASS : lint.FOUND}`);
+function report(fixes: plan.Fix[], drift: lock.Item[], root: string, out: Write, err: Write): boolean {
+  out(`\n${fixes.length === 0 ? plan.PASS : plan.FOUND}`);
   for (const fix of fixes) {
-    const content = lint.isSafe(fix) ? lock.read(join(root, fix.file)) : undefined;
-    out(`\n${lint.flagged(fix, content === undefined ? undefined : lint.offending(fix, content))}`);
+    const content = plan.isSafe(fix) ? lock.read(join(root, fix.file)) : undefined;
+    out(`\n${plan.flagged(fix, content === undefined ? undefined : plan.offending(fix, content))}`);
   }
   const locked = updateLock(fixes, fixes.map((): Answer => "rejected"), drift, root, err);
-  out(`\n${lint.summary(0, 0, ignored)}`);
-  if (fixes.length > 0) {
-    err(`gg: ${fixes.length} specs fail lint: run \`gg lint --fix\` to fix them\n`);
-  }
-  return fixes.length === 0 && locked ? EXIT_OK : EXIT_FAILURE;
+  return fixes.length === 0 && locked;
 }

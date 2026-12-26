@@ -57,6 +57,11 @@ export interface Watcher {
   says(text: string): void;
 }
 
+/** The instructions of a skill: its file without the frontmatter that names and describes it. */
+export function instructions(skill: string): string {
+  return skill.replace(/^---\n[\s\S]*?\n---\n/, "").trim();
+}
+
 /** Runs an agent on a task. */
 export type Agent = (task: Task, watcher: Watcher) => Promise<Done>;
 

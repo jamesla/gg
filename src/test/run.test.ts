@@ -9,6 +9,13 @@ test("run runs a program in a directory, keeping what it writes and its exit cod
   expect(ran).toEqual({ code: 3, stdout: `${root}\n`, stderr: "err\n" });
 });
 
+test("run passes on the program's stdout as it comes", async () => {
+  const chunks: string[] = [];
+  const ran = await run("sh", ["-c", "echo one; sleep 0.2; echo two"], tempDir(), (chunk) => chunks.push(chunk));
+  expect(ran.stdout).toBe("one\ntwo\n");
+  expect(chunks).toEqual(["one\n", "two\n"]);
+});
+
 test("a program that cannot be started exits with null, saying why", async () => {
   const ran = await run("gg-no-such-program", [], tempDir());
   expect(ran.code).toBeNull();

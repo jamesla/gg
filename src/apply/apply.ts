@@ -1,14 +1,19 @@
-// `gg apply`: lints and then generates. Runs `gg lint --fix` and, once it has completed,
-// `gg generate`, as each of them runs on its own.
+// `gg apply`: plans and then generates. When specs have drifted from the lockfile, as
+// `gg state ls` lists them, runs `gg plan --fix` first, then runs the generate skill.
 
 import type { Agent } from "../agent/agent";
 import type { Write } from "../agent/log";
 import { EXIT_OK } from "../cli/exit";
 import { generate } from "../generate/generate";
-import { type Keys, lintSpecs } from "../lint/lint";
+import { type Keys, planSpecs } from "../plan/plan";
+import { drift } from "../state/lock";
 
-/** What `gg apply` is configured with. */
+/** How `gg apply` was called, and what it is configured with. */
 export interface Options {
+  /** Generates even if plan changes are outstanding. */
+  force: boolean;
+  /** Logs all output: also what the agent does and thinks, as it happens. */
+  verbose: boolean;
   /** The model the agent thinks with. */
   model: string | undefined;
   /** The directory holding the agent's settings, models and credentials. */
@@ -16,15 +21,18 @@ export interface Options {
 }
 
 /**
- * Runs `gg lint --fix` in the project directory `root`, the user accepting or rejecting
- * each fix with `keys`, then, once lint has completed without failing, `gg generate`.
- * Returns the exit code: that of lint when it fails, otherwise that of generate.
+ * Runs `gg plan --fix` in the project directory `root` when specs are added or modified,
+ * the user accepting or rejecting each fix with `keys`, then, once plan has completed
+ * without failing, the generate skill. Returns the exit code: that of plan when it fails,
+ * otherwise that of generating.
  */
 export async function apply(agent: Agent, root: string, options: Options, keys: Keys, out: Write, err: Write): Promise<number> {
-  const { model, agentDir } = options;
-  const linted = await lintSpecs(agent, root, { fix: true, verbose: false, model, agentDir }, keys, out, err);
-  if (linted !== EXIT_OK) {
-    return linted;
+  const { force, verbose, model, agentDir } = options;
+  if (drift(root).length > 0) {
+    const planned = await planSpecs(agent, root, { fix: true, verbose, model, agentDir }, keys, out, err);
+    if (planned !== EXIT_OK) {
+      return planned;
+    }
   }
-  return generate(agent, root, { force: false, verbose: false, model, agentDir }, out, err);
+  return generate(agent, root, { force, verbose, model, agentDir }, out, err);
 }

@@ -35,11 +35,13 @@ function gg(argv: string[], cwd = tempDir(), options: { env?: Record<string, str
   return captureExecute(cli(agent, fakeRun), argv, { cwd, env: options.env ?? {}, stdin: options.stdin });
 }
 
-/** A project directory whose specs hold three items. */
+/** A project directory whose specs hold three items, in a spec a bdd covers. */
 function specsProject(): string {
   const root = tempDir();
   mkdirSync(join(root, "specs"));
   writeFileSync(join(root, "specs/a.md"), "- 1 one\n- 2 two\n- 3 three\n");
+  mkdirSync(join(root, "tests/bdd/features"), { recursive: true });
+  writeFileSync(join(root, "tests/bdd/features/a.feature"), "Feature: a\n");
   return root;
 }
 
@@ -68,7 +70,7 @@ test("generate runs the agent, configured through the environment", async () => 
   expect(tasks[1]).toMatchObject({ cwd: root, model: "fake/fake", agentDir: "/pi" });
 });
 
-test("apply lints with --fix and then generates, configured through the environment", async () => {
+test("apply plans with --fix and then generates, configured through the environment", async () => {
   const root = specsProject();
   said = "[]";
   tasks.length = 0;
@@ -80,6 +82,10 @@ test("apply lints with --fix and then generates, configured through the environm
     { cwd: root, model: "fake/fake", agentDir: "/pi" },
     { cwd: root, model: "fake/fake", agentDir: "/pi" },
   ]);
+  writeFileSync(join(root, "specs/a.md"), "- 1 one\n- 2 TWO\n- 3 three\n");
+  const forced = await gg(["apply", "--force", "--verbose"], root, { stdin: "" });
+  expect(forced).toMatchObject({ exitCode: 0, stdout: "[]\n\nNo fixes suggested. Specs pass plan.\n\nLint: 0 changed, 0 rejected, 2 previously passing (ignored).\n⏺ []\n" });
+  expect(forced.stderr).toBe("thinking ...\nthinking ...\n");
   said = "done";
 });
 
@@ -115,20 +121,20 @@ test("init creates the specs and scaffold the document of a feature", async () =
   expect(scaffolds.stderr).toContain("  feature ");
 });
 
-test("lint runs the agent, configured through the environment, and reviews its fixes with --fix", async () => {
+test("plan runs the agent, configured through the environment, and reviews its fixes with --fix", async () => {
   const root = specsProject();
   said = JSON.stringify([{ specFile: "specs/a.md", specNumber: "1", suggestedFix: "- 1 ONE" }]);
   tasks.length = 0;
   const env = { GG_MODEL: "fake/fake", PI_CODING_AGENT_DIR: "/pi" };
-  const listed = await gg(["lint"], root, { env, stdin: "y" });
-  expect(listed).toMatchObject({ exitCode: 1, stderr: "gg: 1 specs fail lint: run `gg lint --fix` to fix them\n" });
+  const listed = await gg(["plan"], root, { env, stdin: "y" });
+  expect(listed).toMatchObject({ exitCode: 1, stderr: "gg: 1 specs fail plan: run `gg plan --fix` to fix them\n" });
   expect(listed.stdout).not.toContain("Accept?");
-  const ran = await gg(["lint", "--fix"], root, { stdin: "y" });
+  const ran = await gg(["plan", "--fix"], root, { stdin: "y" });
   expect(ran).toMatchObject({ exitCode: 0, stderr: "" });
   expect(ran.stdout).toEndWith("Lint: 1 changed, 0 rejected, 2 previously passing (ignored).\n");
   expect(readFileSync(join(root, "specs/a.md"), "utf8")).toBe("- 1 ONE\n- 2 two\n- 3 three\n");
   expect(tasks).toMatchObject([{ cwd: root, model: "fake/fake", agentDir: "/pi" }, { cwd: root, model: undefined, agentDir: undefined }]);
-  const verbose = await gg(["lint", "--fix", "--verbose"], root, { stdin: "n" });
+  const verbose = await gg(["plan", "--fix", "--verbose"], root, { stdin: "n" });
   expect(verbose.stdout).toStartWith(`${said}\n`);
   expect(verbose.stderr).toBe("thinking ...\n");
   said = "done";
@@ -157,7 +163,7 @@ test("a state command or a hook has to be named, with its arguments", async () =
   const hook = await gg(["hook"]);
   expect(hook).toMatchObject({ exitCode: 2, stdout: "" });
   expect(hook.stderr).toContain("prevent-writes");
-  expect(hook.stderr).toContain("lint-output");
+  expect(hook.stderr).toContain("plan-output");
 });
 
 test("the hooks block what claude may not do, and say why", async () => {
@@ -169,10 +175,10 @@ test("the hooks block what claude may not do, and say why", async () => {
   const allowed = await gg(["hook", "prevent-writes"], root, { env, stdin: write("package.json") });
   expect(allowed).toEqual({ exitCode: 0, stdout: "", stderr: "" });
   const stop = (message: string) => JSON.stringify({ last_assistant_message: message });
-  const invalid = await gg(["hook", "lint-output"], root, { stdin: stop("PASS") });
+  const invalid = await gg(["hook", "plan-output"], root, { stdin: stop("PASS") });
   expect(invalid).toMatchObject({ exitCode: 2, stdout: "" });
   expect(invalid.stderr).toContain("- output is not json");
-  expect(await gg(["hook", "lint-output"], root, { stdin: stop("[]") })).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+  expect(await gg(["hook", "plan-output"], root, { stdin: stop("[]") })).toEqual({ exitCode: 0, stdout: "", stderr: "" });
 });
 
 test("test runs the suites its flags name, or every suite", async () => {

@@ -1,5 +1,17 @@
 $ gg test
 
+⏺ unit   running
+⏺ unit   passed  <n> passed, 0 failed (<n>s)
+⏺ bdd    running <n> features
+⏺ bdd    tests/bdd/features/gg/plan.feature passed (<n>s)
+⏺ bdd    tests/bdd/features/gg/lint.feature failed (<n>s)
+⏺ bdd    tests/bdd/features/gg/state.feature failed (<n>s)
+⏺ bdd    failed  <n> passed, <n> failed (<n>s)
+⏺ evals  running <n> evals
+⏺ evals  1.1 <eval description> passed (<n>s)
+⏺ evals  2.1 <eval description> failed (<n>s)
+⏺ evals  failed  <n> passed, <n> failed (<n>s)
+
 suite  result  passed  failed
 unit   passed  <n>     0
 bdd    failed  <n>     <n>

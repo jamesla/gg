@@ -17,7 +17,7 @@ Feature: gg test
     When I run "gg test"
     Then the exit code is 1
     And stderr is empty
-    And stdout, after the blank line it starts with, is:
+    And stdout, after its progress lines, is:
       """
       suite  result  passed  failed
       unit   passed  1       0
@@ -35,6 +35,43 @@ Feature: gg test
       """
 
   @test-test-1.1
+  Scenario: gg test streams a line as each suite starts and ends, as each bdd feature ends and as each eval ends
+    Given a project whose suites hold:
+      | unit  | adds numbers                                     | passes |
+      | bdd   | tests/bdd/features/gg/lint.feature: lints a spec | fails  |
+      | bdd   | tests/bdd/features/gg/plan.feature: plans a spec | passes |
+      | evals | 1.1 verifies the table                           | passes |
+      | evals | 2.1 verifies the output                          | fails  |
+    When I run "gg test"
+    Then the exit code is 1
+    And the progress lines on stdout, with each duration as "<n>", are:
+      """
+      ⏺ unit   running
+      ⏺ unit   passed  1 passed, 0 failed (<n>s)
+      ⏺ bdd    running 2 features
+      ⏺ bdd    tests/bdd/features/gg/lint.feature failed (<n>s)
+      ⏺ bdd    tests/bdd/features/gg/plan.feature passed (<n>s)
+      ⏺ bdd    failed  1 passed, 1 failed (<n>s)
+      ⏺ evals  running 2 evals
+      ⏺ evals  1.1 verifies the table passed (<n>s)
+      ⏺ evals  2.1 verifies the output failed (<n>s)
+      ⏺ evals  failed  1 passed, 1 failed (<n>s)
+      """
+
+  @test-test-1.1
+  Scenario: gg test shows each progress line as it happens, while its suites are still running
+    Given a project whose suites hold:
+      | unit  | adds numbers                                     | passes |
+      | bdd   | tests/bdd/features/gg/lint.feature: lints a spec | waits  |
+    When I start "gg test --unit --bdd"
+    Then stdout shows "⏺ unit   passed  1 passed, 0 failed" while the bdds are still running
+    And stdout shows "⏺ bdd    running 1 features" while the bdds are still running
+    When the bdds are allowed to finish
+    Then gg finishes with exit code 0
+    And stdout mentions "⏺ bdd    tests/bdd/features/gg/lint.feature passed"
+    And stdout mentions "Test: success. 2 of 2 suites passed"
+
+  @test-test-1.1
   Scenario: gg test succeeds when every suite passes
     Given a project whose suites hold:
       | unit  | adds numbers                                     | passes |
@@ -45,7 +82,7 @@ Feature: gg test
     When I run "gg test"
     Then the exit code is 0
     And stderr is empty
-    And stdout, after the blank line it starts with, is:
+    And stdout, after its progress lines, is:
       """
       suite  result  passed  failed
       unit   passed  2       0
@@ -64,7 +101,7 @@ Feature: gg test
       | evals | 2.1 verifies the output                          | passes |
     When I run "gg test"
     Then the exit code is 1
-    And stdout, after the blank line it starts with, is:
+    And stdout, after its progress lines, is:
       """
       suite  result  passed  failed
       unit   failed  1       1
@@ -96,7 +133,7 @@ Feature: gg test
       | evals | 2.1 verifies the output                          | passes |
     When I run "gg test --evals"
     Then the exit code is 0
-    And stdout, after the blank line it starts with, is:
+    And stdout, after its progress lines, is:
       """
       suite  result  passed  failed
       evals  passed  1       0
@@ -112,7 +149,7 @@ Feature: gg test
       | evals | 2.1 verifies the output                          | fails  |
     When I run "gg test --bdd"
     Then the exit code is 1
-    And stdout, after the blank line it starts with, is:
+    And stdout, after its progress lines, is:
       """
       suite  result  passed  failed
       bdd    failed  0       1
@@ -131,7 +168,7 @@ Feature: gg test
       | evals | 2.1 verifies the output                          | fails  |
     When I run "gg test --unit"
     Then the exit code is 0
-    And stdout, after the blank line it starts with, is:
+    And stdout, after its progress lines, is:
       """
       suite  result  passed  failed
       unit   passed  1       0
@@ -147,7 +184,7 @@ Feature: gg test
       | evals | 2.1 verifies the output                          | fails  |
     When I run "gg test --unit --bdd"
     Then the exit code is 0
-    And stdout, after the blank line it starts with, is:
+    And stdout, after its progress lines, is:
       """
       suite  result  passed  failed
       unit   passed  1       0
@@ -157,18 +194,53 @@ Feature: gg test
       """
 
   @test-test-2.1
-  Scenario: the evals have an eval running make test and verifying its output matches the template
-    Then the eval harness has the eval "test-test-2.1" "runs `make test` and verifies its output matches ./output.tpl"
+  Scenario: the evals have an eval running gg test and verifying its output matches the template
+    Then the eval harness has the eval "test-test-2.1" "runs `gg test` and verifies its output matches `./output.tpl`"
     And the eval harness checks gg test output against "specs/test/output.tpl"
-    And the eval harness runs "make" with "test"
+    And the eval harness runs gg with the arguments "test"
 
   @test-test-2.1
-  Scenario: the eval of make test passes with the gg under test
+  Scenario: the eval accepts gg test output that matches the template
+    Then the eval harness accepts as gg test output:
+      """
+      ⏺ unit   running
+      ⏺ unit   passed  12 passed, 0 failed (0.4s)
+      ⏺ bdd    running 3 features
+      ⏺ bdd    tests/bdd/features/gg/plan.feature passed (1.2s)
+      ⏺ bdd    tests/bdd/features/gg/lint.feature failed (0.3s)
+      ⏺ bdd    tests/bdd/features/gg/state.feature failed (2s)
+      ⏺ bdd    failed  2 passed, 2 failed (3.5s)
+      ⏺ evals  running 2 evals
+      ⏺ evals  1.1 verifies the table passed (0.1s)
+      ⏺ evals  2.1 verifies the output failed (0.2s)
+      ⏺ evals  failed  1 passed, 1 failed (0.3s)
+
+      suite  result  passed  failed
+      unit   passed  12      0
+      bdd    failed  2       2
+      evals  failed  1       1
+
+        # bdd
+        - tests/bdd/features/gg/lint.feature: lints a spec
+        - tests/bdd/features/gg/state.feature: shows the state
+
+        # evals
+        - 2.1 verifies the output
+
+      Test: failure. 1 of 3 suites passed, 15 tests passed, 3 failed.
+      """
+
+  @test-test-2.1
+  Scenario: the eval of gg test passes with the gg under test
     Then the eval harness's eval "test-test-2.1" passes with the gg under test
 
   @test-test-2.1
-  Scenario: the eval of make test passes when make runs the evals, as make evals does
+  Scenario: the eval of gg test passes when make runs the evals, as make evals does
     Then the eval harness's eval "test-test-2.1" passes with the gg under test, when make runs the harness
+
+  @test-test-2.1
+  Scenario: the eval of gg test fails with a gg that does nothing
+    Then the eval harness's eval "test-test-2.1" fails with a gg that does nothing
 
   @test-test-2.1
   Scenario Outline: the eval rejects gg test output that does not match the template
@@ -178,3 +250,4 @@ Feature: gg test
       | output                                                                                    |
       | \nsuite  result  passed  failed\nunit   passed  1       0\n\nTest: success. 1 of 1 suites passed, 1 tests passed, 0 failed. |
       | Test: failure. 1 of 3 suites passed, 2 tests passed, 3 failed.                            |
+      | \n⏺ unit   running\n⏺ unit   passed  1 passed, 0 failed (1s)\n\nsuite  result  passed  failed\nunit   passed  1       0\n\nTest: success. 1 of 1 suites passed, 1 tests passed, 0 failed. |

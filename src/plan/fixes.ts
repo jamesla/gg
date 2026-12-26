@@ -1,30 +1,30 @@
-// The fixes the lint skill suggests: reading them from its json output, showing
+// The fixes the plan skill suggests: reading them from its json output, showing
 // one and applying one to its file.
 
-/** What lint shows before the fixes it suggests. */
+/** What plan shows before the fixes it suggests. */
 export const INTRO = `gg will suggest the following fixes.
 Fix actions are indicated with the following symbols:
   ~ replace
   - delete
 `;
-/** What lint shows, without --fix, before the items it flags. */
-export const FOUND = "gg found the following specs failing lint:\n";
-/** What lint shows when it suggests no fix. */
-export const PASS = "No fixes suggested. Specs pass lint.\n";
-/** What lint asks after each fix it shows. */
+/** What plan shows, without --fix, before the items it flags. */
+export const FOUND = "gg found the following specs failing plan:\n";
+/** What plan shows when it suggests no fix. */
+export const PASS = "No fixes suggested. Specs pass plan.\n";
+/** What plan asks after each fix it shows. */
 export const PROMPT = "Accept? (y/n) ";
 /** Shown as the offending line when the item is not in its file. */
 const MISSING = "(not found)";
 
 /**
- * The summary lint ends with: the fixes it changed the specs with, the fixes the user
- * rejected and the items that had passed before, which lint ignored.
+ * The summary plan ends with: the fixes it changed the specs with, the fixes the user
+ * rejected and the items that had passed before, which plan ignored.
  */
 export function summary(changed: number, rejected: number, ignored: number): string {
   return `Lint: ${changed} changed, ${rejected} rejected, ${ignored} previously passing (ignored).\n`;
 }
 
-/** One fix suggested by lint, as its output schema describes it. */
+/** One fix suggested by plan, as its output schema describes it. */
 export interface Fix {
   /** `specFile`: path of the spec file, relative to the project root. */
   file: string;
@@ -49,7 +49,7 @@ function isObject(value: unknown): value is Json {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Reads one item of lint's output. */
+/** Reads one item of plan's output. */
 function fix(item: unknown): Fix | undefined {
   if (!isObject(item)) {
     return undefined;
@@ -61,7 +61,7 @@ function fix(item: unknown): Fix | undefined {
   return { file, number, suggested };
 }
 
-/** Reads lint's json output: an array of fixes. Throws an error saying why it is not one. */
+/** Reads plan's json output: an array of fixes. Throws an error saying why it is not one. */
 export function parse(text: string): Fix[] {
   const output: unknown = JSON.parse(text.trim());
   if (!Array.isArray(output)) {
@@ -76,9 +76,9 @@ export function parse(text: string): Fix[] {
   });
 }
 
-/** The properties of a fix in lint's output: all are required, and there are no others. */
+/** The properties of a fix in plan's output: all are required, and there are no others. */
 const PROPERTIES = ["specFile", "specNumber", "suggestedFix"];
-/** The patterns the schema of lint's output gives a spec file and an item's number. */
+/** The patterns the schema of plan's output gives a spec file and an item's number. */
 const FILE_PATTERN = /^specs\/.+\.md$/;
 const NUMBER_PATTERN = /^[0-9]+(\.[0-9]+)*$/;
 const PATTERNS: Record<string, RegExp> = { specFile: FILE_PATTERN, specNumber: NUMBER_PATTERN };
@@ -89,7 +89,7 @@ export function isNumber(word: string): boolean {
 }
 
 /**
- * Why `output` does not match the schema of lint's output: an array of fixes, each an
+ * Why `output` does not match the schema of plan's output: an array of fixes, each an
  * object with the properties in `PROPERTIES`, all strings, and no others. Empty when it
  * matches.
  */
@@ -148,7 +148,7 @@ export function offending(fix: Fix, content: string): string | undefined {
 }
 
 /**
- * The fix as lint shows it, as specs/lint/output.tpl does: what will happen to which item
+ * The fix as plan shows it, as specs/plan/output.tpl does: what will happen to which item
  * then, when it is replaced, the offending line marked ~ and the line replacing it.
  */
 export function show(fix: Fix, offending: string | undefined): string {
@@ -161,9 +161,9 @@ export function show(fix: Fix, offending: string | undefined): string {
   return `  # ${file} ${number} will be replaced\n  ~ ${line}\n    -> ${suggested}\n`;
 }
 
-/** An item lint flags as lint shows it without --fix: the item, then its offending line. */
+/** An item plan flags as plan shows it without --fix: the item, then its offending line. */
 export function flagged(fix: Fix, offending: string | undefined): string {
-  return `  # ${fix.file} ${fix.number} fails lint\n  ${(offending ?? MISSING).trim()}\n`;
+  return `  # ${fix.file} ${fix.number} fails plan\n  ${(offending ?? MISSING).trim()}\n`;
 }
 
 /**

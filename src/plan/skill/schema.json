@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "LintFixes",
-  "description": "Fixes suggested by lint. An empty array means PASS.",
+  "title": "PlanFixes",
+  "description": "Fixes suggested by plan. An empty array means PASS.",
   "type": "array",
   "items": {
     "type": "object",
@@ -9,7 +9,7 @@
     "required": ["specFile", "specNumber", "suggestedFix"],
     "properties": {
       "specFile": {
-        "description": "Path of the spec file, relative to the project root, e.g. specs/features/gg/lint.md.",
+        "description": "Path of the spec file, relative to the project root, e.g. specs/features/gg/plan.md.",
         "type": "string",
         "pattern": "^specs/.+\\.md$"
       },

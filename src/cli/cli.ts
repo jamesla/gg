@@ -11,11 +11,11 @@ import { apply } from "../apply/apply";
 import { auth, Lines } from "../auth/auth";
 import { EXIT_FAILURE } from "./exit";
 import { generate } from "../generate/generate";
-import { lintOutput, preventWrites } from "../hook/hook";
+import { planOutput, preventWrites } from "../hook/hook";
 import * as lock from "../state/lock";
 import type { Write } from "../agent/log";
 import { init } from "../init/init";
-import { Keys, lintSpecs } from "../lint/lint";
+import { Keys, planSpecs } from "../plan/plan";
 import { scaffold } from "../scaffold/scaffold";
 import type { Run } from "../test/run";
 import { type Suite, SUITES, test } from "../test/test";
@@ -67,7 +67,7 @@ const SPEC_FILE = { name: "spec-file", type: "string", required: true, descripti
 const SPEC_NUMBER = { name: "spec-number", type: "string", required: true, description: "number of the item within the file" } as const;
 
 /**
- * gg's command line. `agent` is what `gg generate` and `gg lint` run their skills with,
+ * gg's command line. `agent` is what `gg apply`, `gg generate` and `gg plan` run their skills with,
  * `run` what `gg test` runs the project's suites with.
  */
 export function cli(agent: Agent, run: Run) {
@@ -77,20 +77,33 @@ export function cli(agent: Agent, run: Run) {
     .action((context) => usage(context.rootCommand, ["gg"], context))
     .command(
       "apply",
-      { description: "lints and then generates: runs gg lint --fix and, once it has completed, gg generate" },
+      {
+        description:
+          "plans and then generates: runs gg plan --fix when specs are added or modified, then the generate skill, which generates src from the specs, runs the evals, bdds and unit tests until they pass and builds the app; refuses while a spec is missing a bdd",
+      },
       (command) =>
-        command.action(async ({ stdin, stdout, stderr, exitCode }) => {
-          const keys = new Keys(stdin.stream());
-          const options = { model: config(MODEL_ENV), agentDir: config(AGENT_DIR_ENV) };
-          exitCode(await apply(agent, process.cwd(), options, keys, stdout.write, stderr.write));
-          await keys.close();
-        }),
+        command
+          .flags({
+            force: { type: "boolean", description: "generates even if plan changes are outstanding" },
+            verbose: { type: "boolean", description: "logs all output: also what the agent does and thinks, as it happens" },
+          })
+          .action(async ({ flags, stdin, stdout, stderr, exitCode }) => {
+            const keys = new Keys(stdin.stream());
+            const options = {
+              force: flags.force ?? false,
+              verbose: flags.verbose ?? false,
+              model: config(MODEL_ENV),
+              agentDir: config(AGENT_DIR_ENV),
+            };
+            exitCode(await apply(agent, process.cwd(), options, keys, stdout.write, stderr.write));
+            await keys.close();
+          }),
     )
     .command(
       "auth",
       {
         description:
-          "authenticates the pi sdk to an inference provider: signs in to an anthropic subscription plan and stores the credentials securely, for gg generate to use",
+          "authenticates the pi sdk to an inference provider: signs in to an anthropic subscription plan and stores the credentials securely, for gg's agent to use",
       },
       (command) =>
         command.action(async ({ stdin, stdout, stderr, exitCode }) => {
@@ -103,12 +116,12 @@ export function cli(agent: Agent, run: Run) {
       "generate",
       {
         description:
-          "generates the project's src from its specs, as the generate skill says, with an agent of the pi sdk; refuses while specs are added or modified since they passed lint",
+          "generates the project's src from its specs, as the generate skill says, with an agent of the pi sdk; refuses while a spec is missing a bdd or specs are added or modified since they passed plan",
       },
       (command) =>
         command
           .flags({
-            force: { type: "boolean", description: "generates even if specs are added or modified since they passed lint" },
+            force: { type: "boolean", description: "generates even if specs are added or modified since they passed plan" },
             verbose: { type: "boolean", description: "logs all output: also what the agent does and thinks, as it happens" },
           })
           .action(async ({ flags, stdout, stderr, exitCode }) => {
@@ -130,10 +143,10 @@ export function cli(agent: Agent, run: Run) {
       (command) => command.action((context) => changed(init(process.cwd()), context)),
     )
     .command(
-      "lint",
+      "plan",
       {
         description:
-          "lints the specs that drifted from the lockfile with the lint skill, run by an agent of the pi sdk; with --fix, lets you accept or reject each fix",
+          "plans the specs that drifted from the lockfile with the plan skill, run by an agent of the pi sdk, then generates a bdd for each spec no bdd covers; with --fix, lets you accept or reject each fix",
       },
       (command) =>
         command
@@ -149,7 +162,7 @@ export function cli(agent: Agent, run: Run) {
               model: config(MODEL_ENV),
               agentDir: config(AGENT_DIR_ENV),
             };
-            exitCode(await lintSpecs(agent, process.cwd(), options, keys, stdout.write, stderr.write));
+            exitCode(await planSpecs(agent, process.cwd(), options, keys, stdout.write, stderr.write));
             await keys.close();
           }),
     )
@@ -189,7 +202,7 @@ export function cli(agent: Agent, run: Run) {
     )
     .command(
       "test",
-      { description: "runs the project's unit tests, bdds and evals, and shows their results as a table, what failed, then a summary" },
+      { description: "runs the project's unit tests, bdds and evals, streaming their progress, then shows their results as a table, what failed, then a summary" },
       (command) =>
         command
           .flags({
@@ -208,8 +221,8 @@ export function cli(agent: Agent, run: Run) {
         .command("prevent-writes", { description: "blocks claude from writing where it may not" }, (command) =>
           command.action(async (context) => blocks(preventWrites(await context.stdin.text(), config(PROJECT_DIR_ENV)), context)),
         )
-        .command("lint-output", { description: "blocks output of the lint skill that does not match its schema" }, (command) =>
-          command.action(async (context) => blocks(lintOutput(await context.stdin.text()), context)),
+        .command("plan-output", { description: "blocks output of the plan skill that does not match its schema" }, (command) =>
+          command.action(async (context) => blocks(planOutput(await context.stdin.text()), context)),
         ),
     );
 }

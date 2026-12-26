@@ -6,13 +6,12 @@ import { sink, tempDir } from "../../tests/unit/helpers";
 import type { Agent, Task } from "../agent/agent";
 import { GENERATE_PROTECTS } from "../hook/hook";
 import { add } from "../state/lock";
-import { GENERATE_SKILL, generate, instructions, point } from "./generate";
+import { instructions } from "../agent/agent";
+import { GENERATE_SKILL, generate, point } from "./generate";
 
 const SUMMARY = "Generate: success. 1 specs generated.";
 
-test("the instructions of a skill are its file without the frontmatter", () => {
-  expect(instructions("---\nname: a\ndescription: b\n---\n\n# a\n\ndo it\n")).toBe("# a\n\ndo it");
-  expect(instructions("# a\n---\nb\n---\n")).toBe("# a\n---\nb\n---");
+test("gg carries the generate skill as it is", () => {
   expect(instructions(GENERATE_SKILL)).toStartWith("# generate\n\nFlow: specs -> bdd -> src.");
   expect(GENERATE_SKILL).toBe(readFileSync(join(import.meta.dir, "skill/SKILL.md"), "utf8"));
 });
@@ -41,11 +40,13 @@ function agentSaying(said: string[], failure?: string): Agent & { tasks: Task[] 
   return Object.assign(agent, { tasks });
 }
 
-/** A project directory whose specs hold two items. */
+/** A project directory whose specs hold two items, in a spec a bdd covers. */
 function project(): string {
   const root = tempDir();
   mkdirSync(join(root, "specs"));
   writeFileSync(join(root, "specs/a.md"), "- 1 one\n- 2 two\n");
+  mkdirSync(join(root, "tests/bdd/features"), { recursive: true });
+  writeFileSync(join(root, "tests/bdd/features/a.feature"), "Feature: a\n");
   return root;
 }
 
@@ -75,10 +76,22 @@ test("generate fails when the agent fails", async () => {
 test("generate refuses while specs are added or modified, unless forced", async () => {
   const [agent, root] = [agentSaying(["done"]), project()];
   add(root, "specs/a.md", "1");
-  const why = "gg: refusing to generate: 1 added or modified specs have not passed lint (see `gg state ls`). Run `gg lint` first.\n";
+  const why = "gg: refusing to generate: 1 added or modified specs have not passed plan (see `gg state ls`). Run `gg plan --fix` first.\n";
   expect(await run(agent, root)).toEqual({ code: 1, out: "", err: why });
   expect(agent.tasks).toEqual([]);
   expect(await run(agent, root, { force: true })).toMatchObject({ code: 0, out: "⏺ done\n" });
   add(root, "specs/a.md", "2");
   expect(await run(agent, root)).toMatchObject({ code: 0, out: "⏺ done\n" });
+});
+
+test("generate refuses to generate any code while a spec is missing a bdd, even when forced", async () => {
+  const [agent, root] = [agentSaying(["done"]), project()];
+  add(root, "specs/a.md", "1");
+  add(root, "specs/a.md", "2");
+  mkdirSync(join(root, "specs/b"));
+  writeFileSync(join(root, "specs/b/b.md"), "- 1 b\n");
+  const why = "gg: refusing to generate: 1 specs are missing a bdd (specs/b/b.md). Run `gg plan` first.\n";
+  expect(await run(agent, root)).toEqual({ code: 1, out: "", err: why });
+  expect(await run(agent, root, { force: true })).toEqual({ code: 1, out: "", err: why });
+  expect(agent.tasks).toEqual([]);
 });

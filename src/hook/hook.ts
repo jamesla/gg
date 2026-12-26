@@ -5,7 +5,7 @@
 import { realpathSync } from "node:fs";
 import { dirname, relative, resolve as absolute, sep } from "node:path";
 
-import { schemaErrors } from "../lint/fixes";
+import { schemaErrors } from "../plan/fixes";
 import { read, reason } from "../state/lock";
 
 /** Directories of the project claude may never write to. */
@@ -88,8 +88,10 @@ const AGENT_WRITES = ["write", "edit"];
 
 /** The project directories the pi agent may not write to while it runs the generate skill. */
 export const GENERATE_PROTECTS = NEVER;
-/** The project directories the pi agent may not write to while it runs the lint skill. */
-export const LINT_PROTECTS = ["specs", "src", "test", "tests"];
+/** The project directories the pi agent may not write to while it runs the plan skill. */
+export const PLAN_PROTECTS = ["specs", "src", "test", "tests"];
+/** The project directories the pi agent may not write to while it runs the bdd skill: it writes the bdds, in `tests/bdd`. */
+export const BDD_PROTECTS = ["specs", "src", "test"];
 
 /**
  * The hook of the pi agent gg runs, run before each of its tool calls: the agent may not
@@ -129,10 +131,10 @@ export function preventWrites(input: string, projectDir: string | undefined): st
 }
 
 /**
- * The hook of the lint skill: its output, the agent's final message, has to match the
- * schema of lint's output. Returns why the output is rejected, if it is.
+ * The hook of the plan skill: its output, the agent's final message, has to match the
+ * schema of plan's output. Returns why the output is rejected, if it is.
  */
-export function lintRejects(message: string): string | undefined {
+export function planRejects(message: string): string | undefined {
   let errors: string[];
   try {
     errors = schemaErrors(JSON.parse(message));
@@ -143,14 +145,14 @@ export function lintRejects(message: string): string | undefined {
     return undefined;
   }
   const listed = errors.map((error) => `\n- ${error}`).join("");
-  return `lint output must be only a JSON array matching the lint skill's schema.json, with no other text and no code fence:${listed}`;
+  return `plan output must be only a JSON array matching the plan skill's schema.json, with no other text and no code fence:${listed}`;
 }
 
 /**
- * The Stop hook of the lint skill, as claude runs it: `input` is the hook's input, which
+ * The Stop hook of the plan skill, as claude runs it: `input` is the hook's input, which
  * holds claude's final message. Returns why the output is blocked, if it is.
  */
-export function lintOutput(input: string): string | undefined {
+export function planOutput(input: string): string | undefined {
   const message: unknown = object(input).last_assistant_message;
-  return typeof message === "string" ? lintRejects(message) : undefined;
+  return typeof message === "string" ? planRejects(message) : undefined;
 }

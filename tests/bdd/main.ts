@@ -165,11 +165,16 @@ const WRITTEN = "written by the agent\n";
 /**
  * The replies of a model that does what the table says, a row at a time: `thinks`,
  * `runs` a command, `calls` a tool, `writes` a file, `edits` one or `says` a text. A reply ends with
- * the tools the model calls: what follows them is its next reply.
+ * the tools the model calls: what follows them is its next reply. A reply also `ends` where
+ * the table says so: what follows is its next reply, the one to the next request.
  */
 function replies(w: World, table: DataTable): Block[][] {
   const found: Block[][] = [[]];
   for (const [action, cell = ""] of table.raw()) {
+    if (action === "ends") {
+      found.push([]);
+      continue;
+    }
     // `<project>` stands for the scenario's project directory.
     const what = cell.replaceAll("<project>", dir(w));
     const block: Block | undefined = {
@@ -214,12 +219,12 @@ Given("a fake model that fails with {string} once, then in turn:", async functio
   await fakeModel(this, { replies: [[], ...replies(this, table)], error, failures: 1 });
 });
 
-/** The model's lint output: what it says, in one reply, when it is asked to lint. */
-async function fakeModelLintOutput(this: World, output: string): Promise<void> {
+/** The model's plan output: what it says, in one reply, when it is asked to plan. */
+async function fakeModelPlanOutput(this: World, output: string): Promise<void> {
   await fakeModel(this, { replies: [[{ type: "text", text: docstring(output) }]] });
 }
-Given("a fake model whose lint output is:", fakeModelLintOutput);
-When("the model's lint output will be:", fakeModelLintOutput);
+Given("a fake model whose plan output is:", fakeModelPlanOutput);
+When("the model's plan output will be:", fakeModelPlanOutput);
 
 /** The model says the text, all of it in one reply. */
 Given("a fake model that says:", async function (this: World, text: string) {
@@ -272,6 +277,12 @@ function promptOf(w: World, n: number): string | undefined {
 
 Then("the model was asked, in its request {int}, to follow the skill {string}", function (this: World, n: number, name: string) {
   assert.equal(promptOf(this, n), skillInstructions(name));
+});
+
+/** The skill's instructions, then each spec to cover with the bdd to write for it, as the table lists them. */
+Then("the model was asked, in its request {int}, to follow the skill {string} for the specs:", function (this: World, n: number, name: string, table: DataTable) {
+  const listed = table.raw().map(([spec, bdd]) => `- ${spec} -> ${bdd}`).join("\n");
+  assert.equal(promptOf(this, n), `${skillInstructions(name)}\n\n## Specs to cover\n\n${listed}`);
 });
 
 Then("the model was never asked to follow the skill {string}", function (this: World, name: string) {
@@ -718,8 +729,8 @@ interface Eval {
 /** Imports the harness; importing it runs no eval. */
 async function harnessModule(): Promise<{
   EVALS: Eval[];
-  checkGenerateOutput(stdout: string): void;
-  checkLintOutput(stdout: string): void;
+  checkApplyOutput(stdout: string): void;
+  checkPlanOutput(stdout: string): void;
   checkTestOutput(stdout: string): void;
 }> {
   return import(join(PROJECT, HARNESS));
@@ -749,23 +760,28 @@ Then("the eval harness runs gg with the arguments {string}", function (args: str
   harnessMentions(`gg([${args.split(" ").map((arg) => JSON.stringify(arg)).join(", ")}]`);
 });
 
-Then("the eval harness accepts as gg generate output:", async function (output: string) {
-  (await harnessModule()).checkGenerateOutput(docstring(output));
+Then("the eval harness accepts as gg apply output:", async function (output: string) {
+  (await harnessModule()).checkApplyOutput(docstring(output));
 });
 
-Then("the eval harness rejects as gg generate output {string}", async function (output: string) {
-  const { checkGenerateOutput } = await harnessModule();
-  assert.throws(() => checkGenerateOutput(`${output.replaceAll("\\n", "\n")}\n`));
+Then("the eval harness rejects as gg apply output {string}", async function (output: string) {
+  const { checkApplyOutput } = await harnessModule();
+  assert.throws(() => checkApplyOutput(`${output.replaceAll("\\n", "\n")}\n`));
 });
 
-Then("the eval harness accepts as gg lint output:", async function (output: string) {
+Then("the eval harness accepts as gg plan output:", async function (output: string) {
   // The docstring loses the blank line gg's output starts with.
-  (await harnessModule()).checkLintOutput(`\n${docstring(output)}`);
+  (await harnessModule()).checkPlanOutput(`\n${docstring(output)}`);
 });
 
-Then("the eval harness rejects as gg lint output {string}", async function (output: string) {
-  const { checkLintOutput } = await harnessModule();
-  assert.throws(() => checkLintOutput(`${output.replaceAll("\\n", "\n")}\n`));
+Then("the eval harness rejects as gg plan output {string}", async function (output: string) {
+  const { checkPlanOutput } = await harnessModule();
+  assert.throws(() => checkPlanOutput(`${output.replaceAll("\\n", "\n")}\n`));
+});
+
+Then("the eval harness accepts as gg test output:", async function (output: string) {
+  // The docstring loses the blank line gg's output starts with.
+  (await harnessModule()).checkTestOutput(`\n${docstring(output)}`);
 });
 
 Then("the eval harness rejects as gg test output {string}", async function (output: string) {
@@ -853,17 +869,21 @@ Given("a project whose suites hold:", function (this: World, table: DataTable) {
   };
   symlinkSync(join(PROJECT, "node_modules"), join(root, "node_modules"));
   write("cucumber.json", JSON.stringify({ default: { paths: ["tests/bdd/features/**/*.feature"], import: ["tests/bdd/main.ts"], strict: true } }));
-  write("tests/bdd/main.ts", 'import { Given } from "@cucumber/cucumber";\nGiven("it passes", () => {});\nGiven("it fails", () => {\n  throw new Error("it fails");\n});\n');
+  write(
+    "tests/bdd/main.ts",
+    'import { existsSync } from "node:fs";\nimport { Given } from "@cucumber/cucumber";\nGiven("it passes", () => {});\nGiven("it fails", () => {\n  throw new Error("it fails");\n});\n' +
+      'Given("it waits", { timeout: 60_000 }, async () => {\n  while (!existsSync("released")) await new Promise((done) => setTimeout(done, 50));\n});\n',
+  );
   const units: string[] = [];
   const features = new Map<string, string[]>();
   const evals: [string, string, boolean][] = [];
   for (const [suite = "", name = "", result = ""] of table.raw()) {
-    const passes = result === "passes";
+    const passes = result !== "fails";
     if (suite === "unit") {
       units.push(`test(${JSON.stringify(name)}, () => {\n  if (${!passes}) throw new Error("it fails");\n});\n`);
     } else if (suite === "bdd") {
       const [file = "", scenario = ""] = name.split(": ");
-      features.set(file, [...(features.get(file) ?? []), `  Scenario: ${scenario}\n    Given it ${passes ? "passes" : "fails"}\n`]);
+      features.set(file, [...(features.get(file) ?? []), `  Scenario: ${scenario}\n    Given it ${result === "waits" ? "waits" : passes ? "passes" : "fails"}\n`]);
     } else if (suite === "evals") {
       const [number = "", ...description] = name.split(" ");
       evals.push([number, description.join(" "), passes]);
@@ -878,8 +898,37 @@ Given("a project whose suites hold:", function (this: World, table: DataTable) {
   if (evals.length > 0) {
     const rows = evals.map(([number, description, passes]) => `${number}  ${passes ? "passed" : "failed"}  ${description}`);
     const failed = evals.some(([, , passes]) => !passes);
-    write("src/test/evals.ts", `console.log(${JSON.stringify(["EVAL  RESULT  DESCRIPTION", ...rows].join("\n"))});\nprocess.exit(${failed ? 1 : 0});\n`);
+    write("src/test/evals.ts", `console.log(${JSON.stringify([`1..${evals.length}`, "EVAL  RESULT  DESCRIPTION", ...rows].join("\n"))});\nprocess.exit(${failed ? 1 : 0});\n`);
   }
+});
+
+/** gg test's progress lines, after the blank line its output starts with. */
+function progressLines(stdout: string): string[] {
+  const lines = stdout.split("\n");
+  assert.equal(lines.shift(), "", `stdout does not start with a blank line: ${stdout}`);
+  const end = lines.findIndex((line) => !line.startsWith("⏺ "));
+  return lines.slice(0, end);
+}
+
+Then("the progress lines on stdout, with each duration as {string}, are:", function (this: World, placeholder: string, expected: string) {
+  const lines = progressLines(this.stdout).map((line) => line.replace(/\(\d+(?:\.\d+)?s\)$/, `(${placeholder}s)`));
+  assert.equal(lines.join("\n"), docstring(expected).replace(/\n$/, ""), `stderr: ${this.stderr}`);
+});
+
+/** What gg test shows once its suites have run: after its progress lines, a blank line, which a docstring cannot hold. */
+Then("stdout, after its progress lines, is:", function (this: World, expected: string) {
+  const shown = progressLines(this.stdout).length;
+  assert.equal(this.stdout.split("\n").slice(shown + 1).join("\n"), `\n${docstring(expected)}`, `stderr: ${this.stderr}`);
+});
+
+Then("stdout shows {string} while the bdds are still running", async function (this: World, expected: string) {
+  await shows(this, "stdout", expected);
+  assert.ok(!existsSync(join(dir(this), "released")), "the bdds were let finish");
+  assert.ok(!this.stdout.includes("⏺ bdd    passed"), "the bdds have finished");
+});
+
+When("the bdds are allowed to finish", function (this: World) {
+  writeFileSync(join(dir(this), "released"), "");
 });
 
 /** gg's output starts with a blank line, which a docstring cannot. */
@@ -1109,7 +1158,7 @@ When("the skill {string} looks for the specs that have drifted with {string}", a
 
 /**
  * The items `gg state ls` lists on stdout, each as `<spec file>:<number>` and its state,
- * whose state the skill lints: the states are the ones the skill names.
+ * whose state the skill checks: the states are the ones the skill names.
  */
 function drifted(w: World): string[] {
   assert.equal(w.code, 0, `stderr: ${w.stderr}`);
@@ -1117,12 +1166,12 @@ function drifted(w: World): string[] {
   return found.filter((row) => row.length === 3 && ["added", "modified"].includes(row[2] as string)).map((row) => row.join(" "));
 }
 
-Then("the skill {string} lints the specs:", function (this: World, name: string, table: DataTable) {
+Then("the skill {string} checks the specs:", function (this: World, name: string, table: DataTable) {
   skillMentions(name, "The rows whose state is `added` or `modified` have drifted");
   assert.deepEqual(drifted(this), rows(table), `stdout: ${this.stdout}`);
 });
 
-Then("the skill {string} has no specs to lint", function (this: World, name: string) {
+Then("the skill {string} has no specs to check", function (this: World, name: string) {
   skillMentions(name, "If no row is `added` or `modified`, nothing has drifted: output `[]` and stop.");
   assert.deepEqual(drifted(this), [], `stdout: ${this.stdout}`);
 });
