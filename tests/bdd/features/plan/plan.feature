@@ -45,7 +45,7 @@ Feature: gg plan
       """
     When I run "gg plan"
     Then the exit code is 0
-    And I was prompted with "Accept? (y/n)" 0 times
+    And I was prompted with "Accept? (y/n/a)" 0 times
     And stdout mentions "No fixes suggested. Specs pass plan."
     And stderr is empty
 
@@ -69,7 +69,7 @@ Feature: gg plan
       """
     When I run "gg plan --fix" and press "yn"
     Then the exit code is 0
-    And I was prompted with "Accept? (y/n)" 2 times
+    And I was prompted with "Accept? (y/n/a)" 2 times
     And the file "specs/a.md" contains:
       """
       # a
@@ -87,7 +87,7 @@ Feature: gg plan
       """
     When I run "gg plan --fix" and press "xn y"
     Then the exit code is 0
-    And I was prompted with "Accept? (y/n)" 2 times
+    And I was prompted with "Accept? (y/n/a)" 2 times
     And the file "specs/a.md" contains:
       """
       # a
@@ -107,7 +107,7 @@ Feature: gg plan
     When I run "gg plan --fix" and press "na"
     Then the exit code is 0
     And stderr is empty
-    And I was prompted with "Accept? (y/n)" 2 times
+    And I was prompted with "Accept? (y/n/a)" 2 times
     And the file "specs/a.md" contains:
       """
       # a
@@ -127,13 +127,13 @@ Feature: gg plan
         ~ - 1.1 one thing
           -> - 1.1 one
 
-      Accept? (y/n) n
+      Accept? (y/n/a) n
 
         # specs/a.md 1.2 will be replaced
         ~ - 1.2 other
           -> - 1.2 another
 
-      Accept? (y/n) a
+      Accept? (y/n/a) a
 
         # specs/a.md 1.3 will be replaced
         ~ - 1.3 two things
@@ -151,7 +151,7 @@ Feature: gg plan
       """
     When I run "gg plan --fix" and press "A"
     Then the exit code is 0
-    And I was prompted with "Accept? (y/n)" 1 times
+    And I was prompted with "Accept? (y/n/a)" 1 times
     And the file "specs/a.md" contains:
       """
       # a
@@ -484,11 +484,11 @@ Feature: gg plan
         ~ - 1.1 reads it's json output
           -> - 1.1 reads its json output
 
-      Accept? (y/n) y
+      Accept? (y/n/a) y
 
         # specs/a.md 2.3 will be deleted
 
-      Accept? (y/n) n
+      Accept? (y/n/a) n
 
       Lint: 1 changed, 1 rejected, 0 previously passing (ignored).
       """
@@ -544,13 +544,13 @@ Feature: gg plan
        {"specFile": "specs/a.md", "specNumber": "1.3", "suggestedFix": "- 1.3 two"}]
       """
     When I start "gg plan --fix"
-    Then stdout shows "- 1.1 one thing" and then "Accept? (y/n)"
+    Then stdout shows "- 1.1 one thing" and then "Accept? (y/n/a)"
     And stdout does not yet show "- 1.3 two things"
     When I press "y"
-    Then stdout shows "- 1.3 two things" and then "Accept? (y/n)"
+    Then stdout shows "- 1.3 two things" and then "Accept? (y/n/a)"
     When I press "n"
     Then gg finishes with exit code 0
-    And I was prompted with "Accept? (y/n)" 2 times
+    And I was prompted with "Accept? (y/n/a)" 2 times
     And stdout mentions "Lint: 1 changed, 1 rejected, 0 previously passing (ignored)."
 
   @plan-plan-1.11
@@ -602,7 +602,7 @@ Feature: gg plan
       """
     When I run "gg plan" and press "yy"
     Then the exit code is 1
-    And I was prompted with "Accept? (y/n)" 0 times
+    And I was prompted with "Accept? (y/n/a)" 0 times
     And stdout does not mention "->"
     And the terminal, with the keys I pressed, shows:
       """
@@ -649,7 +649,7 @@ Feature: gg plan
     When I run "gg plan --fix" and press "yn"
     Then the exit code is 0
     And stderr is empty
-    And I was prompted with "Accept? (y/n)" 2 times
+    And I was prompted with "Accept? (y/n/a)" 2 times
     And stdout mentions "Lint: 1 changed, 1 rejected, 0 previously passing (ignored)."
     And the file "specs/a.md" contains:
       """
@@ -1323,11 +1323,11 @@ Feature: gg plan
       | plan-plan-2.7 | test  |
 
   @plan-plan-2.8
-  Scenario: the evals have an eval of a y/n prompt for each suggested change
-    Then the eval harness has the eval "plan-plan-2.8" "user is presented with a y/n prompt for each suggested change"
+  Scenario: the evals have an eval of a y/n/a prompt for each suggested change
+    Then the eval harness has the eval "plan-plan-2.8" "user is presented with a y/n/a prompt for each suggested change"
 
   @plan-plan-2.8
-  Scenario: the eval of a y/n prompt for each suggested change passes with the gg under test
+  Scenario: the eval of a y/n/a prompt for each suggested change passes with the gg under test
     Given a fake model whose plan output is:
       """
       [{"specFile": "specs/greet.md", "specNumber": "1.2", "suggestedFix": ""},
@@ -1336,7 +1336,7 @@ Feature: gg plan
     Then the eval harness's eval "plan-plan-2.8" passes with the gg under test and the fake model
 
   @plan-plan-2.8
-  Scenario: the eval of a y/n prompt for each suggested change fails with a gg that does nothing
+  Scenario: the eval of a y/n/a prompt for each suggested change fails with a gg that does nothing
     Then the eval harness's eval "plan-plan-2.8" fails with a gg that does nothing
 
   @plan-plan-2.9
@@ -1391,10 +1391,10 @@ Feature: gg plan
         ~ - 1.1 prints "hello world" when run
           -> - 1.1 prints hello world
 
-      Accept? (y/n) 
+      Accept? (y/n/a) 
         # specs/greet.md 1.2 will be deleted
 
-      Accept? (y/n) 
+      Accept? (y/n/a) 
       Lint: 1 changed, 1 rejected, 0 previously passing (ignored).
       """
     And the eval harness accepts as gg plan output:

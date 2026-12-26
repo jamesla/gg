@@ -47,7 +47,7 @@ test("apply plans with --fix when specs are added or modified, then generates on
   const ran = await run(agent, root, "y");
   expect(ran.code).toBe(0);
   expect(ran.err).toBe("");
-  expect(ran.out).toContain("Accept? (y/n) ");
+  expect(ran.out).toContain("Accept? (y/n/a) ");
   expect(ran.out).toEndWith("Lint: 1 changed, 0 rejected, 0 previously passing (ignored).\n⏺ done\n");
   expect(readFileSync(join(root, "specs/a.md"), "utf8")).toBe("- 1 ONE\n- 2 two\n");
   expect(agent.tasks.map((task) => task.prompt)).toEqual([planPrompt(), instructions(GENERATE_SKILL)]);

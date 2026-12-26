@@ -12,7 +12,7 @@ export const FOUND = "gg found the following specs failing plan:\n";
 /** What plan shows when it suggests no fix. */
 export const PASS = "No fixes suggested. Specs pass plan.\n";
 /** What plan asks after each fix it shows. */
-export const PROMPT = "Accept? (y/n) ";
+export const PROMPT = "Accept? (y/n/a) ";
 /** Shown as the offending line when the item is not in its file. */
 const MISSING = "(not found)";
 

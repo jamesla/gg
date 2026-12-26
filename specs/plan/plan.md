@@ -36,7 +36,7 @@ creates a plan subcommand callable via `gg plan`
 - 2.5 can not edit `./specs` dir
 - 2.6 can not edit `./src` dir
 - 2.7 can not edit `./test` dir
-- 2.8 user is presented with a y/n prompt for each suggested change
+- 2.8 user is presented with a y/n/a prompt for each suggested change
 - 2.9 user can accept changes
 - 2.10 user can reject changes
 - 2.11 plan output matches `./output.tpl`

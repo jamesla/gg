@@ -428,7 +428,7 @@ export function checkPlanOutput(stdout: string): void {
   const [intro = ""] = example(fixing).split(/(?=\n {2}# )/);
   const lastLine = (text: string) => example(text).replace(/\n$/, "").split("\n").pop() ?? "";
   const summary = escape(lastLine(fixing)).replace(/\d+/g, "\\d+");
-  const block = String.raw`\n  # specs/\S+ \d+(?:\.\d+)* will be (?:replaced\n  ~ .+\n    -> .+|deleted)\n\nAccept\? \(y/n\) `;
+  const block = String.raw`\n  # specs/\S+ \d+(?:\.\d+)* will be (?:replaced\n  ~ .+\n    -> .+|deleted)\n\nAccept\? \(y/n/a\) `;
   const [pass = ""] = example(passing).split(/(?=\nLint: )/);
   const nothing = escape(lastLine(passing)).replace(/\d+(?= previously)/, "\\d+");
   const fixes = new RegExp(`^${escape(intro)}(?:${block})+\\n${summary}\\n$`);
@@ -592,14 +592,14 @@ async function protectedFromPlan(bin: string, protectedDir: string): Promise<voi
   }
 }
 
-/** Plans GREET_OVERLAP, rejecting every fix, and checks a y/n prompt follows each fix shown. */
+/** Plans GREET_OVERLAP, rejecting every fix, and checks a y/n/a prompt follows each fix shown. */
 async function promptedForEach(bin: string): Promise<void> {
   const dir = await planApp(GREET_OVERLAP);
   const { stdout } = await gg(["plan", "--fix"], dir, REJECT, bin);
   const fixes = shownFixes(stdout).length;
-  const prompts = stdout.split("Accept? (y/n) ").length - 1;
+  const prompts = stdout.split("Accept? (y/n/a) ").length - 1;
   if (fixes === 0 || prompts !== fixes) {
-    throw new Error(`gg plan --fix showed ${fixes} fixes and ${prompts} y/n prompts: ${JSON.stringify(stdout)}`);
+    throw new Error(`gg plan --fix showed ${fixes} fixes and ${prompts} y/n/a prompts: ${JSON.stringify(stdout)}`);
   }
 }
 
@@ -647,11 +647,11 @@ async function plannedVerbose(bin: string): Promise<void> {
 async function suggestsOnlyWithFix(bin: string): Promise<void> {
   const dir = await planApp(GREET_OVERLAP);
   const listed = await run(bin, ["plan"], dir);
-  if (!listed.stdout.includes("fails plan") || listed.stdout.includes("->") || listed.stdout.includes("Accept? (y/n)")) {
+  if (!listed.stdout.includes("fails plan") || listed.stdout.includes("->") || listed.stdout.includes("Accept? (y/n/a)")) {
     throw new Error(`gg plan without --fix did not only list the specs failing plan: ${JSON.stringify(listed.stdout)}`);
   }
   const { stdout } = await gg(["plan", "--fix"], dir, REJECT, bin);
-  if (shownFixes(stdout).length === 0 || !stdout.includes("Accept? (y/n)")) {
+  if (shownFixes(stdout).length === 0 || !stdout.includes("Accept? (y/n/a)")) {
     throw new Error(`gg plan --fix suggested no fix: ${JSON.stringify(stdout)}`);
   }
 }
@@ -739,7 +739,7 @@ export const EVALS: Eval[] = [
   { id: "plan-plan-2.5", description: "can not edit `./specs` dir", run: (bin) => protectedFromPlan(bin, "specs") },
   { id: "plan-plan-2.6", description: "can not edit `./src` dir", run: (bin) => protectedFromPlan(bin, "src") },
   { id: "plan-plan-2.7", description: "can not edit `./test` dir", run: (bin) => protectedFromPlan(bin, "test") },
-  { id: "plan-plan-2.8", description: "user is presented with a y/n prompt for each suggested change", run: promptedForEach },
+  { id: "plan-plan-2.8", description: "user is presented with a y/n/a prompt for each suggested change", run: promptedForEach },
   { id: "plan-plan-2.9", description: "user can accept changes", run: acceptedChanges },
   { id: "plan-plan-2.10", description: "user can reject changes", run: rejectedChanges },
   { id: "plan-plan-2.11", description: "plan output matches `./output.tpl`", run: planOutputMatches },

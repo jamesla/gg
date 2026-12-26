@@ -9,11 +9,11 @@ Fix actions are indicated with the following symbols:
   ~ - 1.1 runs the claude plan skill non-interactively and reads it's json output
     -> - 1.1 runs the claude plan skill non-interactively and reads its json output
 
-Accept? (y/n) y
+Accept? (y/n/a) y
 
   # specs/features/gg/plan.md 2.3 will be deleted
 
-Accept? (y/n) n
+Accept? (y/n/a) n
 
 Lint: 1 changed, 1 rejected, 12 previously passing (ignored).
 

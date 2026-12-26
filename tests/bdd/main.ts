@@ -19,7 +19,7 @@ const PROJECT = join(import.meta.dirname, "../..");
 const TMP = mkdtempSync(join(tmpdir(), "gg-bdd-"));
 /** The gg binary under test: the one named in the environment, or one built from src. */
 const GG = process.env.GG_BIN ?? join(TMP, "gg");
-const PROMPT = "Accept? (y/n) ";
+const PROMPT = "Accept? (y/n/a) ";
 
 setDefaultTimeout(60_000);
 

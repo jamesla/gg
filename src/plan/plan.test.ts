@@ -47,8 +47,8 @@ const SUGGESTED = JSON.stringify([
   { specFile: "a.md", specNumber: "1", suggestedFix: "- 1 ONE" },
   { specFile: "a.md", specNumber: "3", suggestedFix: "" },
 ]);
-const SHOWN_ONE = "\n  # a.md 1 will be replaced\n  ~ - 1 one\n    -> - 1 ONE\n\nAccept? (y/n) ";
-const SHOWN_THREE = "\n  # a.md 3 will be deleted\n\nAccept? (y/n) ";
+const SHOWN_ONE = "\n  # a.md 1 will be replaced\n  ~ - 1 one\n    -> - 1 ONE\n\nAccept? (y/n/a) ";
+const SHOWN_THREE = "\n  # a.md 3 will be deleted\n\nAccept? (y/n/a) ";
 
 /** What plan shows of the two fixes in `SUGGESTED`, ending with its summary. */
 function shown(changed: number, rejected: number, ignored: number): string {

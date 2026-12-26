@@ -25,7 +25,7 @@ Feature: gg apply
       | done                                                                           |
     When I run "gg apply" and press "y"
     Then the exit code is 0
-    And I was prompted with "Accept? (y/n)" 1 times
+    And I was prompted with "Accept? (y/n/a)" 1 times
     And the model was asked to follow the skill "plan" with its file "schema.json"
     And the model was asked, in its request 2, to follow the skill "generate"
     And the file "specs/a.md" contains:
@@ -91,7 +91,7 @@ Feature: gg apply
         ~ - 1.1 one thing
           -> - 1.1 one
 
-      Accept? (y/n) y
+      Accept? (y/n/a) y
 
       Lint: 1 changed, 0 rejected, 0 previously passing (ignored).
 
