@@ -7,7 +7,7 @@ import type { Agent, Task } from "../agent/agent";
 import { GENERATE_PROTECTS } from "../hook/hook";
 import { add } from "../state/lock";
 import { instructions } from "../agent/agent";
-import { GENERATE_SKILL, generate, point } from "./generate";
+import { GENERATE_SKILL, generate, Report, showBlocks, split } from "./generate";
 
 const SUMMARY = "Generate: success. 1 specs generated.";
 
@@ -16,13 +16,71 @@ test("gg carries the generate skill as it is", () => {
   expect(GENERATE_SKILL).toBe(readFileSync(join(import.meta.dir, "skill/SKILL.md"), "utf8"));
 });
 
+/** What gg shows of the things the agent says, in turn. */
+function shown(...said: string[]): string {
+  let text = "";
+  const report = new Report((more) => (text += more));
+  said.forEach((each) => report.says(each));
+  report.end();
+  return text;
+}
+
 test("each line the agent says is a point, and the summary comes after the points", () => {
-  expect(point("one\nmore\n\n")).toBe("⏺ one\n⏺ more\n");
-  expect(point("one\n\n  two  \n\nthree")).toBe("⏺ one\n⏺ two\n⏺ three\n");
-  expect(point(" \n")).toBe("");
-  expect(point(SUMMARY)).toBe(`\n${SUMMARY}\n`);
-  expect(point(`one\n\n${SUMMARY}\n`)).toBe(`⏺ one\n\n${SUMMARY}\n`);
-  expect(point(`${SUMMARY}\nnot the last line`)).toBe(`⏺ ${SUMMARY}\n⏺ not the last line\n`);
+  expect(shown("one\nmore\n\n")).toBe("⏺ one\n⏺ more\n");
+  expect(shown("one\n\n  two  \n\nthree")).toBe("⏺ one\n⏺ two\n⏺ three\n");
+  expect(shown(" \n")).toBe("");
+  expect(shown(SUMMARY)).toBe(`\n${SUMMARY}\n`);
+  expect(shown(`one\n\n${SUMMARY}\n`)).toBe(`⏺ one\n\n${SUMMARY}\n`);
+  expect(shown(`${SUMMARY}\nnot the last line`)).toBe(`⏺ ${SUMMARY}\n⏺ not the last line\n`);
+});
+
+const CONFLICT = [
+  "# conflict",
+  "specs/plan/plan.md:14 1.9 locks every item",
+  "specs/state/ls/ls.md:9   1.3   lists an item as added",
+  "why: 1.9 locks items without `gg state add`.",
+  "failing: tests/bdd/features/state/ls/ls.feature: gg state ls lists added items",
+];
+const UNSATISFIABLE = ["# unsatisfiable", "specs/apply/apply.md:11 1.4 outputs as per `./output.tpl`", "why: no failure case."];
+const FAILURE = "Generate: failure. 1 specs generated, 3 files changed, 41 scenarios passed, 2 failed, 3 iterations.";
+
+test("a heading the agent says starts a block of the lines after it, up to the next heading", () => {
+  expect(split(`one\n${CONFLICT.join("\n")}\n\n${UNSATISFIABLE.join("\n")}\n${FAILURE}`)).toEqual({
+    points: ["one"],
+    blocks: [CONFLICT, UNSATISFIABLE],
+    summary: FAILURE,
+  });
+  expect(split("one")).toEqual({ points: ["one"], blocks: [], summary: undefined });
+});
+
+test("blocks are indented after an empty line, the locations and numbers of their items in columns", () => {
+  expect(showBlocks([])).toBe("");
+  expect(showBlocks([["# blocker", "nix is not installed"]])).toBe("\n  # blocker\n  nix is not installed\n");
+  expect(showBlocks([CONFLICT, UNSATISFIABLE])).toBe(
+    [
+      "",
+      "  # conflict",
+      "  specs/plan/plan.md:14      1.9  locks every item",
+      "  specs/state/ls/ls.md:9     1.3  lists an item as added",
+      "  why: 1.9 locks items without `gg state add`.",
+      "  failing: tests/bdd/features/state/ls/ls.feature: gg state ls lists added items",
+      "",
+      "  # unsatisfiable",
+      "  specs/apply/apply.md:11    1.4  outputs as per `./output.tpl`",
+      "  why: no failure case.",
+      "",
+    ].join("\n"),
+  );
+});
+
+test("the blocks the agent reports are shown after its points, before its summary, which fails the run", () => {
+  const report = new Report(() => {});
+  report.says(`one\n${SUMMARY}`);
+  expect(report.failed).toBe(false);
+  expect(shown("one", CONFLICT.join("\n"), "two", UNSATISFIABLE.join("\n"), FAILURE)).toBe(
+    `⏺ one\n⏺ two\n${showBlocks([CONFLICT, UNSATISFIABLE])}\n${FAILURE}\n`,
+  );
+  expect(shown(CONFLICT.join("\n"))).toBe(showBlocks([CONFLICT]));
 });
 
 /** An agent that thinks, reads two files, runs a command and says `said`, then ends with `failure`. */
@@ -68,9 +126,16 @@ test("generate with verbose logs what the agent does", async () => {
   expect(ran).toEqual({ code: 0, out: "⏺ done\n", err: "thinking ...\nreading 1 file ...\rreading 2 files ...\nbash(git status) ...\n" });
 });
 
-test("generate fails when the agent fails", async () => {
+test("generate fails when the agent fails, showing the blocks it reported", async () => {
   const ran = await run(agentSaying(["one"], "boom"), tempDir());
   expect(ran).toEqual({ code: 1, out: "⏺ one\n", err: "gg: failed to generate: boom\n" });
+  const blocked = await run(agentSaying(["one", UNSATISFIABLE.join("\n")], "boom"), tempDir());
+  expect(blocked).toEqual({ code: 1, out: `⏺ one\n${showBlocks([UNSATISFIABLE])}`, err: "gg: failed to generate: boom\n" });
+});
+
+test("generate fails when the agent's summary says it failed", async () => {
+  const ran = await run(agentSaying(["one", `${UNSATISFIABLE.join("\n")}\n${FAILURE}`]), tempDir());
+  expect(ran).toEqual({ code: 1, out: `⏺ one\n${showBlocks([UNSATISFIABLE])}\n${FAILURE}\n`, err: "" });
 });
 
 test("generate refuses while specs are added or modified, unless forced", async () => {

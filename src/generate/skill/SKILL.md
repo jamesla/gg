@@ -5,7 +5,7 @@ description: Generate src from the specs in specs/ and their bdds, run the evals
 
 # generate
 
-Flow: specs -> bdd -> src. The specs are the source of truth. This skill never edits `README.md` or anything under `specs/`.
+Flow: specs -> bdd -> src. The specs are the source of truth. This skill never edits anything under `specs/`, but may update the project `README.md`.
 
 ## Conventions
 
@@ -33,6 +33,7 @@ Read `README.md` and every `specs/**/*.md` in full, and the bdd of each. Build a
 - Before writing code against a third-party library, confirm the package name and current API from its documentation rather than from memory.
 - Write the step definitions of the bdds so they drive the built app.
 - Update existing files in place; do not regenerate files that already satisfy the specs.
+- Update the project `README.md` when it no longer documents what the specs describe, such as a new command, flag or behaviour.
 
 ### 4. Test and loop
 
@@ -50,7 +51,7 @@ Once every test passes, build the app. On failure, fix src and go back to step 4
 
 Report in messages, while you work and at the end. gg shows each message as a progress line, so:
 
-- every message before the summary is one plain sentence on a single line, with no headings, lists or code fences
+- every message before the summary is one plain sentence on a single line, with no headings, lists or code fences, except the blockers reported on failure
 - blockers, spec items not covered and spec suggestions are each their own message
 - the final message is only the summary line, not in a code fence
 
@@ -62,6 +63,16 @@ Before the summary, say in this order:
 - each spec item not covered, with the reason
 - each spec suggestion: the spec item to fix or add when the specs are wrong or incomplete
 - each blocker: anything that stopped the loop
+
+On failure, say each blocker as one message of several lines, which gg shows after the progress lines: a heading naming the kind of blocker (`# conflict` for spec items that cannot all be satisfied, `# unsatisfiable` for one that cannot be satisfied, `# blocker` for anything else), a line per spec item involved as `<spec-file>:<line> <number> <item text>`, then `why: <reason>` and `failing: <bdd file>: <scenario name>` (or `failing: none`). For example:
+
+```
+# conflict
+specs/plan/plan.md:14 1.9 locks every item that passes plan, including unchanged ones
+specs/state/ls/ls.md:9 1.3 lists an item as added until `gg state add` is run for it
+why: 1.9 locks items without `gg state add`, so 1.3 can never list them as added.
+failing: tests/bdd/features/state/ls/ls.feature: gg state ls lists added items
+```
 
 The last line of the report is this summary, with nothing after it:
 

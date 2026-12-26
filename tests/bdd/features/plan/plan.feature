@@ -79,7 +79,7 @@ Feature: gg plan
       """
 
   @plan-plan-1.2
-  Scenario: only y or n answers the prompt
+  Scenario: only y, n or a answers the prompt
     Given a fake model whose plan output is:
       """
       [{"specFile": "specs/a.md", "specNumber": "1.1", "suggestedFix": "- 1.1 one"},
@@ -95,6 +95,83 @@ Feature: gg plan
       - 1.2 other
       - 1.3 two
       """
+
+  @plan-plan-1.2
+  Scenario: accepting all (a) accepts the suggested change and every one after it, without asking again
+    Given a fake model whose plan output is:
+      """
+      [{"specFile": "specs/a.md", "specNumber": "1.1", "suggestedFix": "- 1.1 one"},
+       {"specFile": "specs/a.md", "specNumber": "1.2", "suggestedFix": "- 1.2 another"},
+       {"specFile": "specs/a.md", "specNumber": "1.3", "suggestedFix": "- 1.3 two"}]
+      """
+    When I run "gg plan --fix" and press "na"
+    Then the exit code is 0
+    And stderr is empty
+    And I was prompted with "Accept? (y/n)" 2 times
+    And the file "specs/a.md" contains:
+      """
+      # a
+      - 1.1 one thing
+      - 1.2 another
+      - 1.3 two
+      """
+    And the terminal, with the keys I pressed, shows:
+      """
+
+      gg will suggest the following fixes.
+      Fix actions are indicated with the following symbols:
+        ~ replace
+        - delete
+
+        # specs/a.md 1.1 will be replaced
+        ~ - 1.1 one thing
+          -> - 1.1 one
+
+      Accept? (y/n) n
+
+        # specs/a.md 1.2 will be replaced
+        ~ - 1.2 other
+          -> - 1.2 another
+
+      Accept? (y/n) a
+
+        # specs/a.md 1.3 will be replaced
+        ~ - 1.3 two things
+          -> - 1.3 two
+
+      Lint: 2 changed, 1 rejected, 0 previously passing (ignored).
+      """
+
+  @plan-plan-1.2
+  Scenario: accepting all (a) locks every accepted change
+    Given a fake model whose plan output is:
+      """
+      [{"specFile": "specs/a.md", "specNumber": "1.1", "suggestedFix": "- 1.1 one"},
+       {"specFile": "specs/a.md", "specNumber": "1.3", "suggestedFix": ""}]
+      """
+    When I run "gg plan --fix" and press "A"
+    Then the exit code is 0
+    And I was prompted with "Accept? (y/n)" 1 times
+    And the file "specs/a.md" contains:
+      """
+      # a
+      - 1.1 one
+      - 1.2 other
+      """
+    And the lockfile locks the items:
+      | specs/a.md | 1.1 |
+      | specs/a.md | 1.2 |
+
+  @plan-plan-1.2
+  Scenario: the keys pressed after accepting all are not read as answers
+    Given a fake model whose plan output is:
+      """
+      [{"specFile": "specs/a.md", "specNumber": "1.1", "suggestedFix": "- 1.1 one"},
+       {"specFile": "specs/a.md", "specNumber": "1.3", "suggestedFix": "- 1.3 two"}]
+      """
+    When I run "gg plan --fix" and press "an"
+    Then the exit code is 0
+    And stdout mentions "Lint: 2 changed, 0 rejected, 0 previously passing (ignored)."
 
   @plan-plan-1.3
   Scenario: gg applies accepted changes itself, without running the agent again
@@ -1382,3 +1459,40 @@ Feature: gg plan
   @plan-plan-2.13
   Scenario: the eval of suggesting fixes only with --fix fails with a gg that does nothing
     Then the eval harness's eval "plan-plan-2.13" fails with a gg that does nothing
+
+  @plan-plan-2.14
+  Scenario: gg plan tells herdr it is working, then done, when it runs in herdr
+    Given gg runs in a herdr terminal
+    And a fake model whose plan output is:
+      """
+      []
+      """
+    When I run "gg plan"
+    Then the exit code is 0
+    And herdr was told gg is "working", then "done"
+    And stdout mentions "No fixes suggested. Specs pass plan."
+    And stderr is empty
+
+  @plan-plan-2.14
+  Scenario: gg plan tells herdr it is done when plan fails
+    Given gg runs in a herdr terminal
+    And a fake model that fails with "boom"
+    When I run "gg plan"
+    Then the exit code is 1
+    And herdr was told gg is "working", then "done"
+
+  @plan-plan-2.14
+  Scenario: the evals have an eval of gg plan notifying herdr when working and when done
+    Then the eval harness has the eval "plan-plan-2.14" "notifies herdr when working and when done"
+
+  @plan-plan-2.14
+  Scenario: the eval of gg plan notifying herdr passes with the gg under test
+    Given a fake model whose plan output is:
+      """
+      []
+      """
+    Then the eval harness's eval "plan-plan-2.14" passes with the gg under test and the fake model
+
+  @plan-plan-2.14
+  Scenario: the eval of gg plan notifying herdr fails with a gg that does nothing
+    Then the eval harness's eval "plan-plan-2.14" fails with a gg that does nothing

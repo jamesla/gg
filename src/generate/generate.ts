@@ -17,23 +17,99 @@ export const GENERATE_SKILL: string = generateSkill;
 const POINT = "⏺";
 /** What the summary the generate skill ends with starts with. */
 const SUMMARY = "Generate: ";
+/** What the summary starts with when generating failed. */
+const FAILURE = `${SUMMARY}failure`;
+/** What the heading of a block starts with: a blocker, e.g. `# conflict`, the agent reports on failure. */
+const HEADING = "# ";
+/** How far a block is indented. */
+const INDENT = "  ";
+/** A line of a block naming a spec item: its location, its number, then its text. */
+const ITEM = /^(\S+:\d+)\s+(\d+(?:\.\d+)*)\s+(\S.*)$/;
+/** The space after the widest location of the items of the blocks, and after the widest number. */
+const [LOCATION_GAP, NUMBER_GAP] = [4, 2];
+
+/** A thing the agent said, split up as gg shows it. */
+export interface Said {
+  /** Its lines that are points, e.g. `All 42 scenarios pass.`. */
+  points: string[];
+  /** Its blocks, each the lines of one blocker, its heading first, e.g. `# conflict`. */
+  blocks: string[][];
+  /** The summary it ends with, e.g. `Generate: success. ...`, if it does. */
+  summary: string | undefined;
+}
 
 /**
- * One thing the agent said, as gg shows it: each of its lines that is not blank a point,
- * e.g. `⏺ All 42 scenarios pass.`, so that gg outputs only points. A last line that is the
- * summary, e.g. `Generate: success. ...`, is shown apart from the points, after a blank line.
+ * Splits one thing the agent said: each line that is not blank is a point, until a line
+ * that is a heading, e.g. `# conflict`, which starts a block of the lines after it, up to
+ * the next heading. A last line that is the summary, e.g. `Generate: success. ...`, is kept
+ * apart from them.
  */
-export function point(said: string): string {
-  const text = said.trim();
-  const last = text.lastIndexOf("\n") + 1;
-  const at = text.slice(last).startsWith(SUMMARY) ? last : text.length;
-  const [before, summary] = [text.slice(0, at), text.slice(at)];
-  const points = before
+export function split(said: string): Said {
+  const lines = said
+    .trim()
     .split("\n")
     .map((line) => line.trim())
-    .filter((line) => line !== "")
-    .map((line) => `${POINT} ${line}\n`);
-  return points.join("") + (summary === "" ? "" : `\n${summary}\n`);
+    .filter((line) => line !== "");
+  const summary = lines[lines.length - 1]?.startsWith(SUMMARY) ? lines.pop() : undefined;
+  const found: Said = { points: [], blocks: [], summary };
+  for (const line of lines) {
+    if (line.startsWith(HEADING)) {
+      found.blocks.push([line]);
+    } else if (found.blocks.length > 0) {
+      found.blocks[found.blocks.length - 1]?.push(line);
+    } else {
+      found.points.push(line);
+    }
+  }
+  return found;
+}
+
+/**
+ * The blocks, as gg shows them: each after an empty line, indented, with the locations and
+ * numbers of the spec items in all of them in columns as wide as the widest of each.
+ */
+export function showBlocks(blocks: string[][]): string {
+  const items = blocks.flat().flatMap((line) => {
+    const item = ITEM.exec(line);
+    return item ? [item] : [];
+  });
+  const width = (at: number) => Math.max(0, ...items.map((item) => (item[at] ?? "").length));
+  const [location, number] = [width(1) + LOCATION_GAP, width(2) + NUMBER_GAP];
+  const shown = (line: string) => {
+    const item = ITEM.exec(line);
+    return item ? `${(item[1] ?? "").padEnd(location)}${(item[2] ?? "").padEnd(number)}${item[3]}` : line;
+  };
+  return blocks.map((block) => `\n${block.map((line) => `${INDENT}${shown(line)}\n`).join("")}`).join("");
+}
+
+/**
+ * What gg shows of what the agent says as it generates: each point as it is said, e.g.
+ * `⏺ All 42 scenarios pass.`, and, once the agent ends with its summary or stops, the
+ * blocks it reported, then the summary, after an empty line.
+ */
+export class Report {
+  private readonly blocks: string[][] = [];
+  /** True once the agent has said its summary is a failure. */
+  failed = false;
+
+  constructor(private readonly out: Write) {}
+
+  /** Shows one thing the agent said. */
+  says(text: string): void {
+    const { points, blocks, summary } = split(text);
+    this.out(points.map((line) => `${POINT} ${line}\n`).join(""));
+    this.blocks.push(...blocks);
+    if (summary !== undefined) {
+      this.end();
+      this.failed = summary.startsWith(FAILURE);
+      this.out(`\n${summary}\n`);
+    }
+  }
+
+  /** Shows the blocks reported and not yet shown. */
+  end(): void {
+    this.out(showBlocks(this.blocks.splice(0)));
+  }
 }
 
 /** How the generate skill is run, and what it is configured with. */
@@ -51,9 +127,9 @@ export interface Options {
 /**
  * Runs the generate skill with `agent` in the project directory `root`. Refuses to generate
  * any code while a spec is missing a bdd, and, unless `force`, while specs have been added
- * or modified since they passed plan: gg then advises to run plan first. Each thing the
- * agent says is output as a point, and the summary it ends with after them. Returns the
- * exit code.
+ * or modified since they passed plan: gg then advises to run plan first. What the agent
+ * says is output as points, then the blockers it reported on failure, then its summary.
+ * Returns the exit code: a failure when the agent fails or its summary says it failed.
  */
 export async function generate(agent: Agent, root: string, options: Options, out: Write, err: Write): Promise<number> {
   const missing = uncovered(root);
@@ -69,19 +145,21 @@ export async function generate(agent: Agent, root: string, options: Options, out
     return EXIT_FAILURE;
   }
   const log = new Log(options.verbose, err);
+  const report = new Report((text) => text !== "" && out(text));
   const task = { cwd: root, prompt: instructions(GENERATE_SKILL), model: options.model, agentDir: options.agentDir, protects: GENERATE_PROTECTS };
   const { failure } = await agent(task, {
     thinking: () => log.activity("thinking"),
     tool: (name, input) => log.tool(name, input),
     says: (text) => {
       log.end();
-      out(point(text));
+      report.says(text);
     },
   });
   log.end();
+  report.end();
   if (failure !== undefined) {
     err(`gg: failed to generate: ${failure}\n`);
     return EXIT_FAILURE;
   }
-  return EXIT_OK;
+  return report.failed ? EXIT_FAILURE : EXIT_OK;
 }

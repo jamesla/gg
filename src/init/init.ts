@@ -1,7 +1,7 @@
 // `gg init`: the files a gg project starts from. It only ever creates files; what is
 // already there is never overwritten.
 
-import { create } from "../scaffold/scaffold";
+import { create, scaffold } from "../scaffold/scaffold";
 
 /** The spec file `gg init` creates, relative to the project root. */
 export const SPECS_FILE = "specs/specs.md";
@@ -22,7 +22,27 @@ export const SPECS = `# specs
 - 1.9 skills use progressive disclosure
 `;
 
-/** Initialises a new gg project in `root`: creates its specs. Returns why it failed, if it did. */
+/** The feature `gg init` scaffolds as a working example of a feature spec. */
+export const BOARD = "board";
+
+/** The spec of the example feature: the simplest possible trello board, in as few lines as it takes. */
+export const BOARD_SPEC = `# board
+
+the simplest possible trello board
+
+## 1. requirements
+- 1.1 shows lists of cards
+- 1.2 adds, moves between lists and removes cards
+
+## 2. evals
+- 2.1 adds a card, moves it to another list and removes it
+`;
+
+/**
+ * Initialises a new gg project in `root`: creates its specs, then scaffolds the example
+ * feature with `gg scaffold feature board`'s scaffolding, holding the example's spec. Returns why it
+ * failed, if it did.
+ */
 export function init(root: string): string | undefined {
-  return create(root, SPECS_FILE, SPECS);
+  return create(root, SPECS_FILE, SPECS) ?? scaffold(root, BOARD, BOARD_SPEC);
 }

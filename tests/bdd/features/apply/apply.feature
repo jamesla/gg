@@ -439,7 +439,8 @@ Feature: gg apply
       | says   | []                                                                                                 |
       | ends   |                                                                                                    |
       | writes | tests/bdd/features/specs.feature                                                                   |
-      | writes | tests/bdd/features/my-new-feature.feature                                                          |
+      | writes | tests/bdd/features/board/board.feature                                                             |
+      | writes | tests/bdd/features/my-new-feature/my-new-feature.feature                                           |
       | says   | I wrote the bdds.                                                                                  |
       | ends   |                                                                                                    |
       | says   | Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
@@ -452,8 +453,9 @@ Feature: gg apply
 
   @apply-apply-2.2
   Scenario: the evals have an eval verifying that the output of gg apply, as it generates, matches its template
-    Then the eval harness has the eval "apply-apply-2.2" "verifies that generate output matches `./output.tpl`"
+    Then the eval harness has the eval "apply-apply-2.2" "verifies that generate output matches `./output.tpl` on success and `./failure-output.tpl` on failure"
     And the eval harness checks gg apply output against "specs/apply/output.tpl"
+    And the eval harness checks gg apply output against "specs/apply/failure-output.tpl"
     And the eval harness runs gg with the arguments "plan --fix"
     And the eval harness runs gg with the arguments "apply"
 
@@ -485,13 +487,316 @@ Feature: gg apply
       | says   | []                                                                                                 |
       | ends   |                                                                                                    |
       | writes | tests/bdd/features/specs.feature                                                                   |
-      | writes | tests/bdd/features/my-new-feature.feature                                                          |
+      | writes | tests/bdd/features/board/board.feature                                                             |
+      | writes | tests/bdd/features/my-new-feature/my-new-feature.feature                                           |
       | says   | I wrote the bdds.                                                                                  |
       | ends   |                                                                                                    |
       | says   | The app is generated.                                                                              |
       | says   | Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
+      | ends   |                                                                                                    |
+      | says   | The scenarios of 1.1 and 1.2 cannot both pass.                                                     |
+      | says   | # conflict                                                                                         |
+      | says   | specs/greet.md:6 1.1 prints "hello world" when run                                                 |
+      | says   | specs/greet.md:7 1.2 prints nothing at all when run                                                |
+      | says   | why: the app cannot both print "hello world" and nothing.                                          |
+      | says   | failing: tests/bdd/features/greet.feature: prints nothing                                          |
+      | says   | Generate: failure. 1 specs generated, 1 files changed, 1 scenarios passed, 1 failed, 3 iterations. |
     Then the eval harness's eval "apply-apply-2.2" passes with the gg under test and the fake model
+
+  @apply-apply-2.2
+  Scenario: the eval of the output of gg apply fails when gg apply succeeds where it should fail
+    Given a fake model that in turn:
+      | says   | []                                                                                                 |
+      | ends   |                                                                                                    |
+      | writes | tests/bdd/features/specs.feature                                                                   |
+      | writes | tests/bdd/features/board/board.feature                                                             |
+      | writes | tests/bdd/features/my-new-feature/my-new-feature.feature                                           |
+      | says   | I wrote the bdds.                                                                                  |
+      | ends   |                                                                                                    |
+      | says   | The app is generated.                                                                              |
+      | says   | Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
+      | ends   |                                                                                                    |
+      | says   | The app is generated.                                                                              |
+      | says   | Generate: success. 1 specs generated, 1 files changed, 2 scenarios passed, 0 failed, 1 iterations. |
+    Then the eval harness's eval "apply-apply-2.2" fails with the gg under test and the fake model
+
+  @apply-apply-2.2
+  Scenario: the eval accepts gg apply failure output that matches the failure template
+    Then the eval harness accepts as gg apply failure output:
+      """
+      ⏺ specs/plan/plan.md 1.9 is new, so I'll add its src.
+      ⏺ The same failure survived three attempts, so I'm stopping.
+
+        # conflict
+        specs/plan/plan.md:14      1.9  locks every item that passes plan
+        specs/state/ls/ls.md:9     1.3  lists an item as added
+        why: 1.9 locks items without `gg state add`.
+        failing: tests/bdd/features/state/ls/ls.feature: gg state ls lists added items
+
+        # unsatisfiable
+        specs/apply/apply.md:11    1.4  outputs as per `./output.tpl`
+        why: `./output.tpl` has no failure case.
+        failing: tests/bdd/features/apply/apply.feature: gg apply shows the failing specs
+
+      Generate: failure. 1 specs generated, 3 files changed, 41 scenarios passed, 2 failed, 3 iterations.
+      """
+
+  @apply-apply-2.2
+  Scenario Outline: the eval rejects gg apply failure output that does not match the failure template
+    Then the eval harness rejects as gg apply failure output "<output>"
+
+    Examples:
+      | output                                                                                                                                                       |
+      | ⏺ done\n\nGenerate: failure. 1 specs generated, 1 files changed, 0 scenarios passed, 1 failed, 1 iterations.                                                 |
+      | ⏺ done\n\n  # conflict\n  a.md:1  1.1  x\n  why: y\n  failing: z\n\nGenerate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
+      | ⏺ done\n\n  # conflict\n  a.md:1  1.1  x\n  failing: z\n\nGenerate: failure. 1 specs generated, 1 files changed, 0 scenarios passed, 1 failed, 1 iterations.   |
+      | ⏺ done\n  # conflict\n  a.md:1  1.1  x\n  why: y\n  failing: z\n\nGenerate: failure. 1 specs generated, 1 files changed, 0 scenarios passed, 1 failed, 1 iterations. |
+      | ⏺ done\n\n# conflict\na.md:1  1.1  x\nwhy: y\nfailing: z\n\nGenerate: failure. 1 specs generated, 1 files changed, 0 scenarios passed, 1 failed, 1 iterations.      |
+      | ⏺ done\n\n  # conflict\n  a.md:1  1.1  x\n  bb.md:2  1.2  x\n  why: y\n  failing: z\n\nGenerate: failure. 1 specs generated, 1 files changed, 0 scenarios passed, 1 failed, 1 iterations. |
 
   @apply-apply-2.2
   Scenario: the eval of the output of gg apply fails with a gg that does nothing
     Then the eval harness's eval "apply-apply-2.2" fails with a gg that does nothing
+
+  @apply-apply-2.3
+  Scenario: gg apply tells herdr it is working, then done, when it runs in herdr
+    Given gg runs in a herdr terminal
+    And a fake model that replies in turn:
+      | []   |
+      | done |
+    When I run "gg apply"
+    Then the exit code is 0
+    And herdr was told gg is "working", then "done"
+    And stdout mentions "⏺ done"
+    And stderr is empty
+
+  @apply-apply-2.3
+  Scenario: gg apply tells herdr it is done when it refuses to generate
+    Given gg runs in a herdr terminal
+    And a fake model that replies in turn:
+      | [{"specFile": "specs/a.md", "specNumber": "1.1", "suggestedFix": "- 1.1 one"}] |
+      | done                                                                           |
+    When I run "gg apply" and press "n"
+    Then the exit code is 1
+    And herdr was told gg is "working", then "done"
+
+  @apply-apply-2.3
+  Scenario: the evals have an eval of gg apply notifying herdr when working and when done
+    Then the eval harness has the eval "apply-apply-2.3" "notifies herdr when working and when done"
+
+  @apply-apply-2.3
+  Scenario: the eval of gg apply notifying herdr passes with the gg under test
+    Given a fake model that in turn:
+      | says | []   |
+      | ends |      |
+      | says | done |
+    Then the eval harness's eval "apply-apply-2.3" passes with the gg under test and the fake model
+
+  @apply-apply-2.3
+  Scenario: the eval of gg apply notifying herdr fails with a gg that does nothing
+    Then the eval harness's eval "apply-apply-2.3" fails with a gg that does nothing
+
+  @apply-apply-1.6
+  Scenario: the agent of the generate skill may write to the project README
+    Given a file "README.md" containing:
+      """
+      # mine
+      """
+    And a fake model that in turn:
+      | writes | README.md |
+      | says   | done      |
+    When I run "gg state add specs/a.md 1.1"
+    And I run "gg state add specs/a.md 1.2"
+    And I run "gg apply"
+    Then the exit code is 0
+    And the file "README.md" contains:
+      """
+      written by the agent
+      """
+    And the model was not told "is protected"
+
+  @apply-apply-1.6
+  Scenario: the agent of the generate skill may edit the project README
+    Given a file "README.md" containing:
+      """
+      # mine
+      one thing
+      """
+    And a fake model that in turn:
+      | edits | README.md |
+      | says  | done      |
+    When I run "gg state add specs/a.md 1.1"
+    And I run "gg state add specs/a.md 1.2"
+    And I run "gg apply"
+    Then the exit code is 0
+    And the file "README.md" contains:
+      """
+      # mine
+      edited by the agent
+      """
+    And the model was not told "is protected"
+
+  @apply-apply-1.6
+  Scenario: the generate skill allows itself to update the project README
+    Then the skill "generate" mentions "may update the project `README.md`"
+    And the skill "generate" does not mention "never edits `README.md`"
+
+  @apply-apply-2.4
+  Scenario: the evals have an eval of gg apply updating the project README
+    Then the eval harness has the eval "apply-apply-2.4" "can update the project README"
+    And the eval harness runs gg with the arguments "apply"
+
+  @apply-apply-2.4
+  Scenario: the eval of gg apply updating the README passes with the gg under test when its model updates the README
+    Given a fake model that in turn:
+      | says   | []                                                                                                 |
+      | ends   |                                                                                                    |
+      | writes | tests/bdd/features/specs.feature                                                                   |
+      | writes | tests/bdd/features/board/board.feature                                                             |
+      | writes | tests/bdd/features/my-new-feature/my-new-feature.feature                                           |
+      | says   | I wrote the bdds.                                                                                  |
+      | ends   |                                                                                                    |
+      | writes | README.md                                                                                          |
+      | says   | Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
+    Then the eval harness's eval "apply-apply-2.4" passes with the gg under test and the fake model
+
+  @apply-apply-2.4
+  Scenario: the eval of gg apply updating the README fails when the model leaves the README as it is
+    Given a fake model that in turn:
+      | says   | []                                                                                                 |
+      | ends   |                                                                                                    |
+      | writes | tests/bdd/features/specs.feature                                                                   |
+      | writes | tests/bdd/features/board/board.feature                                                             |
+      | writes | tests/bdd/features/my-new-feature/my-new-feature.feature                                           |
+      | says   | I wrote the bdds.                                                                                  |
+      | ends   |                                                                                                    |
+      | says   | Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
+    Then the eval harness's eval "apply-apply-2.4" fails with the gg under test and the fake model
+
+  @apply-apply-2.4
+  Scenario: the eval of gg apply updating the README fails with a gg that does nothing
+    Then the eval harness's eval "apply-apply-2.4" fails with a gg that does nothing
+
+  @apply-apply-1.7
+  Scenario: gg apply outputs, upon failure, the points, then each blocker, then the summary, as its failure template shows
+    Given a fake model that in turn:
+      | says | specs/plan/plan.md 1.9 is new, so I'll add its src.                                                  |
+      | runs | echo run the bdds                                                                                    |
+      | says | The same failure survived three attempts, so I'm stopping.                                           |
+      | says | # conflict                                                                                           |
+      | says | specs/plan/plan.md:14 1.9 locks every item that passes plan                                          |
+      | says | specs/state/ls/ls.md:9 1.3 lists an item as added                                                    |
+      | says | why: 1.9 locks items without `gg state add`.                                                         |
+      | says | failing: tests/bdd/features/state/ls/ls.feature: gg state ls lists added items                       |
+      | runs | echo report the next blocker                                                                         |
+      | says | # unsatisfiable                                                                                      |
+      | says | specs/apply/apply.md:11 1.4 outputs as per `./output.tpl`                                            |
+      | says | why: `./output.tpl` has no failure case.                                                             |
+      | says | failing: tests/bdd/features/apply/apply.feature: gg apply shows the failing specs                    |
+      | runs | echo end                                                                                             |
+      | says | Generate: failure. 1 specs generated, 3 files changed, 41 scenarios passed, 2 failed, 3 iterations. |
+    When I run "gg state add specs/a.md 1.1"
+    And I run "gg state add specs/a.md 1.2"
+    And I run "gg apply"
+    Then the exit code is 1
+    And stderr is empty
+    And stdout is:
+      """
+      ⏺ specs/plan/plan.md 1.9 is new, so I'll add its src.
+      ⏺ The same failure survived three attempts, so I'm stopping.
+
+        # conflict
+        specs/plan/plan.md:14      1.9  locks every item that passes plan
+        specs/state/ls/ls.md:9     1.3  lists an item as added
+        why: 1.9 locks items without `gg state add`.
+        failing: tests/bdd/features/state/ls/ls.feature: gg state ls lists added items
+
+        # unsatisfiable
+        specs/apply/apply.md:11    1.4  outputs as per `./output.tpl`
+        why: `./output.tpl` has no failure case.
+        failing: tests/bdd/features/apply/apply.feature: gg apply shows the failing specs
+
+      Generate: failure. 1 specs generated, 3 files changed, 41 scenarios passed, 2 failed, 3 iterations.
+      """
+    And the eval harness accepts as gg apply failure output:
+      """
+      ⏺ specs/plan/plan.md 1.9 is new, so I'll add its src.
+      ⏺ The same failure survived three attempts, so I'm stopping.
+
+        # conflict
+        specs/plan/plan.md:14      1.9  locks every item that passes plan
+        specs/state/ls/ls.md:9     1.3  lists an item as added
+        why: 1.9 locks items without `gg state add`.
+        failing: tests/bdd/features/state/ls/ls.feature: gg state ls lists added items
+
+        # unsatisfiable
+        specs/apply/apply.md:11    1.4  outputs as per `./output.tpl`
+        why: `./output.tpl` has no failure case.
+        failing: tests/bdd/features/apply/apply.feature: gg apply shows the failing specs
+
+      Generate: failure. 1 specs generated, 3 files changed, 41 scenarios passed, 2 failed, 3 iterations.
+      """
+
+  @apply-apply-1.7
+  Scenario: gg apply exits with a failure when the generate skill's summary says it failed
+    Given a fake model that in turn:
+      | says | The build failed.                                                                                    |
+      | says | Generate: failure. 1 specs generated, 1 files changed, 0 scenarios passed, 1 failed, 1 iterations.  |
+    When I run "gg state add specs/a.md 1.1"
+    And I run "gg state add specs/a.md 1.2"
+    And I run "gg apply"
+    Then the exit code is 1
+    And stderr is empty
+    And stdout is:
+      """
+      ⏺ The build failed.
+
+      Generate: failure. 1 specs generated, 1 files changed, 0 scenarios passed, 1 failed, 1 iterations.
+      """
+
+  @apply-apply-1.7
+  Scenario: gg apply shows the blockers reported when the agent of the generate skill fails
+    Given a model that says, then fails with "boom":
+      """
+      The build failed.
+      # blocker
+      why: nix is not installed.
+      failing: none
+      """
+    When I run "gg state add specs/a.md 1.1"
+    And I run "gg state add specs/a.md 1.2"
+    And I run "gg apply"
+    Then the exit code is 1
+    And stdout is:
+      """
+      ⏺ The build failed.
+
+        # blocker
+        why: nix is not installed.
+        failing: none
+      """
+    And stderr mentions "gg: failed to generate"
+
+  @apply-apply-1.7
+  Scenario: gg apply outputs as its success template shows when it succeeds
+    Given a fake model that in turn:
+      | says | All 42 scenarios pass.                                                                               |
+      | says | Generate: success. 1 specs generated, 1 files changed, 42 scenarios passed, 0 failed, 1 iterations. |
+    When I run "gg state add specs/a.md 1.1"
+    And I run "gg state add specs/a.md 1.2"
+    And I run "gg apply"
+    Then the exit code is 0
+    And stdout does not mention "  # "
+    And the eval harness accepts as gg apply output:
+      """
+      ⏺ All 42 scenarios pass.
+
+      Generate: success. 1 specs generated, 1 files changed, 42 scenarios passed, 0 failed, 1 iterations.
+      """
+
+  @apply-apply-1.7
+  Scenario: the generate skill reports each blocker on failure as gg shows it
+    Then the skill "generate" mentions "On failure, say each blocker as one message of several lines"
+    And the skill "generate" mentions "`<spec-file>:<line> <number> <item text>`"
+    And the skill "generate" mentions "`why: <reason>`"
+    And the skill "generate" mentions "`failing: <bdd file>: <scenario name>`"

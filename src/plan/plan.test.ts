@@ -31,12 +31,13 @@ function planningAgent(output: string): Agent & { tasks: Task[] } {
   return agentEnding({ output });
 }
 
-test("confirm reads a y or n keypress, one answer at a time", async () => {
+test("confirm reads a y, n or a keypress, one answer at a time", async () => {
   const answer = (keys: string) => confirm(new Keys(pressed(keys)));
-  expect([await answer("y"), await answer("Y"), await answer("x\n y")]).toEqual([true, true, true]);
-  expect([await answer("n"), await answer("N"), await answer("")]).toEqual([false, false, false]);
-  const keys = new Keys(pressed("y\nn\n"));
-  expect([await confirm(keys), await confirm(keys)]).toEqual([true, false]);
+  expect([await answer("y"), await answer("Y"), await answer("x\n y")]).toEqual(["y", "y", "y"]);
+  expect([await answer("n"), await answer("N"), await answer("")]).toEqual(["n", "n", "n"]);
+  expect([await answer("a"), await answer("A"), await answer("x a")]).toEqual(["a", "a", "a"]);
+  const keys = new Keys(pressed("y\nn\na"));
+  expect([await confirm(keys), await confirm(keys), await confirm(keys)]).toEqual(["y", "n", "a"]);
   await keys.close();
   await new Keys({ [Symbol.asyncIterator]: () => ({ next: async () => ({ done: true, value: undefined }) }) }).close();
 });
@@ -109,6 +110,13 @@ test("plan shows each fix and applies the accepted ones, without the agent", asy
   expect(spec(root)).toBe("- 1 ONE\n- 2 two\n- 3 three\n");
   expect(agent.tasks).toHaveLength(1);
   expect(await planWith(SUGGESTED, root, "ny")).toMatchObject({ code: 0 });
+  expect(spec(root)).toBe("- 1 ONE\n- 2 two\n");
+});
+
+test("plan accepts every fix left, without asking again, once the user accepts all", async () => {
+  const root = project();
+  const shownAll = `\n${plan.INTRO}${SHOWN_ONE}\n  # a.md 3 will be deleted\n\n${plan.summary(2, 0, 0)}`;
+  expect(await planWith(SUGGESTED, root, "a")).toEqual({ code: 0, out: shownAll, err: "" });
   expect(spec(root)).toBe("- 1 ONE\n- 2 two\n");
 });
 

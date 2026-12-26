@@ -67,12 +67,15 @@ export class Keys {
   }
 }
 
-/** Waits for the user to press y or n. Other keys are ignored; end of input means no. */
-export async function confirm(keys: Keys): Promise<boolean> {
+/** How the user answers a prompt: accept (y), reject (n) or accept all (a), this fix and every one after it. */
+export type Choice = "y" | "n" | "a";
+
+/** Waits for the user to press y, n or a. Other keys are ignored; end of input means no. */
+export async function confirm(keys: Keys): Promise<Choice> {
   for (;;) {
     const key = (await keys.next())?.toLowerCase();
-    if (key === "y" || key === "n" || key === undefined) {
-      return key === "y";
+    if (key === "y" || key === "n" || key === "a" || key === undefined) {
+      return key ?? "n";
     }
   }
 }
@@ -81,17 +84,21 @@ export async function confirm(keys: Keys): Promise<boolean> {
 type Answer = "changed" | "rejected" | "failed";
 
 /**
- * Shows the fixes one at a time, asking the user to accept (y) or reject (n) each. The
- * offending line is read from the fix's file under `root`, and accepted fixes are applied
- * to it, without the agent. Returns the answer to each fix.
+ * Shows the fixes one at a time, asking the user to accept (y) or reject (n) each, or to
+ * accept all (a): that fix and every one after it, which are then shown without asking.
+ * The offending line is read from the fix's file under `root`, and accepted fixes are
+ * applied to it, without the agent. Returns the answer to each fix.
  */
 export async function review(fixes: plan.Fix[], root: string, keys: Keys, out: Write, err: Write): Promise<Answer[]> {
   const answers: Answer[] = [];
+  let all = false;
   for (const fix of fixes) {
     const content = plan.isSafe(fix) ? lock.read(join(root, fix.file)) : undefined;
     const offending = content === undefined ? undefined : plan.offending(fix, content);
-    out(`\n${plan.show(fix, offending)}\n${plan.PROMPT}`);
-    if (!(await confirm(keys))) {
+    out(all ? `\n${plan.show(fix, offending)}` : `\n${plan.show(fix, offending)}\n${plan.PROMPT}`);
+    const choice: Choice = all ? "a" : await confirm(keys);
+    all = choice === "a";
+    if (choice === "n") {
       answers.push("rejected");
       continue;
     }

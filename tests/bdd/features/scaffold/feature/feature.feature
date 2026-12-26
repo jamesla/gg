@@ -8,24 +8,24 @@ Feature: gg scaffold feature
     And stderr mentions "feature"
 
   @scaffold-feature-feature-1.1
-  Scenario: gg scaffold feature creates a document in ./specs/<arg>.md
+  Scenario: gg scaffold feature creates a document in ./specs/<arg>/<arg>.md
     Given a new temporary directory that I navigate into
     When I run "gg scaffold feature my-new-feature"
     Then the exit code is 0
     And stdout is empty
     And stderr is empty
-    And the project directory holds only the file "specs/my-new-feature.md"
+    And the project directory holds only the file "specs/my-new-feature/my-new-feature.md"
 
   @scaffold-feature-feature-1.1
-  Scenario: gg scaffold feature creates the document in the directories of the specs its argument names
+  Scenario: gg scaffold feature creates the document in the directory its argument names, named after the argument's last part
     Given a new temporary directory that I navigate into
     When I run "gg scaffold feature gg/my-new-feature"
     Then the exit code is 0
-    And the project directory holds only the file "specs/gg/my-new-feature.md"
+    And the project directory holds only the file "specs/gg/my-new-feature/my-new-feature.md"
 
   @scaffold-feature-feature-1.1
   Scenario: gg scaffold feature leaves a document that is already there as it is
-    Given a file "specs/my-new-feature.md" containing:
+    Given a file "specs/my-new-feature/my-new-feature.md" containing:
       """
       # mine
       - 1.1 mine
@@ -33,8 +33,8 @@ Feature: gg scaffold feature
     When I run "gg scaffold feature my-new-feature"
     Then the exit code is 1
     And stdout is empty
-    And stderr mentions "specs/my-new-feature.md already exists"
-    And the file "specs/my-new-feature.md" contains:
+    And stderr mentions "specs/my-new-feature/my-new-feature.md already exists"
+    And the file "specs/my-new-feature/my-new-feature.md" contains:
       """
       # mine
       - 1.1 mine
@@ -45,7 +45,7 @@ Feature: gg scaffold feature
     Given a new temporary directory that I navigate into
     When I run "gg scaffold feature feature"
     Then the exit code is 0
-    And the project directory holds only the file "specs/feature.md"
+    And the project directory holds only the file "specs/feature/feature.md"
 
   @scaffold-feature-feature-1.1
   Scenario: gg scaffold feature refuses a name that would put the document outside the specs
@@ -69,14 +69,14 @@ Feature: gg scaffold feature
     Given a new temporary directory that I navigate into
     When I run "gg scaffold feature my-new-feature"
     Then the exit code is 0
-    And the file "specs/my-new-feature.md" is the template "specs/scaffold/feature/feature.tpl" with "<arg>" as "my-new-feature"
+    And the file "specs/my-new-feature/my-new-feature.md" is the template "specs/scaffold/feature/feature.tpl" with "<arg>" as "my-new-feature"
 
   @scaffold-feature-feature-1.2
   Scenario: the feature document holds the sections of the template
     Given a new temporary directory that I navigate into
     When I run "gg scaffold feature my-new-feature"
     Then the exit code is 0
-    And the file "specs/my-new-feature.md" contains:
+    And the file "specs/my-new-feature/my-new-feature.md" contains:
       """
       # my-new-feature
 
@@ -84,19 +84,17 @@ Feature: gg scaffold feature
 
       ## 1. requirements
       - 1.1 <does something>
-      - 1.2 <does something else>
 
       ## 2. evals
       - 2.1 checks that x happens
-      - 2.2 checks that y happens
 
       ## 3. options
-      - 3.1 optional flag --force
+      - 3.1 something optional
       """
 
   @scaffold-feature-feature-2.1
   Scenario: the evals have an eval scaffolding a hello-world feature
-    Then the eval harness has the eval "scaffold-feature-feature-2.1" "scaffolds a new hello-world feature and verifies ./specs/hello-world.md is created"
+    Then the eval harness has the eval "scaffold-feature-feature-2.1" "scaffolds a new hello-world feature and verifies ./specs/hello-world/hello-world.md is created"
     And the eval harness runs gg with the arguments "scaffold feature hello-world"
 
   @scaffold-feature-feature-2.1

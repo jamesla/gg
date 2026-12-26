@@ -178,8 +178,56 @@ Feature: specs
       | hook     |
       | agent    |
       | cli      |
+      | herdr    |
 
   @specs-1.17
   Scenario: gg is installable as a nix package
     When I ask nix for the name of the project's default package
     Then the package is named "gg" and installs the binary "gg"
+
+  @specs-1.18
+  Scenario Outline: gg <command> appears in herdr's agent pane, working while it runs and done once it has
+    Given gg runs in a herdr terminal
+    And a file "specs/a.md" containing:
+      """
+      # a
+      - 1.1 one thing
+      """
+    And a file "tests/bdd/features/a.feature" containing:
+      """
+      Feature: a
+      """
+    And a fake model that replies in turn:
+      | [] |
+      | [] |
+    When I run "gg <command>"
+    Then the exit code is 0
+    And herdr was told gg is "working", then "done"
+    And stderr is empty
+
+    Examples:
+      | command          |
+      | plan             |
+      | apply            |
+      | generate --force |
+
+  @specs-1.18
+  Scenario: gg tells herdr nothing when it does not run in herdr
+    Given a fake model that in turn:
+      | says | done |
+    When I run "gg generate"
+    Then the exit code is 0
+    And stdout is "⏺ done"
+    And stderr is empty
+    And herdr was told nothing
+
+  @specs-1.18
+  Scenario: what gg tells herdr goes to its terminal, not to its output
+    Given gg runs in a herdr terminal
+    And a fake model that in turn:
+      | says | done |
+    When I run "gg generate"
+    Then the exit code is 0
+    And stdout is "⏺ done"
+    And stderr is empty
+    And herdr was told gg is "working", then "done"

@@ -59,6 +59,8 @@ export interface Answers {
   /** The error the model fails every request with, or only its first `failures` requests. */
   error?: string;
   failures?: number;
+  /** How many requests the model answers with its replies before it fails with its error. */
+  after?: number;
   /** Resolves when the model may give its replies after the first. */
   released?: Promise<void>;
 }
@@ -72,7 +74,8 @@ export async function startModel(answers: Answers): Promise<Model> {
     request.on("end", async () => {
       const reply = answers.replies[requests.length] ?? [{ type: "text", text: "done" }];
       requests.push(body);
-      if (answers.error !== undefined && (answers.failures === undefined || requests.length <= answers.failures)) {
+      const failing = answers.failures === undefined || requests.length <= answers.failures;
+      if (answers.error !== undefined && failing && requests.length > (answers.after ?? 0)) {
         const error = { type: "invalid_request_error", message: answers.error };
         response.writeHead(400, { "content-type": "application/json" });
         response.end(JSON.stringify({ type: "error", error }));

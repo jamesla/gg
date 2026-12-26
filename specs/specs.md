@@ -21,3 +21,5 @@
 - 1.15 does not use the claude code cli
 - 1.16 in ./src use feature grouped folder structure
 - 1.17 is installable as a nix package
+# herdr
+- 1.18 cli notifies herdr so the gg agent appears with its status in the herdr agent pane

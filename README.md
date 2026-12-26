@@ -114,21 +114,21 @@ nix profile install github:jamesla/gg
 ```sh
 mkdir hello && cd hello
 
-gg auth                          # sign in to your model provider, once
-gg init                          # creates specs/specs.md
-gg scaffold feature hello-world  # creates specs/hello-world.md
-$EDITOR specs/hello-world.md     # write the requirements
+gg auth                                      # sign in to your model provider, once
+gg init                                      # creates specs/specs.md and an example board feature
+gg scaffold feature hello-world              # creates specs/hello-world/hello-world.md
+$EDITOR specs/hello-world/hello-world.md     # write the requirements
 
-gg plan --fix                    # check the new specs, accept or reject fixes, write bdds
-gg apply                         # generate src until the tests pass, then build
-gg test                          # run unit tests, bdds and evals yourself
+gg plan --fix                                # check the new specs, accept or reject fixes, write bdds
+gg apply                                     # generate src until the tests pass, then build
+gg test                                      # run unit tests, bdds and evals yourself
 ```
 
 From then on the loop is: edit a spec, `gg apply`.
 
 ### Writing specs
 
-`specs/specs.md` holds the project wide requirements, such as the tech stack and coding rules. Each feature gets its own file, created by `gg scaffold feature <name>`:
+`specs/specs.md` holds the project wide requirements, such as the tech stack and coding rules. Each feature gets its own directory and file, `specs/<name>/<name>.md`, created by `gg scaffold feature <name>`:
 
 ```markdown
 # hello-world
@@ -137,28 +137,26 @@ brief summary of what hello-world does
 
 ## 1. requirements
 - 1.1 <does something>
-- 1.2 <does something else>
 
 ## 2. evals
 - 2.1 checks that x happens
-- 2.2 checks that y happens
 
 ## 3. options
-- 3.1 optional flag --force
+- 3.1 something optional
 ```
 
 - **requirements** say what the feature does.
 - **evals** say how to check it end to end.
 - **options** list its flags.
 
-An item is identified by its file and number, for example `specs/hello-world.md:1.2`. Items can be nested (`1.2.1`). A spec can point at a template file next to it, such as `./output.tpl`, to pin down exact output.
+An item is identified by its file and number, for example `specs/hello-world/hello-world.md:1.1`. Items can be nested (`1.2.1`). A spec can point at a template file next to it, such as `./output.tpl`, to pin down exact output.
 
 ### Commands
 
 | Command | What it does |
 | --- | --- |
-| `gg init` | Initialises a project: creates `specs/specs.md`. |
-| `gg scaffold feature <name>` | Creates `specs/<name>.md` from the feature template. Use `/` in the name for directories. |
+| `gg init` | Initialises a project: creates `specs/specs.md` and scaffolds `specs/board/board.md`, a working example of a feature spec: the simplest possible trello board. |
+| `gg scaffold feature <name>` | Creates `specs/<name>/<name>.md` from the feature template. Use `/` in the name for parent directories. |
 | `gg plan` | Checks the spec items that drifted from the lockfile, then writes a bdd for each spec no bdd covers. |
 | `gg apply` | Runs `gg plan --fix` if specs were added or modified, then generates `src`, runs the tests until they pass and builds the app. |
 | `gg generate` | Runs only the generate step of `gg apply`. |
@@ -173,7 +171,7 @@ Flags:
 
 | Command | Flag | Effect |
 | --- | --- | --- |
-| `gg plan` | `--fix` | Suggests fixes and prompts `y`/`n` for each. Accepted fixes are applied to the spec. |
+| `gg plan` | `--fix` | Suggests fixes and prompts for each: `y` accepts it, `n` rejects it, `a` accepts it and every fix after it. Accepted fixes are applied to the spec. |
 | `gg plan` | `--verbose` | Logs everything the agent says, does and thinks. |
 | `gg apply` | `--force` | Generates even if plan changes are outstanding. |
 | `gg apply` | `--verbose` | Logs everything the agent does and thinks. |
@@ -184,7 +182,21 @@ Flags:
 
 Every command accepts `--help`.
 
-`gg plan` checks each drifted item for contradictions and overlaps with the other specs, for wording that can be simplified, and for feature files that do not follow the template. `gg apply` and `gg generate` refuse to run while any spec is missing a bdd.
+`gg plan` checks each drifted item for contradictions and overlaps with the other specs, for wording that can be simplified, and for feature files that do not follow the template. `gg apply` and `gg generate` refuse to run while any spec is missing a bdd. The generate agent may write anywhere in the project, including `README.md`, except `specs/`.
+
+While it generates, `gg apply` shows one progress line per message of the agent, then the summary. When generating fails, it shows each blocker after the progress lines, then the failure summary, and exits non-zero:
+
+```
+⏺ The same failure survived three attempts, so I'm stopping.
+
+  # conflict
+  specs/plan/plan.md:14      1.9  locks every item that passes plan, including unchanged ones
+  specs/state/ls/ls.md:9     1.3  lists an item as added until `gg state add` is run for it
+  why: 1.9 locks items without `gg state add`, so 1.3 can never list them as added.
+  failing: tests/bdd/features/state/ls/ls.feature: gg state ls lists added items
+
+Generate: failure. 1 specs generated, 3 files changed, 41 scenarios passed, 2 failed, 3 iterations.
+```
 
 ### Spec state
 
@@ -193,8 +205,8 @@ Every command accepts `--help`.
 ```
 $ gg state ls
 
-specs/hello-world.md:1.3  added
-specs/hello-world.md:2.1  modified
+specs/hello-world/hello-world.md:1.3  added
+specs/hello-world/hello-world.md:2.1  modified
 
 1 modified, 1 added, 12 unchanged
 ```
@@ -213,6 +225,8 @@ gg is configured through environment variables:
 | --- | --- |
 | `GG_MODEL` | The model gg's agent uses, as `<provider>/<id>`. |
 | `PI_CODING_AGENT_DIR` | Directory holding the agent's settings, models and credentials. |
+
+When gg runs in a herdr pane, `gg plan`, `gg apply` and `gg generate` report to herdr, through the `HERDR_ENV`, `HERDR_PANE_ID` and `HERDR_BIN_PATH` variables herdr sets, so gg appears in herdr's agent pane as working while it runs and done once it has. Outside herdr nothing is reported.
 
 ## Maintainers
 

@@ -79,6 +79,8 @@ interface World {
   keys?: string;
   /** The lockfile as it was when the scenario remembered it. */
   remembered?: Lockfile;
+  /** True when gg runs in a herdr terminal. */
+  herdr?: boolean;
 }
 
 interface Lockfile {
@@ -134,7 +136,27 @@ function gg(w: World, line: string, env: Record<string, string> = {}): ChildProc
   if (w.model) {
     configured.GG_MODEL = "fake/fake";
   }
+  // gg runs outside herdr unless the scenario says otherwise; either way, the herdr it
+  // would call is a fake of the scenario that keeps its calls, so they can be read.
+  configured.HERDR_ENV = w.herdr ? "1" : "";
+  configured.HERDR_PANE_ID = "w1:p1";
+  configured.HERDR_BIN_PATH = fakeHerdr(w);
   return spawn(GG, args, { cwd: dir(w), env: { ...process.env, ...configured, ...env } });
+}
+
+/** The file the scenario's fake herdr keeps the arguments of each of its calls in, one per line. */
+function herdrCalls(w: World): string {
+  return join(aside(w, "herdr"), "calls");
+}
+
+/** A herdr whose cli only keeps its calls in `herdrCalls`. */
+function fakeHerdr(w: World): string {
+  const bin = join(aside(w, "herdr"), "herdr");
+  if (!existsSync(bin)) {
+    writeFileSync(bin, `#!/bin/sh\nprintf '%s\\n' "$*" >> '${herdrCalls(w)}'\n`);
+    chmodSync(bin, 0o755);
+  }
+  return bin;
 }
 
 async function run(w: World, line: string, input?: string, env?: Record<string, string>): Promise<void> {
@@ -212,6 +234,12 @@ When("the model will in turn:", fakeModelInTurn);
 
 Given("a fake model that fails with {string}", async function (this: World, error: string) {
   await fakeModel(this, { replies: [], error });
+});
+
+/** The model says the text, all of it in one reply, and runs a command; it fails every request after that. */
+Given("a model that says, then fails with {string}:", async function (this: World, error: string, text: string) {
+  const reply: Block[] = [{ type: "text", text: docstring(text) }, { type: "tool", name: "bash", input: { command: "true" } }];
+  await fakeModel(this, { replies: [reply], error, after: 1 });
 });
 
 /** The model fails the first request it is asked, then does what the table says. */
@@ -319,12 +347,48 @@ Then("the model was told {string}", function (this: World, expected: string) {
   assert.ok(told.includes(expected), `the model was not told ${expected}: ${told}`);
 });
 
+Then("the model was not told {string}", function (this: World, unexpected: string) {
+  const told = (this.model?.requests ?? []).slice(1).join("\n");
+  assert.ok(!told.includes(unexpected), `the model was told ${unexpected}: ${told}`);
+});
+
 Then("the model was asked {int} time(s)", function (this: World, times: number) {
   assert.equal(this.model?.requests.length, times);
 });
 
 Then("the model was not asked", function (this: World) {
   assert.equal(this.model?.requests.length, 0);
+});
+
+// herdr, which shows each agent with its status: an agent reports its state with herdr's
+// cli, `pane report-agent`, in the pane herdr runs it in, and herdr shows an agent that went
+// idle after working as done.
+
+Given("gg runs in a herdr terminal", function (this: World) {
+  this.herdr = true;
+});
+
+/** The statuses gg reported to herdr, as the agent gg in its own pane, in the order it reported them. */
+function herdrStatuses(w: World): string[] {
+  const calls = herdrCalls(w);
+  const lines = existsSync(calls) ? readFileSync(calls, "utf8").split("\n").filter((line) => line !== "") : [];
+  let seq = 0;
+  return lines.map((line) => {
+    const report = /^pane report-agent w1:p1 --source gg --agent gg --state (\S+) --seq (\d+)$/.exec(line);
+    assert.ok(report, `gg called herdr with ${JSON.stringify(line)}`);
+    const [, state = "", number = "0"] = report;
+    assert.ok(Number(number) > seq, `gg numbered a report ${number} after ${seq}`);
+    seq = Number(number);
+    return state === "idle" ? "done" : state;
+  });
+}
+
+Then("herdr was told gg is {string}, then {string}", function (this: World, first: string, then: string) {
+  assert.deepEqual(herdrStatuses(this), [first, then]);
+});
+
+Then("herdr was told nothing", function (this: World) {
+  assert.ok(!existsSync(herdrCalls(this)), "gg called herdr");
 });
 
 // Pi's credentials.
@@ -575,6 +639,39 @@ Then("the project directory holds only the file {string}", function (this: World
   assert.deepEqual(filesOf(dir(this)), [path]);
 });
 
+Then("the project directory holds only the files:", function (this: World, table: DataTable) {
+  assert.deepEqual(filesOf(dir(this)).sort(), table.raw().map(([path]) => path).sort());
+});
+
+/**
+ * A feature spec in the format of the feature template: titled `# <name>`, then a one line
+ * summary, then the template's numbered sections in its order, leaving out only those the
+ * template has as optional, each holding numbered items of its own section.
+ */
+Then("the file {string} is the feature {string} in the format of the template {string}", function (this: World, path: string, name: string, template: string) {
+  const [title, blank, summary, ...rest] = readFileSync(join(dir(this), path), "utf8").replace(/\n$/, "").split("\n");
+  assert.equal(title, `# ${name}`);
+  assert.equal(blank, "");
+  assert.ok(summary && !summary.startsWith("#") && !summary.startsWith("-"), `the summary is ${JSON.stringify(summary)}`);
+  const sections = projectFile(template).split("\n").filter((line) => line.startsWith("## "));
+  const headings = rest.filter((line) => line.startsWith("## "));
+  assert.deepEqual(headings, sections.slice(0, headings.length), `the sections are ${JSON.stringify(headings)}`);
+  assert.ok(headings.length >= 2, "the spec has no requirements and evals");
+  let section = "";
+  for (const line of rest.filter((line) => line !== "")) {
+    if (line.startsWith("## ")) {
+      section = (/^## (\d+)\. /.exec(line) ?? [])[1] ?? "";
+      continue;
+    }
+    assert.match(line, new RegExp(`^- ${section}\\.\\d+ \\S`), `${line} is not an item of section ${section}`);
+  }
+});
+
+Then("the file {string} has at most {int} numbered items", function (this: World, path: string, most: number) {
+  const items = readFileSync(join(dir(this), path), "utf8").split("\n").filter((line) => /^\s*- \d+(\.\d+)+ /.test(line));
+  assert.ok(items.length <= most, `${path} has ${items.length} items`);
+});
+
 // The project's skills and their hooks. Each skill is gg's own, so it lives in src, in the
 // folder of the feature that runs it: `src/<feature>/skill/`.
 
@@ -668,6 +765,10 @@ function skillMentions(name: string, text: string): void {
 }
 Then("the skill {string} mentions {string}", skillMentions);
 
+Then("the skill {string} does not mention {string}", function (name: string, text: string) {
+  assert.ok(!skillFile(name).includes(text), `the skill ${name} mentions ${JSON.stringify(text)}`);
+});
+
 // make and the build.
 
 /** Asks make to print the commands a task would run, without running them. */
@@ -730,6 +831,7 @@ interface Eval {
 async function harnessModule(): Promise<{
   EVALS: Eval[];
   checkApplyOutput(stdout: string): void;
+  checkApplyFailureOutput(stdout: string): void;
   checkPlanOutput(stdout: string): void;
   checkTestOutput(stdout: string): void;
 }> {
@@ -767,6 +869,15 @@ Then("the eval harness accepts as gg apply output:", async function (output: str
 Then("the eval harness rejects as gg apply output {string}", async function (output: string) {
   const { checkApplyOutput } = await harnessModule();
   assert.throws(() => checkApplyOutput(`${output.replaceAll("\\n", "\n")}\n`));
+});
+
+Then("the eval harness accepts as gg apply failure output:", async function (output: string) {
+  (await harnessModule()).checkApplyFailureOutput(docstring(output));
+});
+
+Then("the eval harness rejects as gg apply failure output {string}", async function (output: string) {
+  const { checkApplyFailureOutput } = await harnessModule();
+  assert.throws(() => checkApplyFailureOutput(`${output.replaceAll("\\n", "\n")}\n`));
 });
 
 Then("the eval harness accepts as gg plan output:", async function (output: string) {
@@ -1006,7 +1117,8 @@ function srcFiles(): string[] {
 
 /**
  * Src never runs the program: no file of it that starts a process names the program, and
- * only the files of one feature, that runs the project's suites, start processes at all.
+ * only the files of the feature that runs the project's suites, and of the one that runs
+ * herdr's cli to notify herdr (specs 1.18), start processes at all.
  */
 Then("no file of the project's src runs the program {string}", function (program: string) {
   const files = srcFiles().filter((file) => file.endsWith(".ts"));
@@ -1015,7 +1127,7 @@ Then("no file of the project's src runs the program {string}", function (program
     const code = readFileSync(file, "utf8");
     const runs = ["node:child_process", "Bun.spawn", "Bun.$", 'from "bun"'].some((runs) => code.includes(runs));
     if (runs) {
-      assert.ok(relative(PROJECT, file).startsWith("src/test/"), `${relative(PROJECT, file)} runs programs`);
+      assert.ok(/^src\/(test|herdr)\//.test(relative(PROJECT, file)), `${relative(PROJECT, file)} runs programs`);
       assert.ok(!code.includes(`"${program}"`), `${relative(PROJECT, file)} runs ${program}`);
     }
   }

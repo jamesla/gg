@@ -2,7 +2,7 @@
 // `gg test --evals` runs the harness and reads the table of results it ends with.
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -29,6 +29,14 @@ prints hello world
 - 2.1 checks that running the app prints "hello world"
 `;
 
+/**
+ * The harness's environment, as it is now, as if it ran outside herdr: the gg the evals run does not
+ * report its status on the terminal the harness runs in.
+ */
+function outsideHerdr(): NodeJS.ProcessEnv {
+  return { ...process.env, HERDR_ENV: "" };
+}
+
 interface Finished {
   stdout: string;
   stderr: string;
@@ -37,10 +45,10 @@ interface Finished {
 
 /**
  * Runs a command in `cwd` with `input` on its stdin, echoing its output to stderr as it
- * comes, so that a long run shows its progress. The environment is the harness's own: the
- * model gg talks to is the real one.
+ * comes, so that a long run shows its progress. The environment is the harness's own, by
+ * default outside herdr: the model gg talks to is the real one.
  */
-function run(command: string, args: string[], cwd: string, input = "", env = process.env): Promise<Finished> {
+function run(command: string, args: string[], cwd: string, input = "", env = outsideHerdr()): Promise<Finished> {
   console.error(`$ ${[command, ...args].join(" ")}`);
   const child = spawn(command, args, { cwd, env });
   const result = { stdout: "", stderr: "", code: null as number | null };
@@ -60,9 +68,9 @@ function run(command: string, args: string[], cwd: string, input = "", env = pro
   });
 }
 
-/** Runs the gg binary `bin`, and fails unless it exits with `code`. */
-async function gg(args: string[], cwd: string, input = "", bin = GG, code = 0): Promise<Finished> {
-  const finished = await run(bin, args, cwd, input);
+/** Runs the gg binary `bin`, with `env`, and fails unless it exits with `code`. */
+async function gg(args: string[], cwd: string, input = "", bin = GG, code = 0, env = outsideHerdr()): Promise<Finished> {
+  const finished = await run(bin, args, cwd, input, env);
   if (finished.code !== code) {
     throw new Error(`gg ${args.join(" ")} exited with ${finished.code}`);
   }
@@ -100,6 +108,37 @@ export function checkApplyOutput(stdout: string): void {
   const other = output.filter((line) => !line.startsWith(`${point} `));
   if (output.length === 0 || other.length > 0) {
     throw new Error(`the output holds lines that are not progress lines: ${JSON.stringify(other)}`);
+  }
+}
+
+/**
+ * Checks the output of `gg apply`, as it fails to generate, against
+ * specs/apply/failure-output.tpl, after the command line it starts with: lines of progress,
+ * each starting as the template's do, then the blockers, each after an empty line and
+ * indented as the template's are, with a heading, its spec items in the template's columns
+ * and the lines the template ends a blocker with, then an empty line and the template's
+ * summary line, with nothing after it.
+ */
+export function checkApplyFailureOutput(stdout: string): void {
+  const text = template("specs/apply/failure-output.tpl").replace(/^\$ .*\n\n/, "").replace(/\n+$/, "");
+  const lines = text.split("\n");
+  const point = pattern(`${(lines[0] ?? "").split(" ")[0] ?? ""} `, {});
+  // The template's summary line, its counts standing for any counts.
+  const summary = pattern(lines[lines.length - 1] ?? "", { "<n>": "\\d+" }).replace(/\d+/g, "\\d+");
+  // The lines a blocker of the template ends with, e.g. `  why: ...`, as their labels.
+  const labels = [...new Set(lines.flatMap((line) => /^ {2}([a-z]+): /.exec(line)?.[1] ?? []))];
+  const heading = " {2}# \\S.*\\n";
+  const item = " {2}\\S+:\\d+ {2,}\\d+(?:\\.\\d+)* {2,}\\S.*\\n";
+  const ends = labels.map((label) => ` {2}${label}: \\S.*\\n`).join("");
+  const blocker = `\\n${heading}(?:${item})+${ends}`;
+  const matched = new RegExp(`^(?:${point}.+\\n)+(?:${blocker})+\\n${summary}\\n$`).test(stdout);
+  if (!matched || labels.length === 0) {
+    throw new Error(`the output does not match the failure template: ${JSON.stringify(stdout)}`);
+  }
+  // The spec items of all the blockers are in columns: their numbers start at one column.
+  const columns = new Set(stdout.split("\n").flatMap((line) => (/^ {2}\S+:\d+ +(?=\d)/.exec(line)?.[0].length ?? [])));
+  if (columns.size !== 1) {
+    throw new Error(`the spec items of the blockers are not in columns: ${JSON.stringify(stdout)}`);
   }
 }
 
@@ -159,7 +198,7 @@ async function helloWorldApp(bin: string): Promise<string> {
   const dir = await mktemp();
   await gg(["init"], dir, "", bin);
   await gg(["scaffold", "feature", "my-new-feature"], dir, "", bin);
-  writeFileSync(join(dir, "specs/my-new-feature.md"), HELLO_WORLD);
+  writeFileSync(join(dir, "specs/my-new-feature/my-new-feature.md"), HELLO_WORLD);
   return dir;
 }
 
@@ -196,10 +235,10 @@ async function initialised(bin: string): Promise<void> {
 async function scaffolded(bin: string): Promise<void> {
   const dir = await mktemp();
   await gg(["scaffold", "feature", "hello-world"], dir, "", bin);
-  const document = join(dir, "specs/hello-world.md");
+  const document = join(dir, "specs/hello-world/hello-world.md");
   const expected = template("specs/scaffold/feature/feature.tpl").replaceAll("<arg>", "hello-world");
   if (!existsSync(document) || readFileSync(document, "utf8") !== expected) {
-    throw new Error("gg scaffold feature hello-world did not create ./specs/hello-world.md from its template");
+    throw new Error("gg scaffold feature hello-world did not create ./specs/hello-world/hello-world.md from its template");
   }
 }
 
@@ -270,6 +309,24 @@ async function listed(bin: string, all: boolean): Promise<void> {
 async function applied(bin: string): Promise<void> {
   const dir = await helloWorldApp(bin);
   await gg(["apply"], dir, "y".repeat(100), bin);
+}
+
+/** The README of the hello world app before it is applied: it documents nothing yet. */
+const STALE_README = "# my-app\n";
+
+/**
+ * Applies the hello world app, whose README documents nothing yet, accepting every fix,
+ * and checks gg apply updated the project README.
+ */
+async function updatesReadme(bin: string): Promise<void> {
+  const dir = await helloWorldApp(bin);
+  const readme = join(dir, "README.md");
+  writeFileSync(readme, STALE_README);
+  await gg(["apply"], dir, "y".repeat(100), bin);
+  const updated = existsSync(readme) ? readFileSync(readme, "utf8") : "";
+  if (updated.trim() === "" || updated === STALE_README) {
+    throw new Error("gg apply did not update the project README");
+  }
 }
 
 /** What the mocked oauth backend was sent, and where it listens. */
@@ -401,6 +458,14 @@ const GREET_WORDY = GREET.replace(
 );
 /** GREET with its evals section headed as the feature template does not head it. */
 const GREET_MISFORMATTED = GREET.replace("## 2. evals", "## 2. tests");
+/** GREET with an item no app can satisfy along with the item it has: generating it fails. */
+const GREET_CONFLICT = GREET.replace("when run\n", "when run\n- 1.2 prints nothing at all when run\n");
+/** The bdd of GREET_CONFLICT, whose scenarios cannot both pass. */
+const GREET_CONFLICT_BDD = {
+  "tests/bdd/features/greet.feature":
+    'Feature: greet\n\n  @greet-1.1\n  Scenario: prints a greeting\n    When I run the app\n    Then it prints "hello world"\n\n' +
+    "  @greet-1.2\n  Scenario: prints nothing\n    When I run the app\n    Then it prints nothing\n",
+};
 /** Where the evals of `gg plan` keep the feature spec they plan. */
 const GREET_FILE = "specs/greet.md";
 /** Keys enough to accept, or reject, every fix plan suggests. */
@@ -420,6 +485,19 @@ async function planApp(spec: string, files: Record<string, string> = {}): Promis
     writeFileSync(join(dir, path), content);
   }
   return dir;
+}
+
+/**
+ * The output of `gg apply` as it fails to generate GREET_CONFLICT, whose items no app can
+ * satisfy together. Its items are recorded in the lockfile first, so that gg apply only
+ * generates, and it must fail.
+ */
+async function failedApply(bin: string): Promise<string> {
+  const dir = await planApp(GREET_CONFLICT, GREET_CONFLICT_BDD);
+  for (const number of ["1", "1.1", "1.2", "2", "2.1"]) {
+    await gg(["state", "add", GREET_FILE, number], dir, "", bin);
+  }
+  return (await gg(["apply"], dir, "", bin, 1)).stdout;
 }
 
 /** A fix as `gg plan --fix` shows it: its item, and the line replacing it, if it is replaced. */
@@ -578,6 +656,44 @@ async function suggestsOnlyWithFix(bin: string): Promise<void> {
   }
 }
 
+/**
+ * A herdr whose cli only keeps the arguments it is called with, one call per line, in the
+ * file `calls`, as the environment of a herdr pane that runs it.
+ */
+function fakeHerdr(dir: string, calls: string): NodeJS.ProcessEnv {
+  const bin = join(dir, "herdr");
+  writeFileSync(bin, `#!/bin/sh\nprintf '%s\\n' "$*" >> '${calls}'\n`);
+  chmodSync(bin, 0o755);
+  return { ...process.env, HERDR_ENV: "1", HERDR_PANE_ID: "gg-evals", HERDR_BIN_PATH: bin };
+}
+
+/**
+ * The statuses gg reported to herdr, in the order it reported them, from the herdr cli calls
+ * in `calls`: herdr shows an agent that reports idle after working as done.
+ */
+function herdrStatuses(calls: string): string[] {
+  const lines = existsSync(calls) ? readFileSync(calls, "utf8").split("\n").filter((line) => line !== "") : [];
+  return lines.map((line) => {
+    const report = /^pane report-agent gg-evals --source gg --agent gg --state (\S+) --seq \d+$/.exec(line);
+    return report?.[1] === "idle" ? "done" : (report?.[1] ?? line);
+  });
+}
+
+/**
+ * Runs `gg <args>` on GREET, accepting every fix, as if in a herdr pane whose herdr is a
+ * fake, and checks gg told herdr it was working, then that it was done.
+ */
+async function notifiesHerdr(bin: string, args: string[]): Promise<void> {
+  const dir = await planApp(GREET);
+  const herdrDir = mkdtempSync(join(tmpdir(), "gg-evals-herdr-"));
+  const calls = join(herdrDir, "calls");
+  await gg(args, dir, ACCEPT, bin, 0, fakeHerdr(herdrDir, calls));
+  const told = herdrStatuses(calls);
+  if (JSON.stringify(told) !== JSON.stringify(["working", "done"])) {
+    throw new Error(`gg ${args.join(" ")} told herdr ${JSON.stringify(told)}, not that it was working, then done`);
+  }
+}
+
 /** An eval of an item of a spec's `evals` section: it fails by throwing. */
 interface Eval {
   id: string;
@@ -594,9 +710,14 @@ export const EVALS: Eval[] = [
   },
   {
     id: "apply-apply-2.2",
-    description: "verifies that generate output matches `./output.tpl`",
-    run: async (bin) => checkApplyOutput(await runthrough(bin)),
+    description: "verifies that generate output matches `./output.tpl` on success and `./failure-output.tpl` on failure",
+    run: async (bin) => {
+      checkApplyOutput(await runthrough(bin));
+      checkApplyFailureOutput(await failedApply(bin));
+    },
   },
+  { id: "apply-apply-2.3", description: "notifies herdr when working and when done", run: (bin) => notifiesHerdr(bin, ["apply"]) },
+  { id: "apply-apply-2.4", description: "can update the project README", run: updatesReadme },
   {
     id: "auth-auth-2.1",
     description: "auths in succesfully against a mocked oauth backend",
@@ -624,9 +745,10 @@ export const EVALS: Eval[] = [
   { id: "plan-plan-2.11", description: "plan output matches `./output.tpl`", run: planOutputMatches },
   { id: "plan-plan-2.12", description: "plan output outputs everything with --verbose", run: plannedVerbose },
   { id: "plan-plan-2.13", description: "only provides auto suggestions when --fix flag is provided", run: suggestsOnlyWithFix },
+  { id: "plan-plan-2.14", description: "notifies herdr when working and when done", run: (bin) => notifiesHerdr(bin, ["plan"]) },
   {
     id: "scaffold-feature-feature-2.1",
-    description: "scaffolds a new hello-world feature and verifies ./specs/hello-world.md is created",
+    description: "scaffolds a new hello-world feature and verifies ./specs/hello-world/hello-world.md is created",
     run: scaffolded,
   },
   {

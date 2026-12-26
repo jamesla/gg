@@ -4,6 +4,7 @@ creates a init subcommand callable via `gg init` with the purpose of initialisin
 
 ## 1. requirements
 - 1.1 creates `./specs/specs.md` with the content in `./specs.md.tpl`
+- 1.2 scaffolds a `board` feature via `gg scaffold feature board` whose spec is a working example of the simplest possible trello board in as few spec lines as possible
 
 ## 2. evals
 - 2.1 initialises a new app (via mktemp) and ensures `./specs/specs.md` is created successfully

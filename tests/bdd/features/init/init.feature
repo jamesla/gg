@@ -47,6 +47,7 @@ Feature: gg init
       # specs
       - 1.1 mine
       """
+    And the file "specs/board/board.md" does not exist
 
   @init-init-1.1
   Scenario: the specs gg init creates are new to the lockfile
@@ -54,14 +55,52 @@ Feature: gg init
     When I run "gg init"
     And I run "gg state ls"
     Then the exit code is 0
-    And stdout mentions "0 modified, 10 added, 0 unchanged"
+    And stdout mentions "0 modified, 15 added, 0 unchanged"
 
-  @init-init-1.1
-  Scenario: gg init creates only the specs
+  @init-init-1.1 @init-init-1.2
+  Scenario: gg init creates only the specs and the board feature
     Given a new temporary directory that I navigate into
     When I run "gg init"
     Then the exit code is 0
-    And the project directory holds only the file "specs/specs.md"
+    And the project directory holds only the files:
+      | specs/specs.md       |
+      | specs/board/board.md |
+
+  @init-init-1.2
+  Scenario: gg init scaffolds the board feature where gg scaffold feature board scaffolds it
+    Given a new temporary directory that I navigate into
+    When I run "gg init"
+    Then the exit code is 0
+    And stdout is empty
+    And stderr is empty
+    When I run "gg scaffold feature board"
+    Then the exit code is 1
+    And stderr mentions "specs/board/board.md already exists"
+
+  @init-init-1.2
+  Scenario: the board feature's spec is a feature spec in the format of the feature template
+    Given a new temporary directory that I navigate into
+    When I run "gg init"
+    Then the exit code is 0
+    And the file "specs/board/board.md" is the feature "board" in the format of the template "specs/scaffold/feature/feature.tpl"
+
+  @init-init-1.2
+  Scenario: the board feature's spec is a working example of the simplest possible trello board
+    Given a new temporary directory that I navigate into
+    When I run "gg init"
+    Then the exit code is 0
+    And the file "specs/board/board.md" mentions "trello board"
+    And the file "specs/board/board.md" mentions "lists"
+    And the file "specs/board/board.md" mentions "cards"
+    And the file "specs/board/board.md" does not mention "<does something>"
+    And the file "specs/board/board.md" does not mention "checks that x happens"
+
+  @init-init-1.2
+  Scenario: the board feature's spec is as few spec lines as possible
+    Given a new temporary directory that I navigate into
+    When I run "gg init"
+    Then the exit code is 0
+    And the file "specs/board/board.md" has at most 3 numbered items
 
   @init-init-2.1
   Scenario: the evals have an eval initialising a new app in a directory made with mktemp

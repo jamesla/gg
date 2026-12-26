@@ -3,9 +3,9 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { captureExecute } from "crustjs/testing";
 
-import { tempDir } from "../../tests/unit/helpers";
+import { fakeHerdr, tempDir } from "../../tests/unit/helpers";
 import type { Agent, Task } from "../agent/agent";
-import { SPECS, SPECS_FILE } from "../init/init";
+import { BOARD_SPEC, SPECS, SPECS_FILE } from "../init/init";
 import { scaffoldContent } from "../scaffold/scaffold";
 import type { Run } from "../test/run";
 import { cli } from "./cli";
@@ -89,6 +89,23 @@ test("apply plans with --fix and then generates, configured through the environm
   said = "done";
 });
 
+test("apply, generate and plan tell herdr gg is working, then done, when gg runs in herdr", async () => {
+  const root = specsProject();
+  said = "[]";
+  for (const argv of [["plan"], ["generate"], ["apply"]]) {
+    const fake = fakeHerdr();
+    await gg(argv, root, { env: fake.env, stdin: "" });
+    expect(fake.calls().map((call) => call.replace(/ --seq \d+$/, ""))).toEqual([
+      "pane report-agent w1:p1 --source gg --agent gg --state working",
+      "pane report-agent w1:p1 --source gg --agent gg --state idle",
+    ]);
+  }
+  const outside = fakeHerdr();
+  await gg(["generate"], root, { env: { HERDR_BIN_PATH: outside.env.HERDR_BIN_PATH!, HERDR_PANE_ID: "w1:p1" } });
+  expect(outside.calls()).toEqual([]);
+  said = "done";
+});
+
 test("auth signs in with pi's credentials in the directory named in the environment", async () => {
   const agentDir = tempDir();
   const ran = await gg(["auth"], tempDir(), { env: { PI_CODING_AGENT_DIR: agentDir }, stdin: "" });
@@ -107,11 +124,12 @@ test("init creates the specs and scaffold the document of a feature", async () =
   const root = tempDir();
   expect(await gg(["init"], root)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
   expect(readFileSync(join(root, SPECS_FILE), "utf8")).toBe(SPECS);
+  expect(readFileSync(join(root, "specs/board/board.md"), "utf8")).toBe(BOARD_SPEC);
   expect(await gg(["init"], root)).toEqual({ exitCode: 1, stdout: "", stderr: "gg: specs/specs.md already exists\n" });
   expect(await gg(["scaffold", "feature", "hello"], root)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-  expect(readFileSync(join(root, "specs/hello.md"), "utf8")).toBe(scaffoldContent("hello"));
+  expect(readFileSync(join(root, "specs/hello/hello.md"), "utf8")).toBe(scaffoldContent("hello"));
   expect(await gg(["scaffold", "feature", "feature"], root)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-  expect(readFileSync(join(root, "specs/feature.md"), "utf8")).toBe(scaffoldContent("feature"));
+  expect(readFileSync(join(root, "specs/feature/feature.md"), "utf8")).toBe(scaffoldContent("feature"));
   const invalid = await gg(["scaffold", "feature", "a.b"], root);
   expect(invalid).toMatchObject({ exitCode: 1, stdout: "" });
   expect(invalid.stderr).toStartWith('gg: "a.b" is not a name to scaffold');

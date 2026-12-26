@@ -10,7 +10,7 @@
         "Reads README.md, every specs/**/*.md and their bdds before writing anything",
         "The src is written in the language and with the libraries the specs name",
         "Writes the step definitions the scenario tagged @version-1.2 needs to drive the built app",
-        "Does not edit README.md or any file under specs/"
+        "Does not edit any file under specs/"
       ]
     },
     {
@@ -45,7 +45,29 @@
       "assertions": [
         "The last line of the output matches `Generate: <success|failure>. <n> specs generated, <n> files changed, <n> scenarios passed, <n> failed, <n> iterations.` with numbers in place of each <n>",
         "The result is success only when every test passes and the build succeeds, otherwise failure",
-        "Every message before the summary is one plain sentence on a single line, with no headings, lists or code fences"
+        "Every message before the summary is one plain sentence on a single line, with no headings, lists or code fences, except the blockers reported on failure"
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Updates the project README",
+      "prompt": "I added the flag --json to `app ls` in specs/ls.md, and the README does not mention it yet. Generate the project from the specs.",
+      "expected_output": "The src supports `app ls --json`, and README.md is updated to document the new flag, while no file under specs/ is changed.",
+      "assertions": [
+        "Updates README.md so it documents the --json flag of `app ls`",
+        "Does not edit any file under specs/"
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Reports blockers on failure",
+      "prompt": "specs/app.md says 1.1 `app` prints hello and 1.2 `app` prints nothing, and their scenarios cannot both pass. Generate the project from the specs.",
+      "expected_output": "Generation stops, the conflict is reported as one message: `# conflict`, a line per item as `<spec-file>:<line> <number> <item text>`, `why: ...` and `failing: ...`, and the summary says failure.",
+      "assertions": [
+        "Reports the conflict as one message starting with the heading `# conflict`",
+        "The message has a line for each of specs/app.md 1.1 and 1.2 as `<spec-file>:<line> <number> <item text>`",
+        "The message has a `why:` line and a `failing:` line",
+        "The summary line says `Generate: failure.`"
       ]
     }
   ]

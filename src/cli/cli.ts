@@ -11,6 +11,7 @@ import { apply } from "../apply/apply";
 import { auth, Lines } from "../auth/auth";
 import { EXIT_FAILURE } from "./exit";
 import { generate } from "../generate/generate";
+import { herdr, working } from "../herdr/herdr";
 import { planOutput, preventWrites } from "../hook/hook";
 import * as lock from "../state/lock";
 import type { Write } from "../agent/log";
@@ -67,7 +68,8 @@ const SPEC_FILE = { name: "spec-file", type: "string", required: true, descripti
 const SPEC_NUMBER = { name: "spec-number", type: "string", required: true, description: "number of the item within the file" } as const;
 
 /**
- * gg's command line. `agent` is what `gg apply`, `gg generate` and `gg plan` run their skills with,
+ * gg's command line. `gg apply`, `gg generate` and `gg plan` tell herdr, when gg runs in
+ * it, that gg is working as they run and done once they have. `agent` is what `gg apply`, `gg generate` and `gg plan` run their skills with,
  * `run` what `gg test` runs the project's suites with.
  */
 export function cli(agent: Agent, run: Run) {
@@ -95,7 +97,7 @@ export function cli(agent: Agent, run: Run) {
               model: config(MODEL_ENV),
               agentDir: config(AGENT_DIR_ENV),
             };
-            exitCode(await apply(agent, process.cwd(), options, keys, stdout.write, stderr.write));
+            exitCode(await working(herdr(process.env), () => apply(agent, process.cwd(), options, keys, stdout.write, stderr.write)));
             await keys.close();
           }),
     )
@@ -131,14 +133,14 @@ export function cli(agent: Agent, run: Run) {
               model: config(MODEL_ENV),
               agentDir: config(AGENT_DIR_ENV),
             };
-            exitCode(await generate(agent, process.cwd(), options, stdout.write, stderr.write));
+            exitCode(await working(herdr(process.env), () => generate(agent, process.cwd(), options, stdout.write, stderr.write)));
           }),
     )
     .command(
       "init",
       {
         description:
-          "initialises a new gg project: creates the specs in specs/specs.md",
+          "initialises a new gg project: creates the specs in specs/specs.md and scaffolds the board feature, a working example of a feature spec",
       },
       (command) => command.action((context) => changed(init(process.cwd()), context)),
     )
@@ -162,7 +164,7 @@ export function cli(agent: Agent, run: Run) {
               model: config(MODEL_ENV),
               agentDir: config(AGENT_DIR_ENV),
             };
-            exitCode(await planSpecs(agent, process.cwd(), options, keys, stdout.write, stderr.write));
+            exitCode(await working(herdr(process.env), () => planSpecs(agent, process.cwd(), options, keys, stdout.write, stderr.write)));
             await keys.close();
           }),
     )
@@ -171,7 +173,7 @@ export function cli(agent: Agent, run: Run) {
         .action((context) => usage(context.command, ["gg", "scaffold"], context))
         .command(
           "feature",
-          { description: "scaffolds a new feature: creates the document specs/<arg>.md, from the feature template, to write the feature's specs in" },
+          { description: "scaffolds a new feature: creates the document specs/<arg>/<arg>.md, from the feature template, to write the feature's specs in" },
           (command) => command.args(NAME).action((context) => changed(scaffold(process.cwd(), context.args.arg), context)),
         ),
     )

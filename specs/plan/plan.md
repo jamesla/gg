@@ -4,7 +4,7 @@ creates a plan subcommand callable via `gg plan`
 
 ## 1. requirements
 - 1.1 runs the plan skill non-interactively and reads its json output
-- 1.2 prompts the user to accept (y) or reject (n) each suggested change
+- 1.2 prompts the user to accept (y), reject (n) or accept all (a) suggested changes
 - 1.3 applies accepted changes without claude
 - 1.4 updates the lockfile via `gg state add`/`gg state rm`
 - 1.5 adds an item to the lockfile when its replacement is accepted
@@ -42,6 +42,7 @@ creates a plan subcommand callable via `gg plan`
 - 2.11 plan output matches `./output.tpl`
 - 2.12 plan output outputs everything with --verbose
 - 2.13 only provides auto suggestions when --fix flag is provided
+- 2.14 notifies herdr when working and when done
 
 ## 3. options
 - 3.1 (no flag)
