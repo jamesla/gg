@@ -231,3 +231,108 @@ Feature: specs
     And stdout is "⏺ done"
     And stderr is empty
     And herdr was told gg is "working", then "done"
+
+  @specs-1.19
+  Scenario: gg plan uses the model the config .gg.yaml names
+    Given a file ".gg.yaml" containing:
+      """
+      model: nope/nope
+      """
+    And a fake model whose plan output is:
+      """
+      []
+      """
+    When I run "gg plan" with "GG_MODEL" set to ""
+    Then the exit code is 1
+    And stderr mentions "the model nope/nope is not one pi knows"
+    And the model was not asked
+
+  @specs-1.19
+  Scenario: gg uses the config .gg.yaml of the project it runs in, from a directory under its root
+    Given a file ".gg.yaml" containing:
+      """
+      model: nope/nope
+      """
+    And a fake model that in turn:
+      | says | done |
+    When I run "gg generate" in the directory "a/b" with "GG_MODEL" set to ""
+    Then the exit code is 1
+    And stderr mentions "the model nope/nope is not one pi knows"
+    And the model was not asked
+
+  @specs-1.19
+  Scenario: gg refuses a config .gg.yaml it cannot read
+    Given a file ".gg.yaml" containing:
+      """
+      model: [nope
+      """
+    And a fake model that in turn:
+      | says | done |
+    When I run "gg generate" with "GG_MODEL" set to ""
+    Then the exit code is 1
+    And stdout is empty
+    And stderr mentions "cannot read"
+    And stderr mentions ".gg.yaml"
+    And the model was not asked
+
+  @specs-1.20
+  Scenario Outline: gg <command> refuses to run outside a gg project
+    Given a new directory outside any gg project that I navigate into
+    And a fake model that in turn:
+      | says | done |
+    When I run "gg <command>"
+    Then the exit code is 1
+    And stdout is empty
+    And stderr mentions "no .gg.yaml found"
+    And stderr mentions "gg init"
+    And the project directory is empty
+    And the model was not asked
+
+    Examples:
+      | command                                              |
+      | apply                                                |
+      | auth                                                 |
+      | generate --force                                     |
+      | plan                                                 |
+      | scaffold feature a                                   |
+      | state ls                                             |
+      | state add specs/a.md 1.1                             |
+      | state rm specs/a.md 1.1                              |
+      | test                                                 |
+      | skills install --skill gg --agent pi --scope project |
+
+  @specs-1.20
+  Scenario: gg runs in a directory whose parent holds the .gg.yaml
+    Given a new directory outside any gg project that I navigate into
+    And a file ".gg.yaml" containing:
+      """
+      # a gg project
+      """
+    When I run "gg state ls" in the directory "a/b"
+    Then the exit code is 0
+    And stderr is empty
+
+  @specs-1.20
+  Scenario: gg init starts a gg project outside one, and gg then runs in it
+    Given a new directory outside any gg project that I navigate into
+    When I run "gg init"
+    Then the exit code is 0
+    And stderr is empty
+    When I run "gg state ls"
+    Then the exit code is 0
+    And stderr is empty
+
+  @specs-1.20
+  Scenario Outline: gg <command> shows help outside a gg project
+    Given a new directory outside any gg project that I navigate into
+    When I run "gg <command>"
+    Then the exit code is 0
+    And stdout mentions "Usage:"
+    And stderr is empty
+    And the project directory is empty
+
+    Examples:
+      | command          |
+      | --help           |
+      | state ls --help  |
+      | generate --help  |

@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { captureExecute } from "crustjs/testing";
 
-import { fakeHerdr, tempDir } from "../../tests/unit/helpers";
+import { fakeHerdr, project, tempDir } from "../../tests/unit/helpers";
 import type { Agent, Task } from "../agent/agent";
+import { CONFIG, CONFIG_FILE } from "../config/config";
 import { BOARD_SPEC, SPECS, SPECS_FILE } from "../init/init";
 import { scaffoldContent } from "../scaffold/scaffold";
 import type { Run } from "../test/run";
@@ -31,13 +32,13 @@ const fakeRun: Run = async (command, args) => {
 };
 
 /** Runs gg in the project directory `cwd`, configured by `env`, with `stdin`. */
-function gg(argv: string[], cwd = tempDir(), options: { env?: Record<string, string>; stdin?: string } = {}) {
+function gg(argv: string[], cwd = project(), options: { env?: Record<string, string>; stdin?: string } = {}) {
   return captureExecute(cli(agent, fakeRun), argv, { cwd, env: options.env ?? {}, stdin: options.stdin });
 }
 
 /** A project directory whose specs hold three items, in a spec a bdd covers. */
 function specsProject(): string {
-  const root = tempDir();
+  const root = project();
   mkdirSync(join(root, "specs"));
   writeFileSync(join(root, "specs/a.md"), "- 1 one\n- 2 two\n- 3 three\n");
   mkdirSync(join(root, "tests/bdd/features"), { recursive: true });
@@ -108,12 +109,12 @@ test("apply, generate and plan tell herdr gg is working, then done, when gg runs
 
 test("auth signs in with pi's credentials in the directory named in the environment", async () => {
   const agentDir = tempDir();
-  const ran = await gg(["auth"], tempDir(), { env: { PI_CODING_AGENT_DIR: agentDir }, stdin: "" });
+  const ran = await gg(["auth"], project(), { env: { PI_CODING_AGENT_DIR: agentDir }, stdin: "" });
   expect(ran.exitCode).toBe(1);
   expect(ran.stdout).toStartWith("Sign in to Anthropic (Claude Pro/Max):\n\n  https://claude.ai/oauth/authorize?");
   expect(ran.stderr).toBe("gg: failed to authenticate: nothing was entered\n");
   const env = { PI_CODING_AGENT_DIR: agentDir, GG_ANTHROPIC_TOKEN_URL: "http://127.0.0.1:1/v1/oauth/token" };
-  const elsewhere = await gg(["auth"], tempDir(), { env, stdin: "a-code\n" });
+  const elsewhere = await gg(["auth"], project(), { env, stdin: "a-code\n" });
   expect(elsewhere.exitCode).toBe(1);
   expect(elsewhere.stderr).toContain("url=https://platform.claude.com/v1/oauth/token");
   // Nothing listens at port 1: the code was sent there, not to anthropic.
@@ -124,6 +125,7 @@ test("init creates the specs and scaffold the document of a feature", async () =
   const root = tempDir();
   expect(await gg(["init"], root)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
   expect(readFileSync(join(root, SPECS_FILE), "utf8")).toBe(SPECS);
+  expect(readFileSync(join(root, CONFIG_FILE), "utf8")).toBe(CONFIG);
   expect(readFileSync(join(root, "specs/board/board.md"), "utf8")).toBe(BOARD_SPEC);
   expect(await gg(["init"], root)).toEqual({ exitCode: 1, stdout: "", stderr: "gg: specs/specs.md already exists\n" });
   expect(await gg(["scaffold", "feature", "hello"], root)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
@@ -185,7 +187,7 @@ test("a state command or a hook has to be named, with its arguments", async () =
 });
 
 test("the hooks block what claude may not do, and say why", async () => {
-  const root = tempDir();
+  const root = project();
   const write = (path: string) => JSON.stringify({ tool_input: { file_path: path } });
   const env = { CLAUDE_PROJECT_DIR: root };
   const blocked = await gg(["hook", "prevent-writes"], root, { env, stdin: write("specs/a.md") });
@@ -211,4 +213,74 @@ test("test runs the suites its flags name, or every suite", async () => {
   ran.length = 0;
   await gg(["test", "--bdd"]);
   expect(ran.map((line) => line.split(" ").slice(0, 3).join(" "))).toEqual(["bun x cucumber-js"]);
+});
+
+test("every command but init and help refuses to run outside a gg project", async () => {
+  const outside = tempDir();
+  const refusal = `gg: no .gg.yaml found in ${outside} or its parents: run \`gg init\` to start a gg project, or run gg in one\n`;
+  const commands = [["apply"], ["auth"], ["generate"], ["plan"], ["scaffold", "feature", "a"], ["state", "ls"], ["state", "add", "specs/a.md", "1"], ["test"], ["hook", "plan-output"]];
+  for (const argv of commands) {
+    expect(await gg(argv, outside, { stdin: "" })).toEqual({ exitCode: 1, stdout: "", stderr: refusal });
+  }
+  expect(readdirSync(outside)).toEqual([]);
+  const help = await gg(["state", "ls", "--help"], outside);
+  expect(help).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(help.stdout).toContain("Usage:");
+  expect(await gg(["state"], outside)).toMatchObject({ exitCode: 2, stdout: "" });
+  expect(await gg(["nope"], outside)).toMatchObject({ exitCode: 2, stdout: "" });
+  expect(await gg(["init"], outside)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+  const under = join(outside, "a/b");
+  mkdirSync(under, { recursive: true });
+  expect(await gg(["state", "ls"], under)).toMatchObject({ exitCode: 0, stderr: "" });
+});
+
+test("the agent thinks with the model of .gg.yaml, unless the environment names one", async () => {
+  tasks.length = 0;
+  const root = project("model: fake/fake\n");
+  expect(await gg(["generate"], root)).toEqual({ exitCode: 0, stdout: "⏺ done\n", stderr: "" });
+  expect(await gg(["generate"], root, { env: { GG_MODEL: "env/model" } })).toEqual({ exitCode: 0, stdout: "⏺ done\n", stderr: "" });
+  said = "[]";
+  expect(await gg(["plan"], root, { env: { GG_MODEL: "" } })).toMatchObject({ exitCode: 0 });
+  expect(await gg(["apply"], root, { stdin: "" })).toMatchObject({ exitCode: 0 });
+  said = "done";
+  expect(tasks.map((task) => task.model)).toEqual(["fake/fake", "env/model", "fake/fake", "fake/fake"]);
+});
+
+test("a command that thinks with a model fails when .gg.yaml cannot be read", async () => {
+  const root = project("model: [nope\n");
+  tasks.length = 0;
+  for (const argv of [["apply"], ["generate"], ["plan"]]) {
+    const failed = await gg(argv, root, { stdin: "" });
+    expect(failed).toMatchObject({ exitCode: 1, stdout: "" });
+    expect(failed.stderr).toStartWith(`gg: cannot read ${join(root, ".gg.yaml")}: `);
+  }
+  expect(tasks).toEqual([]);
+  expect(await gg(["state", "ls"], root)).toMatchObject({ exitCode: 0, stderr: "" });
+});
+
+test("the agent thinks as hard as .gg.yaml says", async () => {
+  tasks.length = 0;
+  const root = project("thinking: low\n");
+  expect(await gg(["generate"], root, { env: { GG_MODEL: "fake/fake" } })).toEqual({ exitCode: 0, stdout: "⏺ done\n", stderr: "" });
+  said = "[]";
+  expect(await gg(["plan"], root)).toMatchObject({ exitCode: 0 });
+  expect(await gg(["apply"], root, { stdin: "" })).toMatchObject({ exitCode: 0 });
+  said = "done";
+  expect(tasks.map((task) => task.thinking)).toEqual(["low", "low", "low"]);
+  tasks.length = 0;
+  expect(await gg(["generate"], project())).toMatchObject({ exitCode: 0 });
+  expect(tasks.map((task) => task.thinking)).toEqual([undefined]);
+});
+
+test("auth and the commands that think with a model refuse an inference provider gg does not support", async () => {
+  const root = project("provider: openai\n");
+  tasks.length = 0;
+  for (const argv of [["auth"], ["apply"], ["generate"], ["plan"]]) {
+    expect(await gg(argv, root, { stdin: "", env: { PI_CODING_AGENT_DIR: tempDir() } })).toEqual({
+      exitCode: 1,
+      stdout: "",
+      stderr: `gg: cannot read ${join(root, ".gg.yaml")}: the inference provider openai is not supported: only anthropic (oauth) is\n`,
+    });
+  }
+  expect(tasks).toEqual([]);
 });

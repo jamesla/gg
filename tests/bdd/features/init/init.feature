@@ -58,13 +58,14 @@ Feature: gg init
     And stdout mentions "0 modified, 15 added, 0 unchanged"
 
   @init-init-1.1 @init-init-1.2
-  Scenario: gg init creates only the specs and the board feature
+  Scenario: gg init creates only the specs, the board feature and the config
     Given a new temporary directory that I navigate into
     When I run "gg init"
     Then the exit code is 0
     And the project directory holds only the files:
       | specs/specs.md       |
       | specs/board/board.md |
+      | .gg.yaml             |
 
   @init-init-1.2
   Scenario: gg init scaffolds the board feature where gg scaffold feature board scaffolds it

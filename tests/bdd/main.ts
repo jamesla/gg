@@ -17,6 +17,15 @@ import { type Answers, type Block, type Model, startModel } from "./support/mode
 const PROJECT = join(import.meta.dirname, "../..");
 /** Where the bdds keep the gg binary and the project directories of the scenarios. */
 const TMP = mkdtempSync(join(tmpdir(), "gg-bdd-"));
+/**
+ * Where the scenarios' project directories are: in a gg project of their own, whose
+ * .gg.yaml configures nothing, so that gg runs in each of them as it runs in a project.
+ */
+const PROJECTS = join(TMP, "projects");
+mkdirSync(PROJECTS);
+writeFileSync(join(PROJECTS, ".gg.yaml"), "# the gg project the scenarios' project directories are in\n");
+/** Where the scenarios that run gg outside any gg project have their directories. */
+const OUTSIDE = join(TMP, "outside");
 /** The gg binary under test: the one named in the environment, or one built from src. */
 const GG = process.env.GG_BIN ?? join(TMP, "gg");
 const PROMPT = "Accept? (y/n/a) ";
@@ -96,7 +105,7 @@ After(async function (this: World) {
 /** The scenario's own project directory, created on first use. */
 function dir(w: World): string {
   if (w.dir === undefined) {
-    w.dir = join(TMP, `scenario-${scenarios++}`);
+    w.dir = join(PROJECTS, `scenario-${scenarios++}`);
     mkdirSync(w.dir, { recursive: true });
   }
   return w.dir;
@@ -123,7 +132,7 @@ function claudeFile(w: World, suffix: string): string {
 }
 
 /** Starts gg as the command line says, configured through its environment. */
-function gg(w: World, line: string, env: Record<string, string> = {}): ChildProcess {
+function gg(w: World, line: string, env: Record<string, string> = {}, cwd = dir(w)): ChildProcess {
   const [bin, ...args] = line.split(/\s+/).filter((word) => word !== "");
   assert.equal(bin, "gg", "command must start with gg");
   const configured: Record<string, string> = {};
@@ -141,7 +150,7 @@ function gg(w: World, line: string, env: Record<string, string> = {}): ChildProc
   configured.HERDR_ENV = w.herdr ? "1" : "";
   configured.HERDR_PANE_ID = "w1:p1";
   configured.HERDR_BIN_PATH = fakeHerdr(w);
-  return spawn(GG, args, { cwd: dir(w), env: { ...process.env, ...configured, ...env } });
+  return spawn(GG, args, { cwd, env: { ...process.env, ...configured, ...env } });
 }
 
 /** The file the scenario's fake herdr keeps the arguments of each of its calls in, one per line. */
@@ -331,6 +340,13 @@ Then("the model was asked to follow the skill {string} with its file {string}", 
   assert.ok(prompt.includes(`\n\n[${file}](${file}):\n\n\`\`\`${language}\n${content}\n\`\`\``), `the model was not given ${file}`);
 });
 
+/** As the model was asked first: the skill's instructions, then the files of the skill they link to, in its request `n` (from 1). */
+Then("the model was asked, in its request {int}, to follow the skill {string} with its file {string}", function (this: World, n: number, name: string, file: string) {
+  const prompt = promptOf(this, n) ?? "";
+  assert.ok(prompt.startsWith(`${skillInstructions(name)}\n\n[`), `the model was not asked, in its request ${n}, to follow the skill ${name}`);
+  assert.ok(prompt.includes(`\n\n[${file}](${file}):\n\n`), `the model was not given ${file} in its request ${n}`);
+});
+
 /** Pi asks a model as a coding agent, giving it pi's tools. */
 Then("the model was asked as pi asks a model", function (this: World) {
   const request = firstRequest(this);
@@ -354,6 +370,22 @@ Then("the model was not told {string}", function (this: World, unexpected: strin
 
 Then("the model was asked {int} time(s)", function (this: World, times: number) {
   assert.equal(this.model?.requests.length, times);
+});
+
+/** How the model was asked to think, in its first request: as the anthropic messages api takes it. */
+function thinkingAsked(w: World): { type?: string; budget_tokens?: number } | undefined {
+  return (firstRequest(w) as { thinking?: { type?: string; budget_tokens?: number } }).thinking;
+}
+
+Then("the model was asked to think with a budget of {int} tokens", function (this: World, budget: number) {
+  const thinking = thinkingAsked(this);
+  assert.equal(thinking?.type, "enabled", `the model was not asked to think: ${JSON.stringify(thinking)}`);
+  assert.equal(thinking?.budget_tokens, budget);
+});
+
+Then("the model was asked not to think", function (this: World) {
+  const thinking = thinkingAsked(this);
+  assert.ok(thinking === undefined || thinking.type === "disabled", `the model was asked to think: ${JSON.stringify(thinking)}`);
 });
 
 Then("the model was not asked", function (this: World) {
@@ -423,6 +455,36 @@ Then("only its owner can read or write pi's credentials file", function (this: W
 /** The scenario's project directory is created new and empty. */
 Given("a new temporary directory that I navigate into", function (this: World) {
   assert.deepEqual(readdirSync(dir(this)), [], "the directory is not empty");
+});
+
+/** The .gg.yaml files in `dir` and its parents. */
+function configsAbove(dir: string): string[] {
+  const found = existsSync(join(dir, ".gg.yaml")) ? [join(dir, ".gg.yaml")] : [];
+  return dirname(dir) === dir ? found : [...found, ...configsAbove(dirname(dir))];
+}
+
+/** The scenario's project directory is created new and empty, with no .gg.yaml in it or its parents. */
+Given("a new directory outside any gg project that I navigate into", function (this: World) {
+  assert.equal(this.dir, undefined, "the scenario already has a directory");
+  this.dir = join(OUTSIDE, `scenario-${scenarios++}`);
+  mkdirSync(this.dir, { recursive: true });
+  assert.deepEqual(configsAbove(this.dir), [], "the directory is in a gg project");
+});
+
+/** Runs gg in a directory under the scenario's project directory, created first. */
+async function runUnder(w: World, line: string, under: string, env: Record<string, string> = {}): Promise<void> {
+  const cwd = join(dir(w), under);
+  mkdirSync(cwd, { recursive: true });
+  const { stdout, stderr, code } = await finish(gg(w, line, env, cwd));
+  Object.assign(w, { stdout, stderr, code });
+}
+
+When("I run {string} in the directory {string}", async function (this: World, line: string, under: string) {
+  await runUnder(this, line, under);
+});
+
+When("I run {string} in the directory {string} with {string} set to {string}", async function (this: World, line: string, under: string, name: string, value: string) {
+  await runUnder(this, line, under, { [name]: value });
 });
 
 function fileContaining(this: World, path: string, content: string): void {
@@ -571,7 +633,7 @@ Then("stderr mentions {string}", function (this: World, expected: string) {
   assert.ok(this.stderr.includes(expected), `stderr: ${this.stderr}`);
 });
 
-Then("I was prompted with {string} {int} times", function (this: World, prompt: string, times: number) {
+Then("I was prompted with {string} {int} time(s)", function (this: World, prompt: string, times: number) {
   assert.equal(this.stdout.split(prompt).length - 1, times, `stdout: ${this.stdout}`);
 });
 
@@ -595,6 +657,21 @@ Then("the terminal, with the keys I pressed, shows:", function (this: World, exp
 Then("the running log on stderr is:", function (this: World, expected: string) {
   const shown = this.stderr.split(/(?<=\n)/).map((line) => line.split("\r").pop());
   assert.equal(shown.join(""), docstring(expected), `stderr: ${JSON.stringify(this.stderr)}`);
+});
+
+/** The top level keys a yaml file sets: the lines that start with a key and a colon. Its comments set none. */
+Then("the file {string} sets only the keys:", function (this: World, path: string, table: DataTable) {
+  const lines = readFileSync(join(dir(this), path), "utf8").split("\n");
+  const keys = lines.flatMap((line) => /^([^\s#:][^:]*):(?:\s|$)/.exec(line)?.[1] ?? []);
+  const other = lines.filter((line) => line.trim() !== "" && !line.trimStart().startsWith("#") && !/^([^\s#:][^:]*):(?:\s|$)/.test(line));
+  assert.deepEqual(other, [], `${path} holds lines that are neither keys nor comments`);
+  assert.deepEqual(keys.sort(), table.raw().map(([key]) => key).sort());
+});
+
+/** What the comments of a yaml file say: each line, or rest of a line, from a `#`. */
+Then("the comments of the file {string} mention {string}", function (this: World, path: string, expected: string) {
+  const comments = readFileSync(join(dir(this), path), "utf8").split("\n").flatMap((line) => (/(?:^|\s)#(.*)$/.exec(line)?.[1] ?? []));
+  assert.ok(comments.some((comment) => comment.includes(expected)), `the comments of ${path}: ${JSON.stringify(comments)}`);
 });
 
 Then("the file {string} does not exist", function (this: World, path: string) {

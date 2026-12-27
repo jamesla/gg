@@ -8,11 +8,10 @@ import { join } from "node:path";
 import { getAgentDir, ModelRuntime } from "@earendil-works/pi-coding-agent";
 
 import { EXIT_FAILURE, EXIT_OK } from "../cli/exit";
+import { PROVIDER } from "../config/config";
 import { reason } from "../state/lock";
 import type { Write } from "../agent/log";
 
-/** The inference provider gg signs in to, as pi names it. */
-const PROVIDER = "anthropic";
 /** The subscription plans of the provider, as pi names them. */
 const PLAN = "Anthropic (Claude Pro/Max)";
 /** The file, in pi's directory, pi keeps its credentials in. */

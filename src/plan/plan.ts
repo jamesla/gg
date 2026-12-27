@@ -15,6 +15,7 @@ import { EXIT_FAILURE, EXIT_OK } from "../cli/exit";
 import { PLAN_PROTECTS, planRejects } from "../hook/hook";
 import * as lock from "../state/lock";
 import * as plan from "./fixes";
+import type { Thinking } from "../config/config";
 
 /** The plan skill of this project, as gg was built: what `gg plan` runs. */
 export const PLAN_SKILL: string = planSkill;
@@ -164,6 +165,8 @@ export interface Options {
   verbose: boolean;
   /** The model the agent thinks with. */
   model: string | undefined;
+  /** How hard the agent thinks. */
+  thinking?: Thinking;
   /** The directory holding the agent's settings, models and credentials. */
   agentDir: string | undefined;
 }
@@ -179,6 +182,7 @@ export async function runSkill(agent: Agent, root: string, options: Options, out
     cwd: root,
     prompt: planPrompt(),
     model: options.model,
+    thinking: options.thinking,
     agentDir: options.agentDir,
     protects: PLAN_PROTECTS,
     check: planRejects,
@@ -201,46 +205,81 @@ export async function runSkill(agent: Agent, root: string, options: Options, out
   return done;
 }
 
+/** The key of a spec item, by its file and number. */
+function key(item: { file: string; number: string }): string {
+  return `${item.file}:${item.number}`;
+}
+
+/** What one round of plan came to. */
+interface Round {
+  /** Why it failed, if it did: then plan ends at once, with nothing more to show. */
+  failure?: string;
+  /** Whether the specs passed it. */
+  passes: boolean;
+  changed: number;
+  rejected: number;
+  /** How many items it flagged without --fix. */
+  flagged: number;
+}
+
 /**
- * Runs the plan skill with `agent` and reads the fixes in its json output. With `fix`, the
- * user accepts or rejects each fix, and the accepted ones are applied. Without it, the
- * items plan flags are only listed, and plan fails when there are any. Either way the
- * lockfile is updated: for the fixes, and with every drifted item that no fix was
- * suggested for. When the specs pass, a bdd is generated from them for each spec that no
- * bdd covers. Finally shows a summary: how many fixes changed the specs, how many were
- * rejected and how many items had passed before, which plan ignored. Returns the exit code.
+ * One round of plan over `drift`, the items that have drifted: runs the plan skill and reads
+ * the fixes in its json output, leaving out those of `addressed`, the items an earlier round
+ * of this plan suggested a fix for already. With `fix`, the user accepts or rejects each fix,
+ * and the accepted ones are applied. Without it, the items plan flags are only listed. Either
+ * way the lockfile is updated: for the fixes, and with every drifted item that no fix was
+ * suggested for. Adds the items of its fixes to `addressed`.
  */
-export async function planSpecs(agent: Agent, root: string, options: Options, keys: Keys, out: Write, err: Write): Promise<number> {
-  const [ignored, drift] = [lock.locked(root), lock.drift(root)];
+async function round(agent: Agent, root: string, options: Options, drift: lock.Item[], addressed: Set<string>, keys: Keys, out: Write, err: Write): Promise<Round> {
   const { failure, output } = await runSkill(agent, root, options, out, err);
   if (failure !== undefined) {
-    err(`gg: failed to plan: ${failure}\n`);
-    return EXIT_FAILURE;
+    return { failure: `failed to plan: ${failure}`, passes: false, changed: 0, rejected: 0, flagged: 0 };
   }
   let fixes: plan.Fix[];
   try {
-    fixes = plan.parse(output);
+    fixes = plan.parse(output).filter((fix) => !addressed.has(key(fix)));
   } catch (thrown) {
-    err(`gg: invalid plan output: ${lock.reason(thrown)}\n`);
-    return EXIT_FAILURE;
+    return { failure: `invalid plan output: ${lock.reason(thrown)}`, passes: false, changed: 0, rejected: 0, flagged: 0 };
   }
-  let changed = 0;
-  let rejected = 0;
-  let passes: boolean;
-  if (options.fix) {
-    out(`\n${fixes.length === 0 ? plan.PASS : plan.INTRO}`);
-    const answers = await review(fixes, root, keys, out, err);
-    const count = (answer: Answer) => answers.filter((given) => given === answer).length;
-    [changed, rejected] = [count("changed"), count("rejected")];
-    const locked = updateLock(fixes, answers, drift, root, err);
-    passes = count("failed") === 0 && locked;
-  } else {
-    passes = report(fixes, drift, root, out, err);
+  fixes.forEach((fix) => addressed.add(key(fix)));
+  if (!options.fix) {
+    return { passes: report(fixes, drift, root, out, err), changed: 0, rejected: 0, flagged: fixes.length };
+  }
+  out(`\n${fixes.length === 0 ? plan.PASS : plan.INTRO}`);
+  const answers = await review(fixes, root, keys, out, err);
+  const count = (answer: Answer) => answers.filter((given) => given === answer).length;
+  const locked = updateLock(fixes, answers, drift, root, err);
+  return { passes: count("failed") === 0 && locked, changed: count("changed"), rejected: count("rejected"), flagged: 0 };
+}
+
+/**
+ * Plans the specs in `root` in rounds, until `gg state ls` lists no added or modified items
+ * but those a fix was suggested for, which the user rejected: a round checks the items that
+ * drifted, and the fixes accepted in it may make items drift again, such as one it adds or
+ * one whose text runs on into the line a fix deleted, which the next round checks. Plan
+ * stops at the first round the specs fail. When the specs pass, a bdd is generated from them
+ * for each spec that no bdd covers. Finally shows a summary: how many fixes changed the
+ * specs, how many were rejected and how many items had passed before, which plan ignored.
+ * Returns the exit code.
+ */
+export async function planSpecs(agent: Agent, root: string, options: Options, keys: Keys, out: Write, err: Write): Promise<number> {
+  const ignored = lock.locked(root);
+  const addressed = new Set<string>();
+  let [changed, rejected, flagged] = [0, 0, 0];
+  let passes = true;
+  for (let drift = lock.drift(root), first = true; passes && (first || drift.length > 0); first = false) {
+    const done = await round(agent, root, options, drift, addressed, keys, out, err);
+    if (done.failure !== undefined) {
+      err(`gg: ${done.failure}\n`);
+      return EXIT_FAILURE;
+    }
+    [changed, rejected, flagged, passes] = [changed + done.changed, rejected + done.rejected, flagged + done.flagged, done.passes];
+    drift = lock.drift(root).filter((item) => !addressed.has(key(item)));
   }
   const bdds = passes ? await generateBdds(agent, root, options, out, err) : undefined;
   out(`\n${plan.summary(changed, rejected, ignored)}`);
-  if (!options.fix && fixes.length > 0) {
-    err(`gg: ${fixes.length} specs fail plan: run \`gg plan --fix\` to fix them\n`);
+  if (flagged > 0) {
+    err(`gg: ${flagged} specs fail plan: run \`gg plan --fix\` to fix them\n`);
   }
   if (bdds !== undefined) {
     err(`gg: ${bdds}\n`);

@@ -93,3 +93,10 @@ test("the instructions of a skill are its file without the frontmatter", () => {
   expect(instructions("---\nname: a\ndescription: b\n---\n\n# a\n\ndo it\n")).toBe("# a\n\ndo it");
   expect(instructions("# a\n---\nb\n---\n")).toBe("# a\n---\nb\n---");
 });
+
+test("the agent thinks as hard as its task says, or as pi is set up to", async () => {
+  const reply = { replies: [[{ type: "text" as const, text: "done" }]] };
+  expect((await run(reply, { task: { thinking: "off" } })).requests[0].thinking).toEqual({ type: "disabled" });
+  expect((await run(reply, { task: { thinking: "low" } })).requests[0].thinking).toMatchObject({ type: "enabled", budget_tokens: 2048 });
+  expect((await run(reply)).requests[0].thinking).toMatchObject({ type: "enabled" });
+});

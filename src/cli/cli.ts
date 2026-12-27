@@ -1,7 +1,8 @@
 // gg's command line, defined with crust: each command reads its arguments, flags and
-// streams, and gg's config from the environment, and hands them to the code that does it.
+// streams, and gg's config from the environment and the project's .gg.yaml, and hands them
+// to the code that does it.
 
-import { Crust } from "crustjs";
+import { Crust, defineExtension } from "crustjs";
 import { help, renderHelp } from "crustjs/extensions";
 import { skills } from "crustjs/skills";
 import type { CommandSnapshot } from "crustjs/tooling";
@@ -10,6 +11,7 @@ import type { Agent } from "../agent/agent";
 import { apply } from "../apply/apply";
 import { auth, Lines } from "../auth/auth";
 import { EXIT_FAILURE } from "./exit";
+import { outsideProject, readConfig, type Thinking } from "../config/config";
 import { generate } from "../generate/generate";
 import { herdr, working } from "../herdr/herdr";
 import { planOutput, preventWrites } from "../hook/hook";
@@ -21,7 +23,7 @@ import { scaffold } from "../scaffold/scaffold";
 import type { Run } from "../test/run";
 import { type Suite, SUITES, test } from "../test/test";
 
-/** Environment variable naming the model gg's agent thinks with, as `<provider>/<id>`; config lives in the environment. */
+/** Environment variable naming the model gg's agent thinks with, as `<provider>/<id>`; it wins over the model of .gg.yaml. */
 const MODEL_ENV = "GG_MODEL";
 /** Environment variable naming the directory of pi's settings, models and credentials. */
 const AGENT_DIR_ENV = "PI_CODING_AGENT_DIR";
@@ -41,10 +43,51 @@ interface Streams {
   exitCode: (code: number) => void;
 }
 
-/** A value of gg's config, which lives in the environment. What is not set has none. */
+/** A value of gg's config that lives in the environment. What is not set has none. */
 function config(name: string): string | undefined {
   return process.env[name] || undefined;
 }
+
+/**
+ * What gg's agent is configured with: the model the environment names, or else the one the
+ * project's .gg.yaml does, and how hard it thinks, as .gg.yaml says. Says on stderr why
+ * .gg.yaml cannot be read, if it cannot.
+ */
+function model({ stderr, exitCode }: Streams): { model: string | undefined; thinking?: Thinking } | undefined {
+  const read = readConfig(process.cwd());
+  if (read.failure !== undefined) {
+    stderr.write(`gg: ${read.failure}\n`);
+    exitCode(EXIT_FAILURE);
+    return undefined;
+  }
+  const { thinking } = read.config;
+  return { model: config(MODEL_ENV) ?? read.config.model, ...(thinking === undefined ? {} : { thinking }) };
+}
+
+/** gg refuses to run outside a gg project: why, as gg says it. */
+class OutsideProject extends Error {}
+
+/**
+ * The commands of gg that run outside a gg project: gg itself and those that only show
+ * help, such as `gg state` without one of its commands, and `gg init`, which starts one.
+ */
+function runsAnywhere(path: ReadonlyArray<string>, subCommands: object): boolean {
+  return path.length === 1 || path.join(" ") === "gg init" || Object.keys(subCommands).length > 0;
+}
+
+/**
+ * Refuses to run a command of gg, but init and help, unless a .gg.yaml is found in the
+ * current directory or one of its parents: a gg project. `--help` never runs its command,
+ * so it is never refused.
+ */
+const inProject = defineExtension("gg:project")
+  .preRun(({ commandPath, command }) => {
+    const failure = runsAnywhere(commandPath, command.subCommands) ? undefined : outsideProject(process.cwd());
+    if (failure !== undefined) {
+      throw new OutsideProject(failure);
+    }
+  })
+  .onError((error, { stderr }) => (error instanceof OutsideProject ? () => stderr.write(`gg: ${error.message}\n`) : undefined));
 
 /**
  * Ends a command that changed the project's files without output, such as a `gg state`
@@ -75,7 +118,7 @@ const SPEC_NUMBER = { name: "spec-number", type: "string", required: true, descr
 export function cli(agent: Agent, run: Run) {
   return new Crust("gg", { description: "spec driven development tool" })
     // `gg skills install` links gg's skill, generated from its commands, for agents to use gg.
-    .extend(help(), skills())
+    .extend(help(), skills(), inProject)
     .action((context) => usage(context.rootCommand, ["gg"], context))
     .command(
       "apply",
@@ -89,12 +132,17 @@ export function cli(agent: Agent, run: Run) {
             force: { type: "boolean", description: "generates even if plan changes are outstanding" },
             verbose: { type: "boolean", description: "logs all output: also what the agent does and thinks, as it happens" },
           })
-          .action(async ({ flags, stdin, stdout, stderr, exitCode }) => {
+          .action(async (context) => {
+            const { flags, stdin, stdout, stderr, exitCode } = context;
+            const configured = model(context);
+            if (configured === undefined) {
+              return;
+            }
             const keys = new Keys(stdin.stream());
             const options = {
               force: flags.force ?? false,
               verbose: flags.verbose ?? false,
-              model: config(MODEL_ENV),
+              ...configured,
               agentDir: config(AGENT_DIR_ENV),
             };
             exitCode(await working(herdr(process.env), () => apply(agent, process.cwd(), options, keys, stdout.write, stderr.write)));
@@ -108,7 +156,12 @@ export function cli(agent: Agent, run: Run) {
           "authenticates the pi sdk to an inference provider: signs in to an anthropic subscription plan and stores the credentials securely, for gg's agent to use",
       },
       (command) =>
-        command.action(async ({ stdin, stdout, stderr, exitCode }) => {
+        command.action(async (context) => {
+          const { stdin, stdout, stderr, exitCode } = context;
+          // The inference provider .gg.yaml names is one gg supports: anthropic, through oauth.
+          if (model(context) === undefined) {
+            return;
+          }
           const lines = new Lines(stdin.stream());
           exitCode(await auth(config(AGENT_DIR_ENV), lines, stdout.write, stderr.write, config(TOKEN_URL_ENV)));
           await lines.close();
@@ -126,11 +179,16 @@ export function cli(agent: Agent, run: Run) {
             force: { type: "boolean", description: "generates even if specs are added or modified since they passed plan" },
             verbose: { type: "boolean", description: "logs all output: also what the agent does and thinks, as it happens" },
           })
-          .action(async ({ flags, stdout, stderr, exitCode }) => {
+          .action(async (context) => {
+            const { flags, stdout, stderr, exitCode } = context;
+            const configured = model(context);
+            if (configured === undefined) {
+              return;
+            }
             const options = {
               force: flags.force ?? false,
               verbose: flags.verbose ?? false,
-              model: config(MODEL_ENV),
+              ...configured,
               agentDir: config(AGENT_DIR_ENV),
             };
             exitCode(await working(herdr(process.env), () => generate(agent, process.cwd(), options, stdout.write, stderr.write)));
@@ -140,7 +198,7 @@ export function cli(agent: Agent, run: Run) {
       "init",
       {
         description:
-          "initialises a new gg project: creates the specs in specs/specs.md and scaffolds the board feature, a working example of a feature spec",
+          "initialises a new gg project: creates the specs in specs/specs.md, scaffolds the board feature, a working example of a feature spec, and creates the config .gg.yaml",
       },
       (command) => command.action((context) => changed(init(process.cwd()), context)),
     )
@@ -156,12 +214,17 @@ export function cli(agent: Agent, run: Run) {
             fix: { type: "boolean", description: "suggests fixes: accept or reject each fix, accepted fixes are applied" },
             verbose: { type: "boolean", description: "logs all output: also what the agent says, does and thinks, as it happens" },
           })
-          .action(async ({ flags, stdin, stdout, stderr, exitCode }) => {
+          .action(async (context) => {
+            const { flags, stdin, stdout, stderr, exitCode } = context;
+            const configured = model(context);
+            if (configured === undefined) {
+              return;
+            }
             const keys = new Keys(stdin.stream());
             const options = {
               fix: flags.fix ?? false,
               verbose: flags.verbose ?? false,
-              model: config(MODEL_ENV),
+              ...configured,
               agentDir: config(AGENT_DIR_ENV),
             };
             exitCode(await working(herdr(process.env), () => planSpecs(agent, process.cwd(), options, keys, stdout.write, stderr.write)));

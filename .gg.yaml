@@ -1,0 +1,16 @@
+# gg's config for this project. gg runs in this directory and the directories under it.
+#
+# Getting started:
+#   1. gg auth                    sign in to your model provider, once
+#   2. gg scaffold feature <name> creates specs/<name>/<name>.md to write its specs in
+#   3. gg plan --fix              checks the specs and writes a bdd for each
+#   4. gg apply                   generates src until the tests pass, then builds the app
+#
+# The model gg's agent thinks with, as <provider>/<id>. GG_MODEL, when set, wins over it.
+model: anthropic/claude-opus-5-5
+
+# Optional, uncomment to set:
+# How hard the agent thinks: off, minimal, low, medium, high, xhigh, max. Without it, pi's default.
+# thinking: medium
+# The inference provider gg auth signs in to. Only anthropic (oauth) is supported.
+# provider: anthropic

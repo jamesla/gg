@@ -12,6 +12,7 @@ import {
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 
+import type { Thinking } from "../config/config";
 import { agentWrites } from "../hook/hook";
 import { reason } from "../state/lock";
 
@@ -26,6 +27,8 @@ export interface Task {
   prompt: string;
   /** The model the agent thinks with, as `<provider>/<id>`. Without it, the one pi is set up with. */
   model: string | undefined;
+  /** How hard the agent thinks. Without it, as pi is set up to. */
+  thinking?: Thinking;
   /** The directory holding pi's settings, models and credentials. Without it, pi's own. */
   agentDir: string | undefined;
   /** The project directories the agent may not write to. */
@@ -116,6 +119,7 @@ async function run(task: Task, watcher: Watcher, output: () => string): Promise<
       cwd,
       agentDir,
       model,
+      thinkingLevel: task.thinking,
       modelRuntime,
       resourceLoader,
       settingsManager,

@@ -115,7 +115,7 @@ nix profile install github:jamesla/gg
 mkdir hello && cd hello
 
 gg auth                                      # sign in to your model provider, once
-gg init                                      # creates specs/specs.md and an example board feature
+gg init                                      # creates .gg.yaml, specs/specs.md and an example board feature
 gg scaffold feature hello-world              # creates specs/hello-world/hello-world.md
 $EDITOR specs/hello-world/hello-world.md     # write the requirements
 
@@ -155,9 +155,9 @@ An item is identified by its file and number, for example `specs/hello-world/hel
 
 | Command | What it does |
 | --- | --- |
-| `gg init` | Initialises a project: creates `specs/specs.md` and scaffolds `specs/board/board.md`, a working example of a feature spec: the simplest possible trello board. |
+| `gg init` | Initialises a project: creates `specs/specs.md`, scaffolds `specs/board/board.md`, a working example of a feature spec: the simplest possible trello board, and creates the config `.gg.yaml`. |
 | `gg scaffold feature <name>` | Creates `specs/<name>/<name>.md` from the feature template. Use `/` in the name for parent directories. |
-| `gg plan` | Checks the spec items that drifted from the lockfile, then writes a bdd for each spec no bdd covers. |
+| `gg plan` | Checks the spec items that drifted from the lockfile, again until only the items whose fix was rejected drift, then writes a bdd for each spec no bdd covers. |
 | `gg apply` | Runs `gg plan --fix` if specs were added or modified, then generates `src`, runs the tests until they pass and builds the app. |
 | `gg generate` | Runs only the generate step of `gg apply`. |
 | `gg test` | Runs the unit tests, bdds and evals, streaming progress, then prints a results table and a summary. |
@@ -181,6 +181,8 @@ Flags:
 | `gg state ls` | `--all` | Also lists unchanged items. |
 
 Every command accepts `--help`.
+
+Every command except `gg init` and `--help` refuses to run, and exits non-zero, unless a `.gg.yaml` is found in the current directory or one of its parents: run `gg init` to start a project.
 
 `gg plan` checks each drifted item for contradictions and overlaps with the other specs, for wording that can be simplified, and for feature files that do not follow the template. `gg apply` and `gg generate` refuse to run while any spec is missing a bdd. The generate agent may write anywhere in the project, including `README.md`, except `specs/`.
 
@@ -215,15 +217,38 @@ specs/hello-world/hello-world.md:2.1  modified
 - **modified**: the item's text no longer matches its hash.
 - **unchanged**: the item matches the lockfile and is not checked again.
 
-`gg plan --fix` updates the lockfile for you. `gg state add` and `gg state rm` are there for doing it by hand, and none of the `gg state` commands use a model.
+`gg plan --fix` updates the lockfile for you. An accepted fix can make other items drift, such as one it adds, so plan checks the drifted items again, round after round, until `gg state ls` lists none but the items whose fix you rejected. `gg state add` and `gg state rm` are there for doing it by hand, and none of the `gg state` commands use a model.
 
 ### Configuration
 
-gg is configured through environment variables:
+`.gg.yaml`, at the project root, is the project's config. `gg init` creates it with sensible defaults and comments on how to get started, and it is kept minimal: it sets only the model, and shows the optional keys as comments.
+
+```yaml
+# The model gg's agent thinks with, as <provider>/<id>. GG_MODEL, when set, wins over it.
+model: anthropic/claude-opus-5-5
+
+# Optional, uncomment to set:
+# How hard the agent thinks: off, minimal, low, medium, high, xhigh, max. Without it, pi's default.
+# thinking: medium
+# The inference provider gg auth signs in to. Only anthropic (oauth) is supported.
+# provider: anthropic
+```
+
+| Key | Purpose |
+| --- | --- |
+| `model` | The model gg's agent thinks with, as `<provider>/<id>`. |
+| `thinking` | How hard gg's agent thinks: `off`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`. Without it, pi's default. |
+| `provider` | The inference provider `gg auth` signs in to. Only `anthropic`, through oauth, is supported; any other is refused. |
+
+A `.gg.yaml` gg cannot read, or that sets a value gg does not support, makes `gg plan`, `gg apply`, `gg generate` and `gg auth` refuse to run.
+
+gg reads the nearest `.gg.yaml`, in the current directory or one of its parents. Commit it.
+
+gg is also configured through environment variables, which win over `.gg.yaml`:
 
 | Variable | Purpose |
 | --- | --- |
-| `GG_MODEL` | The model gg's agent uses, as `<provider>/<id>`. |
+| `GG_MODEL` | The model gg's agent uses, as `<provider>/<id>`. Overrides `model` in `.gg.yaml`. |
 | `PI_CODING_AGENT_DIR` | Directory holding the agent's settings, models and credentials. |
 
 When gg runs in a herdr pane, `gg plan`, `gg apply` and `gg generate` report to herdr, through the `HERDR_ENV`, `HERDR_PANE_ID` and `HERDR_BIN_PATH` variables herdr sets, so gg appears in herdr's agent pane as working while it runs and done once it has. Outside herdr nothing is reported.

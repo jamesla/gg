@@ -9,6 +9,7 @@ import { type Agent, instructions } from "../agent/agent";
 import { Log, type Write } from "../agent/log";
 import { BDD_PROTECTS } from "../hook/hook";
 import { specs } from "../state/lock";
+import type { Thinking } from "../config/config";
 
 /** The bdd skill of this project, as gg was built: what `gg plan` generates bdds with. */
 export const BDD_SKILL: string = bddSkill;
@@ -42,6 +43,8 @@ export interface Options {
   verbose: boolean;
   /** The model the agent thinks with. */
   model: string | undefined;
+  /** How hard the agent thinks. */
+  thinking?: Thinking;
   /** The directory holding the agent's settings, models and credentials. */
   agentDir: string | undefined;
 }
@@ -58,7 +61,7 @@ export async function generateBdds(agent: Agent, root: string, options: Options,
     return undefined;
   }
   const log = new Log(options.verbose, err);
-  const task = { cwd: root, prompt: bddPrompt(missing), model: options.model, agentDir: options.agentDir, protects: BDD_PROTECTS };
+  const task = { cwd: root, prompt: bddPrompt(missing), model: options.model, thinking: options.thinking, agentDir: options.agentDir, protects: BDD_PROTECTS };
   const { failure } = await agent(task, {
     thinking: () => log.activity("thinking"),
     tool: (name, input) => log.tool(name, input),

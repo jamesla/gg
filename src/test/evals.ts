@@ -2,7 +2,7 @@
 // `gg test --evals` runs the harness and reads the table of results it ends with.
 
 import { spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -173,6 +173,7 @@ function failingProject(): string {
     "tests/bdd/features/gg/lint.feature": "Feature: lint\n\n  Scenario: lints a spec\n    Given it fails\n\n  Scenario: lints nothing\n    Given it passes\n",
     "tests/bdd/features/gg/state.feature": "Feature: state\n\n  Scenario: shows the state\n    Given it fails\n",
     "tests/unit/a.test.ts": 'import { expect, test } from "bun:test";\n\ntest("adds", () => expect(1 + 1).toBe(2));\n',
+    ".gg.yaml": EMPTY_CONFIG,
     "src/test/evals.ts": 'console.log("1..2\\nEVAL  RESULT  DESCRIPTION\\n1.1   passed  verifies the table\\n2.1   failed  verifies the output");\nprocess.exit(1);\n',
   };
   for (const [path, content] of Object.entries(files)) {
@@ -190,6 +191,16 @@ async function mktemp(): Promise<string> {
   if (created.code !== 0 || !existsSync(dir)) {
     throw new Error("mktemp -d did not create a directory");
   }
+  return dir;
+}
+
+/** The config of a gg project the evals make by hand, without `gg init`: it configures nothing. */
+const EMPTY_CONFIG = "# a gg project of the evals\n";
+
+/** A new gg project, in a directory made with `mktemp -d`, whose .gg.yaml configures nothing. */
+async function project(): Promise<string> {
+  const dir = await mktemp();
+  writeFileSync(join(dir, ".gg.yaml"), EMPTY_CONFIG);
   return dir;
 }
 
@@ -233,7 +244,7 @@ async function initialised(bin: string): Promise<void> {
 
 /** Scaffolds the hello-world feature in a new app, and checks its document is created. */
 async function scaffolded(bin: string): Promise<void> {
-  const dir = await mktemp();
+  const dir = await project();
   await gg(["scaffold", "feature", "hello-world"], dir, "", bin);
   const document = join(dir, "specs/hello-world/hello-world.md");
   const expected = template("specs/scaffold/feature/feature.tpl").replaceAll("<arg>", "hello-world");
@@ -247,7 +258,7 @@ const STATE_SPEC = "# a\n- 1.1 one\n- 1.2 two\n- 1.3 three\n";
 
 /** A new app, made with mktemp, whose specs hold the items of STATE_SPEC. */
 async function stateApp(): Promise<string> {
-  const dir = await mktemp();
+  const dir = await project();
   mkdirSync(join(dir, "specs"));
   writeFileSync(join(dir, "specs/a.md"), STATE_SPEC);
   return dir;
@@ -329,6 +340,33 @@ async function updatesReadme(bin: string): Promise<void> {
   }
 }
 
+/** A model no provider of pi has: gg names it in the error it fails with when it is configured. */
+const UNKNOWN_MODEL = "gg-evals/no-such-model";
+
+/**
+ * Initialises a new app, made with mktemp, and checks its config, .gg.yaml, is there and
+ * names a model, then that gg reads the model in: with no model in the environment, gg
+ * generate thinks with the model of .gg.yaml, which, once it names an unknown model, gg
+ * names in the error it fails with.
+ */
+async function configRead(bin: string): Promise<void> {
+  const dir = await mktemp();
+  await gg(["init"], dir, "", bin);
+  const file = join(dir, ".gg.yaml");
+  const config = existsSync(file) ? readFileSync(file, "utf8") : "";
+  if (!/^model: \S+\/\S+$/m.test(config)) {
+    throw new Error(`gg init did not create a .gg.yaml that names a model: ${JSON.stringify(config)}`);
+  }
+  writeFileSync(file, config.replace(/^model: .*$/m, `model: ${UNKNOWN_MODEL}`));
+  // Without specs, no spec is missing a bdd, so gg generate goes on to think with the model.
+  rmSync(join(dir, "specs"), { recursive: true });
+  const env = { ...outsideHerdr(), GG_MODEL: "" };
+  const generated = await gg(["generate", "--force"], dir, "", bin, 1, env);
+  if (!generated.stderr.includes(`the model ${UNKNOWN_MODEL} is not one pi knows`)) {
+    throw new Error(`gg generate did not read the model of .gg.yaml: ${JSON.stringify(generated.stderr)}`);
+  }
+}
+
 /** What the mocked oauth backend was sent, and where it listens. */
 interface Backend {
   url: string;
@@ -368,7 +406,9 @@ async function authenticated(bin: string): Promise<void> {
   const backend = await oauthBackend();
   const agentDir = mkdtempSync(join(tmpdir(), "gg-evals-pi-"));
   const env = { ...process.env, PI_CODING_AGENT_DIR: agentDir, GG_ANTHROPIC_TOKEN_URL: backend.url };
-  const child = spawn(bin, ["auth"], { cwd: mkdtempSync(join(tmpdir(), "gg-evals-")), env });
+  const cwd = mkdtempSync(join(tmpdir(), "gg-evals-"));
+  writeFileSync(join(cwd, ".gg.yaml"), EMPTY_CONFIG);
+  const child = spawn(bin, ["auth"], { cwd, env });
   let stdout = "";
   child.stdout.on("data", (chunk) => (stdout += chunk));
   child.stderr.on("data", (chunk) => process.stderr.write(chunk));
@@ -479,7 +519,7 @@ const GREET_BDD = {
 
 /** A new app, made with mktemp, holding `files`: its spec GREET_FILE, by default with `spec`, and its bdd. */
 async function planApp(spec: string, files: Record<string, string> = {}): Promise<string> {
-  const dir = await mktemp();
+  const dir = await project();
   for (const [path, content] of Object.entries({ [GREET_FILE]: spec, ...GREET_BDD, ...files })) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), content);
@@ -722,6 +762,11 @@ export const EVALS: Eval[] = [
     id: "auth-auth-2.1",
     description: "auths in succesfully against a mocked oauth backend",
     run: authenticated,
+  },
+  {
+    id: "config-config-2.1",
+    description: "checks the config is there and the values are being read in",
+    run: configRead,
   },
   {
     id: "init-init-2.1",

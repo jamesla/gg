@@ -9,6 +9,13 @@ export function tempDir(): string {
   return realpathSync(mkdtempSync(join(tmpdir(), "gg-unit-")));
 }
 
+/** Creates a new directory for one test that is a gg project: its .gg.yaml holds `config`, by default nothing but a comment. */
+export function project(config = "# a gg project\n"): string {
+  const root = tempDir();
+  writeFileSync(join(root, ".gg.yaml"), config);
+  return root;
+}
+
 /** A stream that keeps what is written to it. */
 export function sink(): { write: (text: string) => void; text: () => string } {
   let written = "";

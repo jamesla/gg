@@ -1,6 +1,7 @@
 // `gg init`: the files a gg project starts from. It only ever creates files; what is
 // already there is never overwritten.
 
+import { CONFIG, CONFIG_FILE } from "../config/config";
 import { create, scaffold } from "../scaffold/scaffold";
 
 /** The spec file `gg init` creates, relative to the project root. */
@@ -40,9 +41,9 @@ the simplest possible trello board
 
 /**
  * Initialises a new gg project in `root`: creates its specs, then scaffolds the example
- * feature with `gg scaffold feature board`'s scaffolding, holding the example's spec. Returns why it
- * failed, if it did.
+ * feature with `gg scaffold feature board`'s scaffolding, holding the example's spec, then
+ * creates the project's config, `.gg.yaml`, at its root. Returns why it failed, if it did.
  */
 export function init(root: string): string | undefined {
-  return create(root, SPECS_FILE, SPECS) ?? scaffold(root, BOARD, BOARD_SPEC);
+  return create(root, SPECS_FILE, SPECS) ?? scaffold(root, BOARD, BOARD_SPEC) ?? create(root, CONFIG_FILE, CONFIG);
 }

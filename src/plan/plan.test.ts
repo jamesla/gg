@@ -243,6 +243,45 @@ test("plan locks a renumbered item under its new number", async () => {
   expect(locked(root)).toEqual(["2", "3", "4"]);
 });
 
+test("plan plans again the items an accepted fix made drift, until none but the rejected ones drift", async () => {
+  const root = specsProject();
+  writeFileSync(join(root, "specs/a.md"), "- 1 one\n- 2 two\n  of two\n- 3 three\n");
+  lock.add(root, "specs/a.md", "1");
+  // The second round suggests a fix for item 3 again, which is not shown, and for item 4, the item the fix of 3 added.
+  const second = JSON.stringify([
+    { specFile: "specs/a.md", specNumber: "3", suggestedFix: "- 3 THREE" },
+    { specFile: "specs/a.md", specNumber: "4", suggestedFix: "- 4 FOUR" },
+  ]);
+  const agent = agentEnding(
+    { output: JSON.stringify([{ specFile: "specs/a.md", specNumber: "2", suggestedFix: "" }, { specFile: "specs/a.md", specNumber: "3", suggestedFix: "- 3 three\n- 4 four" }]) },
+    { output: second },
+    { output: "[]" },
+  );
+  const ran = await planWithAgent(agent, root, "nyy");
+  expect(ran).toMatchObject({ code: 0, err: "" });
+  expect(agent.tasks).toHaveLength(2);
+  expect(ran.out).toEndWith(plan.summary(2, 1, 1));
+  expect(ran.out).not.toContain("- 3 THREE");
+  expect(spec(root, "specs/a.md")).toBe("- 1 one\n- 2 two\n  of two\n- 3 three\n- 4 FOUR\n");
+  expect(lock.drift(root).map((item) => item.number)).toEqual(["2"]);
+});
+
+test("plan stops planning again at the first round the specs fail", async () => {
+  const root = specsProject();
+  writeFileSync(join(root, "specs/a.md"), "- 1 one\n- 2 two\n  of two\n- 3 three\n");
+  lock.add(root, "specs/a.md", "1");
+  const agent = agentEnding(
+    { output: JSON.stringify([{ specFile: "specs/a.md", specNumber: "2", suggestedFix: "" }]) },
+    { output: suggesting("- 1 ONE") },
+    { output: "[]" },
+  );
+  expect(await planWithAgent(agent, root, "y", { fix: false })).toMatchObject({ code: 1 });
+  expect(agent.tasks).toHaveLength(1);
+  const fixing = agentEnding({ output: JSON.stringify([{ specFile: "specs/a.md", specNumber: "2", suggestedFix: "" }]) }, { output: "nope" });
+  expect(await planWithAgent(fixing, root, "y")).toMatchObject({ code: 1, err: "gg: invalid plan output: JSON Parse error: Unexpected identifier \"nope\"\n" });
+  expect(fixing.tasks).toHaveLength(2);
+});
+
 test("plan removes an item whose accepted fix is not an item", async () => {
   const root = lockedProject();
   expect(await planWith(suggesting("one"), root, "y")).toMatchObject({ code: 0, err: "" });

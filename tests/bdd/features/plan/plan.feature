@@ -1203,6 +1203,70 @@ Feature: gg plan
     And the skill "bdd" mentions "The path links each bdd back to the spec it covers."
     And the skill "bdd" mentions "tagged with its item, e.g. `@state-ls-ls-1.2`"
 
+  @plan-plan-1.15
+  Scenario: gg plan plans again the items an accepted fix made drift, until gg state ls lists none
+    Given a file "specs/a.md" containing:
+      """
+      # a
+      - 1.1 one thing
+      - 1.2 other
+        in detail
+      """
+    And a fake model that replies in turn:
+      | [{"specFile": "specs/a.md", "specNumber": "1.2", "suggestedFix": ""}] |
+      | []                                                                     |
+    When I run "gg state add specs/a.md 1.1"
+    And I run "gg plan --fix" and press "y"
+    Then the exit code is 0
+    And stderr is empty
+    And I was prompted with "Accept? (y/n/a)" 1 time
+    And the model was asked 2 times
+    And the model was asked, in its request 2, to follow the skill "plan" with its file "schema.json"
+    And the file "specs/a.md" contains:
+      """
+      # a
+      - 1.1 one thing
+        in detail
+      """
+    And stdout mentions "Lint: 1 changed, 0 rejected, 1 previously passing (ignored)."
+    When I run "gg state ls"
+    Then stdout mentions "0 modified, 0 added, 1 unchanged"
+
+  @plan-plan-1.15
+  Scenario: gg plan does not plan again when no fix made an item drift
+    Given a fake model that replies in turn:
+      | [{"specFile": "specs/a.md", "specNumber": "1.1", "suggestedFix": "- 1.1 one"}] |
+    When I run "gg plan --fix" and press "y"
+    Then the exit code is 0
+    And stderr is empty
+    And the model was asked 1 time
+    When I run "gg state ls"
+    Then stdout mentions "0 modified, 0 added, 3 unchanged"
+
+  @plan-plan-1.15
+  Scenario: gg plan does not ask again about a fix the user rejected, though its item still drifts
+    Given a file "specs/a.md" containing:
+      """
+      # a
+      - 1.1 one thing
+      - 1.2 other
+        in detail
+      - 1.3 two things
+      """
+    And a fake model that replies in turn:
+      | [{"specFile": "specs/a.md", "specNumber": "1.2", "suggestedFix": ""}, {"specFile": "specs/a.md", "specNumber": "1.3", "suggestedFix": "- 1.3 two"}] |
+      | [{"specFile": "specs/a.md", "specNumber": "1.3", "suggestedFix": "- 1.3 two"}]                                                                       |
+    When I run "gg state add specs/a.md 1.1"
+    And I run "gg plan --fix" and press "yn"
+    Then the exit code is 0
+    And stderr is empty
+    And I was prompted with "Accept? (y/n/a)" 2 times
+    And the model was asked 2 times
+    And stdout mentions "Lint: 1 changed, 1 rejected, 1 previously passing (ignored)."
+    When I run "gg state ls"
+    Then stdout mentions "specs/a.md:1.3  added"
+    And stdout mentions "0 modified, 1 added, 1 unchanged"
+
   @plan-plan-2.1
   Scenario: the evals have an eval planning a spec file with no issues
     Then the eval harness has the eval "plan-plan-2.1" "can succesfully plan spec file with no issues"

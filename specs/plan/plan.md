@@ -27,6 +27,7 @@ creates a plan subcommand callable via `gg plan`
 - 1.12 ensures that feature specs all match the format in `../scaffold/feature/feature.tpl`
 - 1.13 generates a bdd from the specs for each spec that no bdd covers
 - 1.14 each bdd links back to the spec it covers via naming convention
+- 1.15 repeats until `gg state ls` lists no added or modified items
 
 ## 2. evals
 - 2.1 can succesfully plan spec file with no issues

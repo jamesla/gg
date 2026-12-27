@@ -23,3 +23,5 @@
 - 1.17 is installable as a nix package
 # herdr
 - 1.18 cli notifies herdr so the gg agent appears with its status in the herdr agent pane
+- 1.19 uses config values from .gg.yaml
+- 1.20 gg commands except init and help refuse to run unless a .gg.yaml is found in the current directory or one of its parents

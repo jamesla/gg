@@ -9,6 +9,7 @@ import { EXIT_FAILURE, EXIT_OK } from "../cli/exit";
 import { GENERATE_PROTECTS } from "../hook/hook";
 import { uncovered } from "../bdd/bdd";
 import { drift } from "../state/lock";
+import type { Thinking } from "../config/config";
 
 /** The generate skill of this project, as gg was built: what `gg generate` runs. */
 export const GENERATE_SKILL: string = generateSkill;
@@ -120,6 +121,8 @@ export interface Options {
   verbose: boolean;
   /** The model the agent thinks with. */
   model: string | undefined;
+  /** How hard the agent thinks. */
+  thinking?: Thinking;
   /** The directory holding the agent's settings, models and credentials. */
   agentDir: string | undefined;
 }
@@ -146,7 +149,7 @@ export async function generate(agent: Agent, root: string, options: Options, out
   }
   const log = new Log(options.verbose, err);
   const report = new Report((text) => text !== "" && out(text));
-  const task = { cwd: root, prompt: instructions(GENERATE_SKILL), model: options.model, agentDir: options.agentDir, protects: GENERATE_PROTECTS };
+  const task = { cwd: root, prompt: instructions(GENERATE_SKILL), model: options.model, thinking: options.thinking, agentDir: options.agentDir, protects: GENERATE_PROTECTS };
   const { failure } = await agent(task, {
     thinking: () => log.activity("thinking"),
     tool: (name, input) => log.tool(name, input),
