@@ -38,6 +38,14 @@ export interface Task {
    * The agent is told why and answers again, up to `CHECK_RETRIES` times.
    */
   check?: (output: string) => string | undefined;
+  /** Asks the agent, every so often while it works, to say how it is getting on. */
+  progress?: Progress;
+}
+
+/** How often, in milliseconds, the agent is asked how it is getting on, and what it is asked. */
+export interface Progress {
+  every: number;
+  ask: string;
 }
 
 /** How many times the agent is asked to answer again when its final message is rejected. */
@@ -142,6 +150,9 @@ async function run(task: Task, watcher: Watcher, output: () => string): Promise<
         failure = stopReason === "error" || stopReason === "aborted" ? (errorMessage ?? `the request was ${stopReason}`) : undefined;
       }
     });
+    // Each time, the agent is told once it is done with its tool calls, before it asks its model again.
+    const { progress } = task;
+    const timer = progress && setInterval(() => void session.steer(progress.ask), progress.every);
     try {
       await session.prompt(prompt, { expandPromptTemplates: false });
       for (let retry = 0; retry < CHECK_RETRIES && failure === undefined; retry++) {
@@ -153,6 +164,7 @@ async function run(task: Task, watcher: Watcher, output: () => string): Promise<
       }
       return failure;
     } finally {
+      clearInterval(timer);
       session.dispose();
     }
   } catch (thrown) {

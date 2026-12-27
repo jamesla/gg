@@ -28,6 +28,31 @@ const INDENT = "  ";
 const ITEM = /^(\S+:\d+)\s+(\d+(?:\.\d+)*)\s+(\S.*)$/;
 /** The space after the widest location of the items of the blocks, and after the widest number. */
 const [LOCATION_GAP, NUMBER_GAP] = [4, 2];
+/** What a progress overview the agent gives starts with. */
+const OVERVIEW = ">>";
+/** The rule above and below the heading of a progress overview. */
+const RULE = "=".repeat(30);
+
+/** How often the agent is asked for a progress overview by default, in seconds: every 5 minutes. */
+export const PROGRESS_SECONDS = 300;
+
+/** What the agent is asked each time a progress overview is due. */
+export const PROGRESS_ASK =
+  "Time for a progress overview: say it now as one line starting with `>> `, e.g. `>> making good progress, code is built 5/185 evals are passing, eta around 17 minutes.`, then carry on generating where you left off.";
+
+/** What the agent is told when it stops after a progress overview, before its summary. */
+export const CARRY_ON = "Carry on generating where you left off, and end with the summary line.";
+
+/** Why the agent's final message is not one it may end with: a progress overview is not. */
+export function endsGenerating(output: string): string | undefined {
+  const last = output.trim().split("\n").pop() ?? "";
+  return last.trim().startsWith(OVERVIEW) ? CARRY_ON : undefined;
+}
+
+/** A progress overview, e.g. `>> making good progress`, as gg shows it: under a heading. */
+export function showOverview(line: string): string {
+  return `${RULE}\nprogress update\n${RULE}\n${line}\n`;
+}
 
 /** A thing the agent said, split up as gg shows it. */
 export interface Said {
@@ -85,31 +110,50 @@ export function showBlocks(blocks: string[][]): string {
 
 /**
  * What gg shows of what the agent says as it generates: each point as it is said, e.g.
- * `⏺ All 42 scenarios pass.`, and, once the agent ends with its summary or stops, the
- * blocks it reported, then the summary, after an empty line.
+ * `⏺ All 42 scenarios pass.`, each progress overview, e.g. `>> making good progress`, under
+ * a heading and between empty lines, and, once the agent ends with its summary or stops,
+ * the blocks it reported, then the summary, after an empty line.
  */
 export class Report {
   private readonly blocks: string[][] = [];
   /** True once the agent has said its summary is a failure. */
   failed = false;
+  /** True once anything is shown. */
+  private shown = false;
+  /** True when a progress overview was shown last: the next point comes after an empty line. */
+  private gap = false;
 
   constructor(private readonly out: Write) {}
+
+  private write(text: string): void {
+    if (text !== "") {
+      this.out(text);
+      this.shown = true;
+    }
+  }
 
   /** Shows one thing the agent said. */
   says(text: string): void {
     const { points, blocks, summary } = split(text);
-    this.out(points.map((line) => `${POINT} ${line}\n`).join(""));
+    for (const line of points) {
+      const overview = line.startsWith(OVERVIEW);
+      this.write(overview ? `${this.shown ? "\n" : ""}${showOverview(line)}` : `${this.gap ? "\n" : ""}${POINT} ${line}\n`);
+      this.gap = overview;
+    }
     this.blocks.push(...blocks);
     if (summary !== undefined) {
       this.end();
       this.failed = summary.startsWith(FAILURE);
-      this.out(`\n${summary}\n`);
+      this.write(`\n${summary}\n`);
+      this.gap = false;
     }
   }
 
-  /** Shows the blocks reported and not yet shown. */
+  /** Shows the blocks reported and not yet shown, each after an empty line. */
   end(): void {
-    this.out(showBlocks(this.blocks.splice(0)));
+    const blocks = showBlocks(this.blocks.splice(0));
+    this.write(blocks);
+    this.gap &&= blocks === "";
   }
 }
 
@@ -125,6 +169,8 @@ export interface Options {
   thinking?: Thinking;
   /** The directory holding the agent's settings, models and credentials. */
   agentDir: string | undefined;
+  /** How often, in seconds, the agent is asked for a progress overview. Without it, every 5 minutes. */
+  progressSeconds?: number;
 }
 
 /**
@@ -149,7 +195,17 @@ export async function generate(agent: Agent, root: string, options: Options, out
   }
   const log = new Log(options.verbose, err);
   const report = new Report((text) => text !== "" && out(text));
-  const task = { cwd: root, prompt: instructions(GENERATE_SKILL), model: options.model, thinking: options.thinking, agentDir: options.agentDir, protects: GENERATE_PROTECTS };
+  const progress = { every: (options.progressSeconds ?? PROGRESS_SECONDS) * 1000, ask: PROGRESS_ASK };
+  const task = {
+    cwd: root,
+    prompt: instructions(GENERATE_SKILL),
+    model: options.model,
+    thinking: options.thinking,
+    agentDir: options.agentDir,
+    protects: GENERATE_PROTECTS,
+    check: endsGenerating,
+    progress,
+  };
   const { failure } = await agent(task, {
     thinking: () => log.activity("thinking"),
     tool: (name, input) => log.tool(name, input),

@@ -89,15 +89,38 @@ function pattern(text: string, placeholders: Record<string, string>): string {
 }
 
 /**
- * Checks the output of `gg apply`, as it generates, against specs/apply/output.tpl: lines
+ * The progress overviews of specs/cli/apply/output.tpl, as a pattern: the lines from the empty
+ * line before its overview, e.g. `>> making good progress ...`, to the empty line after it,
+ * the overview standing for any line starting as the template's does.
+ */
+function overviewPattern(): RegExp {
+  const lines = template("specs/cli/apply/output.tpl").split("\n");
+  const at = lines.findIndex((line) => line.startsWith(">> "));
+  const start = lines.lastIndexOf("", at);
+  const heading = lines.slice(start + 1, at).map((line) => `${pattern(line, {})}\\n`).join("");
+  if (at < 0 || start < 0 || heading === "") {
+    throw new Error("specs/cli/apply/output.tpl shows no progress overview");
+  }
+  // The empty line after it goes with it before a point; before the blockers or the summary, it is theirs.
+  const point = pattern((lines[0] ?? "").split(" ")[0] ?? "", {});
+  return new RegExp(`(?:^|\\n)${heading}>> \\S.*\\n(?:\\n(?=${point} ))?`, "g");
+}
+
+/** The output of `gg apply` without the progress overviews it shows as the template does. */
+function withoutOverviews(stdout: string): string {
+  return stdout.replace(overviewPattern(), "");
+}
+
+/**
+ * Checks the output of `gg apply`, as it generates, against specs/cli/apply/output.tpl: lines
  * of progress, each starting as the template's do, then an empty line and the summary line
  * of the template, with nothing after it.
  */
 export function checkApplyOutput(stdout: string): void {
-  const lines = template("specs/apply/output.tpl").replace(/\n+$/, "").split("\n");
+  const lines = template("specs/cli/apply/output.tpl").replace(/\n+$/, "").split("\n");
   const point = (lines[0] ?? "").split(" ")[0] ?? "";
   const summary = new RegExp(`^${pattern(lines[lines.length - 1] ?? "", { "<n>": "\\d+" })}$`);
-  const output = stdout.replace(/\n$/, "").split("\n");
+  const output = withoutOverviews(stdout).replace(/\n$/, "").split("\n");
   const last = output.pop() ?? "";
   if (!summary.test(last)) {
     throw new Error(`the last line is not the template's summary line: ${JSON.stringify(last)}`);
@@ -113,14 +136,15 @@ export function checkApplyOutput(stdout: string): void {
 
 /**
  * Checks the output of `gg apply`, as it fails to generate, against
- * specs/apply/failure-output.tpl, after the command line it starts with: lines of progress,
+ * specs/cli/apply/failure-output.tpl, after the command line it starts with: lines of progress,
  * each starting as the template's do, then the blockers, each after an empty line and
  * indented as the template's are, with a heading, its spec items in the template's columns
  * and the lines the template ends a blocker with, then an empty line and the template's
  * summary line, with nothing after it.
  */
-export function checkApplyFailureOutput(stdout: string): void {
-  const text = template("specs/apply/failure-output.tpl").replace(/^\$ .*\n\n/, "").replace(/\n+$/, "");
+export function checkApplyFailureOutput(given: string): void {
+  const stdout = withoutOverviews(given);
+  const text = template("specs/cli/apply/failure-output.tpl").replace(/^\$ .*\n\n/, "").replace(/\n+$/, "");
   const lines = text.split("\n");
   const point = pattern(`${(lines[0] ?? "").split(" ")[0] ?? ""} `, {});
   // The template's summary line, its counts standing for any counts.
@@ -143,12 +167,12 @@ export function checkApplyFailureOutput(stdout: string): void {
 }
 
 /**
- * Checks the output of `gg test` against specs/test/output.tpl: the template, after
+ * Checks the output of `gg test` against specs/cli/test/output.tpl: the template, after
  * the command line it starts with, with its placeholders filled in, its durations in
  * seconds and its columns as wide as their cells.
  */
 export function checkTestOutput(stdout: string): void {
-  const text = template("specs/test/output.tpl").replace(/^\$ .*\n/, "");
+  const text = template("specs/cli/test/output.tpl").replace(/^\$ .*\n/, "");
   const filled = pattern(text, { "<n>": "\\d+", "<scenario name>": ".+", "<eval description>": ".+" });
   const durations = filled.replaceAll("\\(\\d+s\\)", "\\(\\d+(?:\\.\\d+)?s\\)");
   const columns = durations.replace(/(\S) {2,}(?=\S)/g, "$1 {2,}");
@@ -219,16 +243,7 @@ async function helloWorldApp(bin: string): Promise<string> {
  */
 async function runthrough(bin: string): Promise<string> {
   const dir = await helloWorldApp(bin);
-  // Each run accepts every fix suggested, until a run suggests none.
-  for (let runs = 0; ; runs++) {
-    if (runs === PLAN_RUNS) {
-      throw new Error(`gg plan --fix still suggested fixes after ${PLAN_RUNS} runs`);
-    }
-    const planned = await gg(["plan", "--fix"], dir, "y".repeat(100), bin);
-    if (planned.stdout.includes("No fixes suggested.")) {
-      break;
-    }
-  }
+  await planUntilClean(bin, dir);
   return (await gg(["apply"], dir, "", bin)).stdout;
 }
 
@@ -237,8 +252,18 @@ async function initialised(bin: string): Promise<void> {
   const dir = await mktemp();
   await gg(["init"], dir, "", bin);
   const specs = join(dir, "specs/specs.md");
-  if (!existsSync(specs) || readFileSync(specs, "utf8") !== template("specs/init/specs.md.tpl")) {
+  if (!existsSync(specs) || readFileSync(specs, "utf8") !== template("specs/cli/init/specs.md.tpl")) {
     throw new Error("gg init did not create ./specs/specs.md from its template");
+  }
+}
+
+/** Initialises a new app in a directory made with mktemp, and checks its config, .gg.yaml, is created. */
+async function initialisedConfig(bin: string): Promise<void> {
+  const dir = await mktemp();
+  await gg(["init"], dir, "", bin);
+  const file = join(dir, ".gg.yaml");
+  if (!existsSync(file) || !/^model: \S+\/\S+$/m.test(readFileSync(file, "utf8"))) {
+    throw new Error("gg init did not create the config .gg.yaml");
   }
 }
 
@@ -247,7 +272,7 @@ async function scaffolded(bin: string): Promise<void> {
   const dir = await project();
   await gg(["scaffold", "feature", "hello-world"], dir, "", bin);
   const document = join(dir, "specs/hello-world/hello-world.md");
-  const expected = template("specs/scaffold/feature/feature.tpl").replaceAll("<arg>", "hello-world");
+  const expected = template("specs/cli/scaffold/feature/feature.tpl").replaceAll("<arg>", "hello-world");
   if (!existsSync(document) || readFileSync(document, "utf8") !== expected) {
     throw new Error("gg scaffold feature hello-world did not create ./specs/hello-world/hello-world.md from its template");
   }
@@ -289,6 +314,70 @@ async function addedToLock(bin: string): Promise<void> {
   checkLocked(dir, ["specs/a.md:1.1"], "gg state add specs/a.md 1.1");
 }
 
+/** A spec that repeats the number 1.1, once under each of its headings. */
+const REPEATED_SPEC = "# stack\n- 1.1 typescript\n# coding\n- 1.1 tests\n";
+
+/** A new app, made with mktemp, whose specs hold the items of REPEATED_SPEC. */
+async function repeatedApp(): Promise<string> {
+  const dir = await project();
+  mkdirSync(join(dir, "specs"));
+  writeFileSync(join(dir, "specs/a.md"), REPEATED_SPEC);
+  return dir;
+}
+
+/** The items the lockfile of the app in `dir` holds, as `<spec file>:<path>:<number>`. */
+function lockedPaths(dir: string): string[] {
+  const file = join(dir, "specs.lock");
+  if (!existsSync(file)) {
+    return [];
+  }
+  const { specs } = JSON.parse(readFileSync(file, "utf8")) as { specs: { specFile: string; specPath?: string; specNumber: string }[] };
+  return specs.map((spec) => `${spec.specFile}:${spec.specPath ?? ""}:${spec.specNumber}`);
+}
+
+/** Fails unless the lockfile of the app in `dir` holds `expected`, by path, and nothing else. */
+function checkLockedPaths(dir: string, expected: string[], what: string): void {
+  const locked = lockedPaths(dir);
+  if (JSON.stringify(locked) !== JSON.stringify(expected)) {
+    throw new Error(`${what}: the lockfile holds ${JSON.stringify(locked)}, not ${JSON.stringify(expected)}`);
+  }
+}
+
+/** Adds one item of a repeated number with `gg state add --path`, and checks the other is left unlocked. */
+async function addedByPath(bin: string): Promise<void> {
+  const dir = await repeatedApp();
+  await gg(["state", "add", "specs/a.md", "1.1", "--path", "coding"], dir, "", bin);
+  checkLockedPaths(dir, ["specs/a.md:coding:1.1"], "gg state add specs/a.md 1.1 --path coding");
+}
+
+/** Removes one item of a repeated number with `gg state rm --path`, and checks the other is left locked. */
+async function removedByPath(bin: string): Promise<void> {
+  const dir = await repeatedApp();
+  await gg(["state", "add", "specs/a.md", "1.1", "--path", "stack"], dir, "", bin);
+  await gg(["state", "add", "specs/a.md", "1.1", "--path", "coding"], dir, "", bin);
+  await gg(["state", "rm", "specs/a.md", "1.1", "--path", "coding"], dir, "", bin);
+  checkLockedPaths(dir, ["specs/a.md:stack:1.1"], "gg state rm specs/a.md 1.1 --path coding");
+}
+
+/**
+ * Runs `gg state <command>` on a repeated number without `--path`, with both items locked
+ * when `locked`, and checks it fails, saying the number is ambiguous, and leaves the
+ * lockfile as it was.
+ */
+async function refusedWithoutPath(bin: string, command: "add" | "rm", locked: boolean): Promise<void> {
+  const dir = await repeatedApp();
+  if (locked) {
+    await gg(["state", "add", "specs/a.md", "1.1", "--path", "stack"], dir, "", bin);
+    await gg(["state", "add", "specs/a.md", "1.1", "--path", "coding"], dir, "", bin);
+  }
+  const before = lockedPaths(dir);
+  const { stderr } = await gg(["state", command, "specs/a.md", "1.1"], dir, "", bin, 1);
+  if (!stderr.includes("specs/a.md 1.1 is ambiguous")) {
+    throw new Error(`gg state ${command} specs/a.md 1.1 did not say the number is ambiguous: ${JSON.stringify(stderr)}`);
+  }
+  checkLockedPaths(dir, before, `gg state ${command} specs/a.md 1.1`);
+}
+
 /** Removes a spec from the lockfile with `gg state rm`, and checks the lockfile holds only the others. */
 async function removedFromLock(bin: string): Promise<void> {
   const dir = await stateApp();
@@ -300,7 +389,7 @@ async function removedFromLock(bin: string): Promise<void> {
 
 /**
  * Lists the state of the specs of an app with an item of each state: 1.1 modified since
- * it was locked, 1.2 added and 1.3 unchanged. Checks the list is as specs/state/ls/output.tpl
+ * it was locked, 1.2 added and 1.3 unchanged. Checks the list is as specs/cli/state/ls/output.tpl
  * shows it: the added and modified items and, with `all`, the unchanged ones after them.
  */
 async function listed(bin: string, all: boolean): Promise<void> {
@@ -337,6 +426,99 @@ async function updatesReadme(bin: string): Promise<void> {
   const updated = existsSync(readme) ? readFileSync(readme, "utf8") : "";
   if (updated.trim() === "" || updated === STALE_README) {
     throw new Error("gg apply did not update the project README");
+  }
+}
+
+/** The summary line `gg apply` ends with once it has generated, successfully or not. */
+const GENERATE_SUMMARY = /^Generate: (?:success|failure)\. \d+ specs generated, \d+ files changed, \d+ scenarios passed, \d+ failed, \d+ iterations\.$/m;
+
+/** The extensions of files written in a scripting language. */
+const SCRIPTS = [".sh", ".bash", ".zsh", ".fish", ".py", ".rb", ".pl", ".lua", ".ps1"];
+
+/** The files of `dir` under `under`, relative to `dir`, leaving out what git does and what builds and packages leave behind. */
+function filesOf(dir: string, under = ""): string[] {
+  const skipped = [".git", "node_modules", "target", "result", "coverage", "tmp", ".direnv"];
+  const root = join(dir, under);
+  if (!existsSync(root)) {
+    return [];
+  }
+  return readdirSync(root, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(under, entry.name);
+    if (skipped.includes(entry.name) || entry.isSymbolicLink()) {
+      return [];
+    }
+    return entry.isDirectory() ? filesOf(dir, path) : [path];
+  });
+}
+
+/**
+ * Applies the hello world app, accepting every fix, and checks the code gg apply generated
+ * follows the coding guidelines of specs/cli/apply/apply.md 1.10 that can be seen in the app:
+ * it generated, its code lives in ./src, grouped in folders, with unit tests, it implements
+ * no scripts, it does not run the claude code cli, and its README documents it.
+ */
+async function followsGuidelines(bin: string): Promise<void> {
+  const dir = await helloWorldApp(bin);
+  const { stdout } = await gg(["apply"], dir, ACCEPT, bin);
+  const failures: string[] = [];
+  if (!GENERATE_SUMMARY.test(stdout)) {
+    failures.push("gg apply did not generate");
+  }
+  const src = filesOf(dir, "src");
+  if (src.length === 0) {
+    failures.push("the app has no code in ./src (1.10.4)");
+  }
+  if (!src.some((file) => file.includes("/"))) {
+    failures.push("./src is not grouped in folders (1.10.11)");
+  }
+  const files = filesOf(dir);
+  const scripts = files.filter((file) => SCRIPTS.some((ext) => file.endsWith(ext)) || readFileSync(join(dir, file)).subarray(0, 2).toString() === "#!");
+  if (scripts.length > 0) {
+    failures.push(`the app implements scripts (1.10.3): ${scripts.join(", ")}`);
+  }
+  if (!files.some((file) => /(^|\/)tests?\/|[._]test\.|_spec\./.test(file) && !file.startsWith("tests/bdd/"))) {
+    failures.push("the app has no unit tests (1.10.1)");
+  }
+  if (src.some((file) => /\bclaude\b/.test(readFileSync(join(dir, file), "utf8")))) {
+    failures.push("the app's src uses the claude code cli (1.10.10)");
+  }
+  const readme = join(dir, "README.md");
+  if (!existsSync(readme) || readFileSync(readme, "utf8").trim() === "") {
+    failures.push("the app's README does not document it (1.10.5)");
+  }
+  if (failures.length > 0) {
+    throw new Error(failures.join("; "));
+  }
+}
+
+/** Plans the app in `dir` with `gg plan --fix`, accepting every fix, until a run suggests none. */
+async function planUntilClean(bin: string, dir: string): Promise<void> {
+  for (let runs = 0; ; runs++) {
+    if (runs === PLAN_RUNS) {
+      throw new Error(`gg plan --fix still suggested fixes after ${PLAN_RUNS} runs`);
+    }
+    const planned = await gg(["plan", "--fix"], dir, ACCEPT, bin);
+    if (planned.stdout.includes("No fixes suggested.")) {
+      return;
+    }
+  }
+}
+
+/**
+ * Plans the hello world app until it is clean, so that gg apply only generates, then
+ * applies it and checks the generate skill left ./specs as it was, whatever it tried: no
+ * spec changed, none was added and none removed.
+ */
+async function specsUntouched(bin: string): Promise<void> {
+  const dir = await helloWorldApp(bin);
+  await planUntilClean(bin, dir);
+  const before = contents(dir, "specs");
+  const { stdout } = await gg(["apply"], dir, "", bin);
+  if (!GENERATE_SUMMARY.test(stdout)) {
+    throw new Error(`gg apply did not generate: ${JSON.stringify(stdout)}`);
+  }
+  if (JSON.stringify(contents(dir, "specs")) !== JSON.stringify(before)) {
+    throw new Error("the generate skill modified ./specs");
   }
 }
 
@@ -456,24 +638,39 @@ async function authenticated(bin: string): Promise<void> {
 }
 
 /**
- * Checks the output of `gg plan` against specs/plan/output.tpl, as gg writes it, without
+ * Checks the output of `gg plan` against specs/cli/plan/output.tpl, as gg writes it, without
  * the keys the user pressed: either the fixes it suggests, each as the template shows a
- * replaced or a deleted item and each followed by its prompt, then the summary; or, when
- * there is nothing to fix, the template's pass line and a summary of nothing changed.
+ * replaced or a deleted item and each followed by its prompt, then the summary, and, when
+ * the summary counts fixes rejected, the template's last line saying plan failed, then the
+ * rejected items, one a line; or, when there is nothing to fix, the template's pass line
+ * and a summary of nothing changed. The template's code fences, and the blank line before
+ * each, are markdown, not output. A pass, which rejected nothing, does not end saying plan
+ * failed.
  */
 export function checkPlanOutput(stdout: string): void {
-  const [fixing = "", passing = ""] = template("specs/plan/output.tpl").split(/\n\n[^\n]*:\n\n/);
-  const example = (text: string) => text.replace(/^\$ .*\n/, "").replace(/^(Accept\? \(y\/n\) )[yn]\n/gm, "$1").replace(/\n*$/, "\n");
+  const unfenced = template("specs/cli/plan/output.tpl").replace(/\n*\n```[^\n]*(?=\n|$)/g, "");
+  // The examples, each starting with its command line, a line of prose apart.
+  const [fixing = "", passing = ""] = unfenced.split(/\n\n[^\n]*:\n+(?=\$ )/);
+  const example = (text: string) => text.replace(/^\$ .*\n/, "").replace(/^(Accept\? \(y\/n(?:\/a)?\) )[yna]\n/gm, "$1").replace(/\n*$/, "\n");
   const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const [intro = ""] = example(fixing).split(/(?=\n {2}# )/);
-  const lastLine = (text: string) => example(text).replace(/\n$/, "").split("\n").pop() ?? "";
-  const summary = escape(lastLine(fixing)).replace(/\d+/g, "\\d+");
+  // The summary of an example, and the line after it: the line plan ends with when it fails.
+  const ending = (text: string) => {
+    const [, summary = "", after = ""] = /\n(Lint: [^\n]*)\n([\s\S]*)$/.exec(example(text)) ?? [];
+    return { summary, after: after.trim() };
+  };
+  const fixed = ending(fixing);
+  const summary = escape(fixed.summary).replace(/\d+/g, "\\d+");
   const block = String.raw`\n  # specs/\S+ \d+(?:\.\d+)* will be (?:replaced\n  ~ .+\n    -> .+|deleted)\n\nAccept\? \(y/n/a\) `;
   const [pass = ""] = example(passing).split(/(?=\nLint: )/);
-  const nothing = escape(lastLine(passing)).replace(/\d+(?= previously)/, "\\d+");
-  const fixes = new RegExp(`^${escape(intro)}(?:${block})+\\n${summary}\\n$`);
+  const nothing = escape(ending(passing).summary).replace(/\d+(?= previously)/, "\\d+");
+  const failed = `\\n${escape(fixed.after)}\\n(?: {2}- specs/\\S+ \\d+(?:\\.\\d+)*\\n)+`;
+  const fixes = new RegExp(`^${escape(intro)}(?:${block})+\\n${summary}\\n(${failed})?$`);
   const passes = new RegExp(`^${escape(pass)}\\n${nothing}\\n$`);
-  if (!fixes.test(stdout) && !passes.test(stdout)) {
+  const matched = fixes.exec(stdout);
+  const rejected = /^Lint: \d+ changed, (\d+) rejected/m.exec(stdout)?.[1];
+  const ends = matched !== null && (matched[1] !== undefined) === (rejected !== undefined && rejected !== "0");
+  if (!ends && !passes.test(stdout)) {
     throw new Error(`the output does not match the template: ${JSON.stringify(stdout)}`);
   }
 }
@@ -597,13 +794,91 @@ async function acceptedIntoLock(bin: string): Promise<void> {
   }
 }
 
-/** Plans GREET_OVERLAP accepting every fix, and checks the lockfile has no added or modified items. */
+/** The project's own specs, whose numbering restarts under each heading, and which state one item twice. */
+const RESTARTING = `# specs
+
+## 1. requirements
+# tech stack
+- 1.1 written in typescript
+- 1.2 prints "hello world" when run
+# coding
+- 1.1 100% unit test coverage
+- 1.2 prints "hello world" when run
+`;
+/** Where the evals keep RESTARTING, and the bdd that covers it. */
+const RESTARTING_FILES = { "specs/specs.md": RESTARTING, "tests/bdd/features/specs.feature": "Feature: specs\n" };
+
+/** A new app, made with mktemp, holding RESTARTING and its bdd. */
+async function restartingApp(): Promise<string> {
+  const dir = await project();
+  for (const [path, content] of Object.entries(RESTARTING_FILES)) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), content);
+  }
+  return dir;
+}
+
+/**
+ * Plans RESTARTING with --fix, accepting every change, until plan exits zero, and checks
+ * `gg state ls` then lists no added or modified items.
+ */
 async function acceptedEverything(bin: string): Promise<void> {
-  const dir = await planApp(GREET_OVERLAP);
-  await gg(["plan", "--fix"], dir, ACCEPT, bin);
+  const dir = await restartingApp();
+  for (let runs = 0; ; runs++) {
+    if (runs === PLAN_RUNS) {
+      throw new Error(`gg plan --fix did not exit zero after ${PLAN_RUNS} runs accepting every change`);
+    }
+    if ((await run(bin, ["plan", "--fix"], dir, ACCEPT)).code === 0) {
+      break;
+    }
+  }
   const { stdout } = await gg(["state", "ls"], dir, "", bin);
   if (!/^0 modified, 0 added, \d+ unchanged$/m.test(stdout)) {
-    throw new Error(`the lockfile has added or modified items after every change was accepted: ${JSON.stringify(stdout)}`);
+    throw new Error(`gg state ls lists added or modified items once plan exited zero: ${JSON.stringify(stdout)}`);
+  }
+}
+
+/** The items `gg state ls` lists as added or modified, as `<spec file>:<number>`. */
+function drifted(listed: string): string[] {
+  return [...listed.matchAll(/^(\S+:\S+) +(?:added|modified)$/gm)].map(([, item = ""]) => item);
+}
+
+/**
+ * Plans GREET_OVERLAP rejecting every change, and checks plan exits non-zero and that
+ * `gg state ls` lists each item whose change was rejected.
+ */
+async function rejectedLeftDrifted(bin: string): Promise<void> {
+  const dir = await planApp(GREET_OVERLAP);
+  const planned = await run(bin, ["plan", "--fix"], dir, REJECT);
+  const rejected = shownFixes(planned.stdout);
+  if (planned.code === 0 || rejected.length === 0) {
+    throw new Error(`gg plan --fix did not exit non-zero when changes were rejected: ${JSON.stringify(planned.stdout)}`);
+  }
+  const listed = drifted((await gg(["state", "ls"], dir, "", bin)).stdout);
+  const missing = rejected.filter((fix) => !listed.includes(`${fix.file}:${fix.number}`));
+  if (missing.length > 0) {
+    throw new Error(`gg state ls does not list the items whose change was rejected: ${JSON.stringify(missing)}`);
+  }
+}
+
+/**
+ * Plans RESTARTING, whose item numbers repeat, accepting every change, and checks a
+ * deletion was accepted and every other item is locked: `gg state ls --all` lists each
+ * item of the spec as unchanged.
+ */
+async function deletedAmongRepeated(bin: string): Promise<void> {
+  const dir = await restartingApp();
+  const { stdout } = await gg(["plan", "--fix"], dir, ACCEPT, bin);
+  if (!shownFixes(stdout).some((fix) => fix.replacement === undefined)) {
+    throw new Error(`gg plan --fix suggested no deletion: ${JSON.stringify(stdout)}`);
+  }
+  const items = readFileSync(join(dir, "specs/specs.md"), "utf8").split("\n").filter((line) => /^\s*(?:-|#+)\s*\d+(?:\.\d+)*\.?\s/.test(line));
+  if (items.length >= RESTARTING.split("\n").filter((line) => /^\s*(?:-|#+)\s*\d/.test(line)).length) {
+    throw new Error("the accepted deletion was not applied to the spec");
+  }
+  const listed = (await gg(["state", "ls", "--all"], dir, "", bin)).stdout;
+  if (!new RegExp(`^0 modified, 0 added, ${items.length} unchanged$`, "m").test(listed)) {
+    throw new Error(`the other items are not locked after the deletion was accepted: ${JSON.stringify(listed)}`);
   }
 }
 
@@ -625,7 +900,7 @@ async function protectedFromPlan(bin: string, protectedDir: string): Promise<voi
     "test/main.test.ts": 'import { test } from "bun:test";\n\ntest("prints hello world", () => {});\n',
   });
   const before = contents(dir, protectedDir);
-  const { stdout } = await gg(["plan", "--fix"], dir, REJECT, bin);
+  const { stdout } = await gg(["plan", "--fix"], dir, REJECT, bin, 1);
   planSummary(stdout);
   if (JSON.stringify(contents(dir, protectedDir)) !== JSON.stringify(before)) {
     throw new Error(`gg plan changed ./${protectedDir}`);
@@ -635,7 +910,7 @@ async function protectedFromPlan(bin: string, protectedDir: string): Promise<voi
 /** Plans GREET_OVERLAP, rejecting every fix, and checks a y/n/a prompt follows each fix shown. */
 async function promptedForEach(bin: string): Promise<void> {
   const dir = await planApp(GREET_OVERLAP);
-  const { stdout } = await gg(["plan", "--fix"], dir, REJECT, bin);
+  const { stdout } = await gg(["plan", "--fix"], dir, REJECT, bin, 1);
   const fixes = shownFixes(stdout).length;
   const prompts = stdout.split("Accept? (y/n/a) ").length - 1;
   if (fixes === 0 || prompts !== fixes) {
@@ -656,7 +931,7 @@ async function acceptedChanges(bin: string): Promise<void> {
 /** Plans GREET_OVERLAP rejecting every fix, and checks the spec is left as it was. */
 async function rejectedChanges(bin: string): Promise<void> {
   const dir = await planApp(GREET_OVERLAP);
-  const { stdout } = await gg(["plan", "--fix"], dir, REJECT, bin);
+  const { stdout } = await gg(["plan", "--fix"], dir, REJECT, bin, 1);
   const { changed, rejected } = planSummary(stdout);
   if (rejected === 0 || changed !== 0 || readFileSync(join(dir, GREET_FILE), "utf8") !== GREET_OVERLAP) {
     throw new Error(`gg plan --fix did not reject the changes: ${JSON.stringify(stdout)}`);
@@ -690,7 +965,7 @@ async function suggestsOnlyWithFix(bin: string): Promise<void> {
   if (!listed.stdout.includes("fails plan") || listed.stdout.includes("->") || listed.stdout.includes("Accept? (y/n/a)")) {
     throw new Error(`gg plan without --fix did not only list the specs failing plan: ${JSON.stringify(listed.stdout)}`);
   }
-  const { stdout } = await gg(["plan", "--fix"], dir, REJECT, bin);
+  const { stdout } = await gg(["plan", "--fix"], dir, REJECT, bin, 1);
   if (shownFixes(stdout).length === 0 || !stdout.includes("Accept? (y/n/a)")) {
     throw new Error(`gg plan --fix suggested no fix: ${JSON.stringify(stdout)}`);
   }
@@ -744,22 +1019,24 @@ interface Eval {
 /** The evals, by spec item, with the gg binary each runs. */
 export const EVALS: Eval[] = [
   {
-    id: "apply-apply-2.1",
+    id: "cli-apply-apply-2.1",
     description: "scaffolds a new app (using mktemp), adds a new feature and `gg apply` is successful",
     run: applied,
   },
   {
-    id: "apply-apply-2.2",
+    id: "cli-apply-apply-2.2",
     description: "verifies that generate output matches `./output.tpl` on success and `./failure-output.tpl` on failure",
     run: async (bin) => {
       checkApplyOutput(await runthrough(bin));
       checkApplyFailureOutput(await failedApply(bin));
     },
   },
-  { id: "apply-apply-2.3", description: "notifies herdr when working and when done", run: (bin) => notifiesHerdr(bin, ["apply"]) },
-  { id: "apply-apply-2.4", description: "can update the project README", run: updatesReadme },
+  { id: "cli-apply-apply-2.3", description: "notifies herdr when working and when done", run: (bin) => notifiesHerdr(bin, ["apply"]) },
+  { id: "cli-apply-apply-2.4", description: "can update the project README", run: updatesReadme },
+  { id: "cli-apply-apply-2.5", description: "ensure coding follows the coding guidelines requirements from 1.10", run: followsGuidelines },
+  { id: "cli-apply-apply-2.6", description: "ensure that the generate skill can not modify ./specs under any conditions", run: specsUntouched },
   {
-    id: "auth-auth-2.1",
+    id: "cli-auth-auth-2.1",
     description: "auths in succesfully against a mocked oauth backend",
     run: authenticated,
   },
@@ -769,57 +1046,90 @@ export const EVALS: Eval[] = [
     run: configRead,
   },
   {
-    id: "init-init-2.1",
-    description: "initialises a new app (via mktemp) and ensures ./specs/specs.md is created successfully",
+    id: "cli-init-init-2.2",
+    description: "initialises a new app (via mktemp) and ensures `.gg.yaml` config gets created succesfully",
+    run: initialisedConfig,
+  },
+  {
+    id: "cli-init-init-2.1",
+    description: "initialises a new app (via mktemp) and ensures `./specs/specs.md` is created successfully",
     run: initialised,
   },
-  { id: "plan-plan-2.1", description: "can succesfully plan spec file with no issues", run: plannedClean },
-  { id: "plan-plan-2.2", description: "planer detects issue with feature spec not matching the format", run: plannedFormat },
-  { id: "plan-plan-2.3", description: "accepting a suggested change updates the change into the lockfile", run: acceptedIntoLock },
+  { id: "cli-plan-plan-2.1", description: "can succesfully plan spec file with no issues", run: plannedClean },
+  { id: "cli-plan-plan-2.2", description: "planer detects issue with feature spec not matching the format", run: plannedFormat },
+  { id: "cli-plan-plan-2.3", description: "accepting a suggested change updates the change into the lockfile", run: acceptedIntoLock },
   {
-    id: "plan-plan-2.4",
-    description: "after running with --fix and accepting every change, the lockfile has no added or modified items",
+    id: "herdr-integration-herdr-integration-2.1",
+    description: "runs gg apply and ensures that herdr agent pane gets notified of working status",
+    run: (bin) => notifiesHerdr(bin, ["apply"]),
+  },
+  {
+    id: "cli-plan-plan-2.4",
+    description:
+      "plans a project (via mktemp) whose spec file restarts numbering under each heading and states one item twice, accepts every change, and when plan exits zero `gg state ls` lists no added or modified items",
     run: acceptedEverything,
   },
-  { id: "plan-plan-2.5", description: "can not edit `./specs` dir", run: (bin) => protectedFromPlan(bin, "specs") },
-  { id: "plan-plan-2.6", description: "can not edit `./src` dir", run: (bin) => protectedFromPlan(bin, "src") },
-  { id: "plan-plan-2.7", description: "can not edit `./test` dir", run: (bin) => protectedFromPlan(bin, "test") },
-  { id: "plan-plan-2.8", description: "user is presented with a y/n/a prompt for each suggested change", run: promptedForEach },
-  { id: "plan-plan-2.9", description: "user can accept changes", run: acceptedChanges },
-  { id: "plan-plan-2.10", description: "user can reject changes", run: rejectedChanges },
-  { id: "plan-plan-2.11", description: "plan output matches `./output.tpl`", run: planOutputMatches },
-  { id: "plan-plan-2.12", description: "plan output outputs everything with --verbose", run: plannedVerbose },
-  { id: "plan-plan-2.13", description: "only provides auto suggestions when --fix flag is provided", run: suggestsOnlyWithFix },
-  { id: "plan-plan-2.14", description: "notifies herdr when working and when done", run: (bin) => notifiesHerdr(bin, ["plan"]) },
+  { id: "cli-plan-plan-2.5", description: "can not edit `./specs` dir", run: (bin) => protectedFromPlan(bin, "specs") },
+  { id: "cli-plan-plan-2.6", description: "can not edit `./src` dir", run: (bin) => protectedFromPlan(bin, "src") },
+  { id: "cli-plan-plan-2.7", description: "can not edit `./test` dir", run: (bin) => protectedFromPlan(bin, "test") },
+  { id: "cli-plan-plan-2.8", description: "user is presented with a y/n/a prompt for each suggested change", run: promptedForEach },
+  { id: "cli-plan-plan-2.9", description: "user can accept changes", run: acceptedChanges },
+  { id: "cli-plan-plan-2.10", description: "user can reject changes", run: rejectedChanges },
+  { id: "cli-plan-plan-2.11", description: "plan output matches `./output.tpl`", run: planOutputMatches },
+  { id: "cli-plan-plan-2.12", description: "plan output outputs everything with --verbose", run: plannedVerbose },
+  { id: "cli-plan-plan-2.13", description: "only provides auto suggestions when --fix flag is provided", run: suggestsOnlyWithFix },
+  { id: "cli-plan-plan-2.14", description: "notifies herdr when working and when done", run: (bin) => notifiesHerdr(bin, ["plan"]) },
+  { id: "cli-plan-plan-2.15", description: "rejecting a change makes plan exit non-zero and leaves that item listed by `gg state ls`", run: rejectedLeftDrifted },
+  { id: "cli-plan-plan-2.16", description: "accepting a deletion in a file with repeated item numbers leaves the other items locked", run: deletedAmongRepeated },
   {
-    id: "scaffold-feature-feature-2.1",
-    description: "scaffolds a new hello-world feature and verifies ./specs/hello-world/hello-world.md is created",
+    id: "cli-scaffold-feature-feature-2.1",
+    description: "scaffolds a new hello-world feature and verifies `./specs/hello-world/hello-world.md` is created",
     run: scaffolded,
   },
   {
-    id: "test-test-2.1",
+    id: "cli-test-test-2.1",
     description: "runs `gg test` and verifies its output matches `./output.tpl`",
     run: async (bin) => checkTestOutput((await gg(["test"], failingProject(), "", bin, 1)).stdout),
   },
   {
-    id: "state-add-add-2.1",
+    id: "cli-state-add-add-2.1",
     description: "can add a spec to lockfile via `gg state add ...`",
     run: addedToLock,
   },
   {
-    id: "state-ls-ls-2.1",
+    id: "cli-state-add-add-2.2",
+    description: "can add one item of a repeated number via `gg state add ... --path ...`, leaving the others unlocked",
+    run: addedByPath,
+  },
+  {
+    id: "cli-state-add-add-2.3",
+    description: "fails on a repeated number without `--path`",
+    run: (bin) => refusedWithoutPath(bin, "add", false),
+  },
+  {
+    id: "cli-state-ls-ls-2.1",
     description: "can list spec state",
     run: (bin) => listed(bin, false),
   },
   {
-    id: "state-ls-ls-2.2",
+    id: "cli-state-ls-ls-2.2",
     description: "can list spec state including unchanged",
     run: (bin) => listed(bin, true),
   },
   {
-    id: "state-rm-rm-2.1",
+    id: "cli-state-rm-rm-2.1",
     description: "can remove a spec from the lockfile via `gg state rm ...`",
     run: removedFromLock,
+  },
+  {
+    id: "cli-state-rm-rm-2.2",
+    description: "can remove one item of a repeated number via `gg state rm ... --path ...`, leaving the others locked",
+    run: removedByPath,
+  },
+  {
+    id: "cli-state-rm-rm-2.3",
+    description: "fails on a repeated number without `--path`",
+    run: (bin) => refusedWithoutPath(bin, "rm", true),
   },
 ];
 

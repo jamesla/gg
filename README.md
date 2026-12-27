@@ -149,21 +149,21 @@ brief summary of what hello-world does
 - **evals** say how to check it end to end.
 - **options** list its flags.
 
-An item is identified by its file and number, for example `specs/hello-world/hello-world.md:1.1`. Items can be nested (`1.2.1`). A spec can point at a template file next to it, such as `./output.tpl`, to pin down exact output.
+An item is identified by its file, the headings and parent items it sits under, and its number, for example `specs/hello-world/hello-world.md:1.1` under `hello-world > 1. requirements`. Items can be nested (`1.2.1`), and numbering may restart under each heading: two items of the same number under different headings are different items. A spec can point at a template file next to it, such as `./output.tpl`, to pin down exact output.
 
 ### Commands
 
 | Command | What it does |
 | --- | --- |
-| `gg init` | Initialises a project: creates `specs/specs.md`, scaffolds `specs/board/board.md`, a working example of a feature spec: the simplest possible trello board, and creates the config `.gg.yaml`. |
+| `gg init` | Initialises a project: creates `specs/specs.md`, scaffolds `specs/board/board.md`, a working example of a feature spec: the simplest possible trello board, when it creates the specs directory, and creates the config `.gg.yaml`. In a project that already has some of these, it creates only the missing ones. |
 | `gg scaffold feature <name>` | Creates `specs/<name>/<name>.md` from the feature template. Use `/` in the name for parent directories. |
 | `gg plan` | Checks the spec items that drifted from the lockfile, again until only the items whose fix was rejected drift, then writes a bdd for each spec no bdd covers. |
-| `gg apply` | Runs `gg plan --fix` if specs were added or modified, then generates `src`, runs the tests until they pass and builds the app. |
+| `gg apply` | Runs `gg plan --fix` if specs were added or modified, then generates `src`, runs the tests until they pass and builds the app. Stops without generating when plan fails, unless `--force` is given. |
 | `gg generate` | Runs only the generate step of `gg apply`. |
-| `gg test` | Runs the unit tests, bdds and evals, streaming progress, then prints a results table and a summary. |
+| `gg test` | Runs the unit tests, bdds and evals, streaming progress, then prints a results table and a summary. Deletes the temporary files the tests create once they complete. |
 | `gg state ls` | Lists the added and modified spec items, then a summary. |
-| `gg state add <spec-file> <spec-number>` | Records an item in the lockfile as it is now. |
-| `gg state rm <spec-file> <spec-number>` | Removes an item from the lockfile. |
+| `gg state add <spec-file> <spec-number>` | Records an item in the lockfile as it is now, changing only that item. |
+| `gg state rm <spec-file> <spec-number>` | Removes an item from the lockfile, changing only that item. |
 | `gg auth` | Signs in to an Anthropic subscription plan and stores the credentials for gg's agent. |
 | `gg skills install` | Installs gg's own skill so other agents can use the CLI. |
 
@@ -173,20 +173,45 @@ Flags:
 | --- | --- | --- |
 | `gg plan` | `--fix` | Suggests fixes and prompts for each: `y` accepts it, `n` rejects it, `a` accepts it and every fix after it. Accepted fixes are applied to the spec. |
 | `gg plan` | `--verbose` | Logs everything the agent says, does and thinks. |
-| `gg apply` | `--force` | Generates even if plan changes are outstanding. |
+| `gg apply` | `--force` | Generates even if plan fails or plan changes are outstanding. |
 | `gg apply` | `--verbose` | Logs everything the agent does and thinks. |
 | `gg generate` | `--force` | Generates even if specs were added or modified since they passed plan. |
 | `gg generate` | `--verbose` | Logs everything the agent does and thinks. |
 | `gg test` | `--unit`, `--bdd`, `--evals` | Runs only that suite. |
 | `gg state ls` | `--all` | Also lists unchanged items. |
+| `gg state add`, `gg state rm` | `--path <path>` | Says which item it is when its file repeats its number: the headings and parent items it sits under, joined with `>`, e.g. `'tech stack > 1.2'`. Without it, a repeated number is refused. |
 
 Every command accepts `--help`.
 
 Every command except `gg init` and `--help` refuses to run, and exits non-zero, unless a `.gg.yaml` is found in the current directory or one of its parents: run `gg init` to start a project.
 
-`gg plan` checks each drifted item for contradictions and overlaps with the other specs, for wording that can be simplified, and for feature files that do not follow the template. `gg apply` and `gg generate` refuse to run while any spec is missing a bdd. The generate agent may write anywhere in the project, including `README.md`, except `specs/`.
+`gg plan` checks each drifted item for contradictions and overlaps with the other specs, for wording that can be simplified, and for feature files that do not follow the template. The plan skill lists the drifted items with the gg that runs it, which gg names in `GG_BIN`, and identifies an item whose number its file repeats by its path, so a fix is applied only to that item. A rejected fix leaves its item drifted for you to edit by hand: plan then ends by naming each rejected item and exits non-zero, as it does whenever `gg state ls` still lists added or modified items:
 
-While it generates, `gg apply` shows one progress line per message of the agent, then the summary. When generating fails, it shows each blocker after the progress lines, then the failure summary, and exits non-zero:
+```
+Lint: 1 changed, 1 rejected, 12 previously passing (ignored).
+
+Plan failed. Edit the rejected specs, then run gg plan again:
+  - specs/hello-world/hello-world.md 2.3
+```
+
+`gg apply` and `gg generate` refuse to run while any spec is missing a bdd. The generate agent may write anywhere in the project, including `README.md`, except `specs/`.
+
+While it generates, `gg apply` shows one progress line per message of the agent, then the summary. Every 5 minutes it asks the agent for a progress overview, which it shows between the progress lines:
+
+```
+⏺ Unit tests pass, so the generated src and bdds match the specs.
+
+==============================
+progress update
+==============================
+>> making good progress, code is built 5/185 evals are passing, eta around 17 minutes.
+
+⏺ All 42 scenarios pass.
+
+Generate: success. 1 specs generated, 3 files changed, 42 scenarios passed, 0 failed, 2 iterations.
+```
+
+When generating fails, it shows each blocker after the progress lines, then the failure summary, and exits non-zero:
 
 ```
 ⏺ The same failure survived three attempts, so I'm stopping.
@@ -202,7 +227,7 @@ Generate: failure. 1 specs generated, 3 files changed, 41 scenarios passed, 2 fa
 
 ### Spec state
 
-`specs.lock` lists every spec item that has passed plan, with a hash of its text. Commit it.
+`specs.lock` lists every spec item that has passed plan, by its file (`specFile`), the headings and parent items it sits under (`specPath`) and its number (`specNumber`), with a hash of its text (`specHash`). Commit it.
 
 ```
 $ gg state ls
@@ -217,7 +242,7 @@ specs/hello-world/hello-world.md:2.1  modified
 - **modified**: the item's text no longer matches its hash.
 - **unchanged**: the item matches the lockfile and is not checked again.
 
-`gg plan --fix` updates the lockfile for you. An accepted fix can make other items drift, such as one it adds, so plan checks the drifted items again, round after round, until `gg state ls` lists none but the items whose fix you rejected. `gg state add` and `gg state rm` are there for doing it by hand, and none of the `gg state` commands use a model.
+`gg plan --fix` updates the lockfile for you. An accepted fix can make other items drift, such as one it adds, so plan checks the drifted items again, round after round, until `gg state ls` lists none but the items whose fix you rejected. `gg state add` and `gg state rm` are there for doing it by hand, and none of the `gg state` commands use a model. A lockfile written before items had a `specPath` still works: each of its entries stands for the items of its file and number, and gets their path the next time the lockfile is written.
 
 ### Configuration
 
@@ -250,6 +275,8 @@ gg is also configured through environment variables, which win over `.gg.yaml`:
 | --- | --- |
 | `GG_MODEL` | The model gg's agent uses, as `<provider>/<id>`. Overrides `model` in `.gg.yaml`. |
 | `PI_CODING_AGENT_DIR` | Directory holding the agent's settings, models and credentials. |
+| `GG_PROGRESS_INTERVAL` | How often, in seconds, `gg apply` and `gg generate` ask the agent for a progress overview. Defaults to 300, every 5 minutes. |
+| `GG_BIN` | Set by `gg plan` to the running gg binary, which the plan skill lists the drifted specs with. |
 
 When gg runs in a herdr pane, `gg plan`, `gg apply` and `gg generate` report to herdr, through the `HERDR_ENV`, `HERDR_PANE_ID` and `HERDR_BIN_PATH` variables herdr sets, so gg appears in herdr's agent pane as working while it runs and done once it has. Outside herdr nothing is reported.
 

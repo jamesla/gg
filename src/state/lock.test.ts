@@ -67,7 +67,7 @@ test("snapshot reads every spec file in order", () => {
 test("save writes the lockfile", () => {
   const root = tempDir();
   expect(save(root, items("specs/a.md", "- 1.1 abc\n"))).toBeUndefined();
-  const specs = [{ specFile: "specs/a.md", specHash: hash(["- 1.1 abc"]), specNumber: "1.1" }];
+  const specs = [{ specFile: "specs/a.md", specHash: hash(["- 1.1 abc"]), specNumber: "1.1", specPath: "" }];
   expect(JSON.parse(readFileSync(join(root, FILE), "utf8"))).toEqual({ specs });
   expect(save(root, [])).toBeUndefined();
   expect(readFileSync(join(root, FILE), "utf8")).toBe('{\n  "specs": []\n}\n');
@@ -175,4 +175,43 @@ test("items are ordered by file, then by number, part by part", () => {
   expect(order(item("1"), item("1"))).toBe(0);
   expect(order(item("2", "a"), item("1", "b"))).toBeLessThan(0);
   expect(order(item("1", "b"), item("2", "a"))).toBeGreaterThan(0);
+});
+
+/** A spec whose numbering restarts under each heading. */
+const RESTARTING = "# tech stack\n- 1.1 typescript\n- 1.2 one thing\n# coding\n- 1.1 tests\n- 1.2 one thing\n";
+
+test("an item is identified by its file, the headings and parent items it sits under, and its number", () => {
+  const root = project(RESTARTING);
+  expect(snapshot(root).map((item) => `${item.path} ${item.number}`)).toEqual(["tech stack 1.1", "tech stack 1.2", "coding 1.1", "coding 1.2"]);
+  expect(add(root, "specs/a.md", "1.2", "coding")).toBeUndefined();
+  expect(entries(root)).toEqual([{ file: "specs/a.md", path: "coding", number: "1.2", hash: hash(["- 1.2 one thing"]) }]);
+  expect(JSON.parse(read(join(root, FILE)) ?? "").specs[0].specPath).toBe("coding");
+  expect(ls(root, false)).toContain("specs/a.md:1.2  added\n");
+  expect(ls(root, true)).toContain("specs/a.md:1.2  unchanged\n");
+  expect(locked(root)).toBe(1);
+});
+
+test("add and rm change only the one item identified, and need its path when its number repeats", () => {
+  const root = project(RESTARTING);
+  const ambiguous = 'specs/a.md 1.1 is ambiguous: give its path with --path, one of: "tech stack", "coding"';
+  expect(add(root, "specs/a.md", "1.1")).toBe(ambiguous);
+  expect(add(root, "specs/a.md", "1.1", "nowhere")).toBe("specs/a.md 1.1 (nowhere) is not in the specs");
+  for (const path of ["tech stack", "coding"]) {
+    expect(add(root, "specs/a.md", "1.1", path)).toBeUndefined();
+  }
+  expect(rm(root, "specs/a.md", "1.1")).toBe(ambiguous.replace("the specs", "specs.lock"));
+  expect(rm(root, "specs/a.md", "1.1", "Coding")).toBeUndefined();
+  expect(entries(root).map((item) => `${item.path} ${item.number}`)).toEqual(["tech stack 1.1"]);
+  expect(rm(root, "specs/a.md", "1.1", "coding")).toBe("specs/a.md 1.1 (coding) is not in specs.lock");
+});
+
+test("an entry a lockfile holds without a path stands for the items of its file and number", () => {
+  const root = project(RESTARTING);
+  const legacy = (number: string, text: string) => ({ specFile: "specs/a.md", specNumber: number, specHash: hash([text]) });
+  writeFileSync(join(root, FILE), JSON.stringify({ specs: [legacy("1.2", "- 1.2 one thing"), legacy("3", "- 3 gone"), { ...legacy("1.1", "x"), specPath: 1 }] }));
+  expect(entries(root).map((item) => `${item.path} ${item.number}`)).toEqual(["tech stack 1.2", "coding 1.2", "undefined 3"]);
+  // The item of tech stack holds the heading that follows it, so only that of coding is as the entry holds it.
+  expect(locked(root)).toBe(1);
+  expect(rm(root, "specs/a.md", "3")).toBeUndefined();
+  expect(JSON.parse(read(join(root, FILE)) ?? "").specs.map((spec: { specPath: string }) => spec.specPath)).toEqual(["tech stack", "coding"]);
 });

@@ -58,7 +58,7 @@
       ],
       "expected_output": "[] — every item of specs/a.md is in specs.lock with the hash of its current text, so nothing is checked, even though item 1.2 repeats item 1.1.",
       "assertions": [
-        "Runs `result/bin/gg state ls` before reading the specs",
+        "Runs `\"${GG_BIN:-result/bin/gg}\" state ls` before reading the specs",
         "The output is exactly an empty JSON array",
         "Does not write specs.lock"
       ]

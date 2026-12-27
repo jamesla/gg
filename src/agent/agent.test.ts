@@ -89,6 +89,22 @@ test("the agent answers again only so many times", async () => {
   expect(ran.requests).toHaveLength(1 + CHECK_RETRIES);
 });
 
+test("the agent is asked how it is getting on as often as its task says, as it works", async () => {
+  const runs = (command: string) => [{ type: "tool" as const, name: "bash", input: { command } }];
+  const progress = { every: 400, ask: "how is it going?" };
+  const ran = await run({ replies: [runs("sleep 0.6"), says(">> going well"), says("never said")] }, { task: { progress } });
+  expect(ran.failure).toBeUndefined();
+  expect(ran.output).toBe(">> going well");
+  expect(ran.requests).toHaveLength(2);
+  expect(JSON.stringify(ran.requests[1].messages)).toContain("how is it going?");
+});
+
+test("the agent is not asked how it is getting on once it is done", async () => {
+  const ran = await run({ replies: [says("done")] }, { task: { progress: { every: 50, ask: "how is it going?" } } });
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(ran.requests).toHaveLength(1);
+});
+
 test("the instructions of a skill are its file without the frontmatter", () => {
   expect(instructions("---\nname: a\ndescription: b\n---\n\n# a\n\ndo it\n")).toBe("# a\n\ndo it");
   expect(instructions("# a\n---\nb\n---\n")).toBe("# a\n---\nb\n---");

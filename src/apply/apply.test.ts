@@ -90,3 +90,10 @@ test("apply does not generate when plan fails", async () => {
   expect(ran).toEqual({ code: 1, out: "", err: "gg: failed to plan: boom\n" });
   expect(agent.tasks.map((task) => task.prompt)).not.toContain(instructions(GENERATE_SKILL));
 });
+
+test("apply --force generates even when plan fails", async () => {
+  const agent = agentEnding({ failure: "boom" }, { failure: "boom" }, { failure: "boom" }, { output: "done" });
+  const ran = await run(agent, project(), "", { force: true });
+  expect(ran).toEqual({ code: 0, out: "⏺ done\n", err: "gg: failed to plan: boom\n" });
+  expect(agent.tasks.map((task) => task.prompt)).toEqual([planPrompt(), planPrompt(), planPrompt(), instructions(GENERATE_SKILL)]);
+});

@@ -1,9 +1,10 @@
 // `gg test`: the project's test harness. It runs its unit tests, bdds and evals, each as
 // the project's stack runs them, streaming a progress line as each suite starts and ends,
 // as each bdd feature and each eval ends, then shows one table of their results, what
-// failed in each, then a summary.
+// failed in each, then a summary. The suites keep their temporary files in a directory of
+// the run, which is deleted once they complete.
 
-import { readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
@@ -29,6 +30,21 @@ export type Clock = () => number;
 
 /** How often gg test reads what cucumber has reported so far, in milliseconds. */
 const POLL_MS = 100;
+
+/**
+ * Where the suites of a run keep their temporary files: the directory the variables name,
+ * which programs make their temporary files in.
+ */
+interface Temp {
+  dir: string;
+  env: Record<string, string>;
+}
+
+/** A new directory for the temporary files of a run of the suites. */
+function tempOf(): Temp {
+  const dir = mkdtempSync(join(tmpdir(), "gg-test-"));
+  return { dir, env: { TMPDIR: dir, TMP: dir, TEMP: dir } };
+}
 
 /** A command line, as gg shows it. */
 function shown(command: string, args: string[]): string {
@@ -239,8 +255,8 @@ export class EvalsProgress {
 }
 
 /** Runs cucumber, following the messages it reports, as it reports them, from the file it writes them to. */
-async function runBdds(root: string, run: Run, say: Say, now: Clock): Promise<Result> {
-  const report = join(tmpdir(), `gg-test-${process.pid}-${Date.now()}.ndjson`);
+async function runBdds(root: string, run: Run, say: Say, now: Clock, temp: Temp): Promise<Result> {
+  const report = join(temp.dir, "cucumber.ndjson");
   const args = ["x", "cucumber-js", "--format", `message:${report}`];
   const followed = new BddProgress(say, now);
   const feed = lineFeed((line) => followed.message(line));
@@ -257,30 +273,29 @@ async function runBdds(root: string, run: Run, say: Say, now: Clock): Promise<Re
     read = bytes.length;
   };
   const timer = setInterval(poll, POLL_MS);
-  const ran = await run("bun", args, root);
+  const ran = await run("bun", args, root, undefined, temp.env);
   clearInterval(timer);
   poll();
   feed("\n");
   followed.end();
-  rmSync(report, { force: true });
   return ended(followed.result, ran, "bun", args);
 }
 
 /** Runs a suite of the project in `root`, as the project's stack runs it, showing its progress. */
-async function runSuite(suite: Suite, root: string, run: Run, say: Say, now: Clock): Promise<Result> {
+async function runSuite(suite: Suite, root: string, run: Run, say: Say, now: Clock, temp: Temp): Promise<Result> {
   if (suite === "unit") {
     say("running");
     const args = ["test"];
-    const ran = await run("bun", args, root);
+    const ran = await run("bun", args, root, undefined, temp.env);
     return ended(unitResult(ran), ran, "bun", args);
   }
   if (suite === "bdd") {
-    return runBdds(root, run, say, now);
+    return runBdds(root, run, say, now, temp);
   }
   const args = ["src/test/evals.ts"];
   const followed = new EvalsProgress(say, now);
   const feed = lineFeed((line) => followed.line(line));
-  const ran = await run("bun", args, root, feed);
+  const ran = await run("bun", args, root, feed, temp.env);
   feed("\n");
   followed.end();
   return ended(evalsResult(ran), ran, "bun", args);
@@ -317,18 +332,24 @@ export function report(results: Result[]): string {
 
 /**
  * Runs the suites `only` names, or every suite when it names none, of the project in
- * `root`, streaming their progress, then shows their results. Returns the exit code:
- * failure unless every suite passed.
+ * `root`, streaming their progress, then shows their results. The temporary files the
+ * suites create are deleted once they complete. Returns the exit code: failure unless
+ * every suite passed.
  */
 export async function test(run: Run, root: string, only: Suite[], out: Write, now: Clock = Date.now): Promise<number> {
   const results: Result[] = [];
   out("\n");
-  for (const suite of SUITES.filter((suite) => only.length === 0 || only.includes(suite))) {
-    const say = progress(suite, out);
-    const start = now();
-    const result = await runSuite(suite, root, run, say, now);
-    say(`${(passed(result) ? "passed" : "failed").padEnd(8)}${result.passed} passed, ${result.failed} failed (${seconds(now, start)})`);
-    results.push(result);
+  const temp = tempOf();
+  try {
+    for (const suite of SUITES.filter((suite) => only.length === 0 || only.includes(suite))) {
+      const say = progress(suite, out);
+      const start = now();
+      const result = await runSuite(suite, root, run, say, now, temp);
+      say(`${(passed(result) ? "passed" : "failed").padEnd(8)}${result.passed} passed, ${result.failed} failed (${seconds(now, start)})`);
+      results.push(result);
+    }
+  } finally {
+    rmSync(temp.dir, { recursive: true, force: true });
   }
   out(report(results));
   return results.every(passed) ? EXIT_OK : EXIT_FAILURE;

@@ -93,7 +93,7 @@ interface World {
 }
 
 interface Lockfile {
-  specs: { specFile: string; specNumber: string; specHash: string }[];
+  specs: { specFile: string; specPath?: string; specNumber: string; specHash: string }[];
 }
 
 After(async function (this: World) {
@@ -278,6 +278,13 @@ Given("a fake model that says {string} then waits before saying {string}", async
   const released = new Promise<void>((resolve) => (this.release = resolve));
   const reply: Block[] = [{ type: "text", text: first }, { type: "tool", name: "bash", input: { command: "true" } }];
   await fakeModel(this, { replies: [reply, [{ type: "text", text: second }]], released });
+});
+
+/** The model says the first text and calls a tool, then waits to be released before doing what the table says. */
+Given("a fake model that says {string} then waits, then in turn:", async function (this: World, first: string, table: DataTable) {
+  const released = new Promise<void>((resolve) => (this.release = resolve));
+  const reply: Block[] = [{ type: "text", text: first }, { type: "tool", name: "bash", input: { command: "true" } }];
+  await fakeModel(this, { replies: [reply, ...replies(this, table)], released });
 });
 
 /** What the model was asked first: the request, as the anthropic messages api takes it. */
@@ -508,12 +515,25 @@ When("I run {string} and press {string}", async function (this: World, line: str
   await run(this, line, keys);
 });
 
+/** Starts gg, configured through its environment with `env` as well, keeping what it writes as it writes it. */
+function start(w: World, line: string, env: Record<string, string> = {}): void {
+  const child = (w.child = gg(w, line, env));
+  Object.assign(w, { stdout: "", stderr: "" });
+  child.stdout?.on("data", (chunk) => (w.stdout += chunk));
+  child.stderr?.on("data", (chunk) => (w.stderr += chunk));
+  w.closed = new Promise((resolve) => child.on("close", resolve));
+}
+
 When("I start {string}", function (this: World, line: string) {
-  const child = (this.child = gg(this, line));
-  Object.assign(this, { stdout: "", stderr: "" });
-  child.stdout?.on("data", (chunk) => (this.stdout += chunk));
-  child.stderr?.on("data", (chunk) => (this.stderr += chunk));
-  this.closed = new Promise((resolve) => child.on("close", resolve));
+  start(this, line);
+});
+
+When("I start {string} with {string} set to {string}", function (this: World, line: string, name: string, value: string) {
+  start(this, line, { [name]: value });
+});
+
+When("{int} seconds pass", async function (this: World, seconds: number) {
+  await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
 });
 
 /** Waits for what gg has written to be `done` or, failing that, for `wait` milliseconds. */
@@ -837,6 +857,13 @@ Then("the skill {string} has the file {string}, which is the template {string}",
   assert.equal(projectFile(join(skillDir(name), file)), projectFile(template));
 });
 
+/** The skill's json schema of its output allows its items the property, as text, without requiring it. */
+Then("the skill {string} has the file {string}, which allows {string}", function (name: string, file: string, property: string) {
+  const schema = JSON.parse(projectFile(join(skillDir(name), file))) as { items: { properties: Record<string, { type: string }>; required: string[] } };
+  assert.equal(schema.items.properties[property]?.type, "string", `${file} does not allow ${property}`);
+  assert.ok(!schema.items.required.includes(property), `${file} requires ${property}`);
+});
+
 function skillMentions(name: string, text: string): void {
   assert.ok(skillFile(name).includes(text), `the skill ${name} does not mention ${JSON.stringify(text)}`);
 }
@@ -1090,6 +1117,51 @@ Given("a project whose suites hold:", function (this: World, table: DataTable) {
   }
 });
 
+/**
+ * Writes a project with one unit test, one bdd scenario and one eval, each of which makes
+ * a temporary file, where programs make them, and a file in the project, notes the path of
+ * its temporary file in the project's `temporary-files`, then passes or fails.
+ */
+Given("a project whose suites each create a temporary file, then {word}", function (this: World, outcome: string) {
+  const root = dir(this);
+  const passes = outcome === "pass";
+  const write = (path: string, content: string) => {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), content);
+  };
+  const make = (suite: string) =>
+    `const made = mkdtempSync(join(tmpdir(), "made-by-${suite}-"));\n` +
+    `writeFileSync(join(made, "file"), "temporary");\n` +
+    `appendFileSync(${JSON.stringify(join(root, "temporary-files"))}, made + "\\n");\n` +
+    `writeFileSync(${JSON.stringify(join(root, `kept-${suite}`))}, "kept");\n`;
+  const imports = 'import { appendFileSync, mkdtempSync, writeFileSync } from "node:fs";\nimport { tmpdir } from "node:os";\nimport { join } from "node:path";\n';
+  symlinkSync(join(PROJECT, "node_modules"), join(root, "node_modules"));
+  write("cucumber.json", JSON.stringify({ default: { paths: ["tests/bdd/features/**/*.feature"], import: ["tests/bdd/main.ts"], strict: true } }));
+  write("tests/bdd/main.ts", `${imports}import { Given } from "@cucumber/cucumber";\nGiven("it makes a temporary file", () => {\n${make("bdd")}  if (${!passes}) throw new Error("it fails");\n});\n`);
+  write("tests/bdd/features/a.feature", "Feature: a\n\n  Scenario: makes a temporary file\n    Given it makes a temporary file\n");
+  write("tests/unit/a.test.ts", `${imports}import { test } from "bun:test";\ntest("makes a temporary file", () => {\n${make("unit")}  if (${!passes}) throw new Error("it fails");\n});\n`);
+  write("src/test/evals.ts", `${imports}${make("evals")}console.log(${JSON.stringify(`1..1\nEVAL  RESULT  DESCRIPTION\n2.1  ${passes ? "passed" : "failed"}  makes a temporary file`)});\nprocess.exit(${passes ? 0 : 1});\n`);
+});
+
+/** The temporary files the suites of the scenario's project noted they made. */
+function temporaryFiles(w: World): string[] {
+  const noted = join(dir(w), "temporary-files");
+  return existsSync(noted) ? readFileSync(noted, "utf8").split("\n").filter((line) => line !== "") : [];
+}
+
+Then("the suites created {int} temporary file(s)", function (this: World, count: number) {
+  const made = temporaryFiles(this);
+  assert.equal(made.length, count, `the suites made: ${made.join(", ")}\nstdout: ${this.stdout}\nstderr: ${this.stderr}`);
+  for (const path of made) {
+    assert.ok(!path.startsWith(`${dir(this)}/`), `${path} was made in the project, not where temporary files are made`);
+  }
+});
+
+Then("none of the temporary files the suites created exist", function (this: World) {
+  const left = temporaryFiles(this).filter((path) => existsSync(path));
+  assert.deepEqual(left, [], `gg test left the temporary files: ${left.join(", ")}`);
+});
+
 /** gg test's progress lines, after the blank line its output starts with. */
 function progressLines(stdout: string): string[] {
   const lines = stdout.split("\n");
@@ -1195,7 +1267,7 @@ function srcFiles(): string[] {
 /**
  * Src never runs the program: no file of it that starts a process names the program, and
  * only the files of the feature that runs the project's suites, and of the one that runs
- * herdr's cli to notify herdr (specs 1.18), start processes at all.
+ * herdr's cli to notify herdr (herdr-integration 1.1), start processes at all.
  */
 Then("no file of the project's src runs the program {string}", function (program: string) {
   const files = srcFiles().filter((file) => file.endsWith(".ts"));
@@ -1282,6 +1354,12 @@ Then("the lockfile locks the items:", function (this: World, table: DataTable) {
   assert.deepEqual(locked, rows(table));
 });
 
+/** The items the lockfile holds, each by its file, the headings and parent items it sits under, and its number. */
+Then("the lockfile locks the items under their paths:", function (this: World, table: DataTable) {
+  const locked = lockfile(this).specs.map((spec) => `${spec.specFile} ${spec.specPath} ${spec.specNumber}`);
+  assert.deepEqual(locked, rows(table));
+});
+
 /** A json schema, as far as the lockfile's schema uses it. */
 interface Schema {
   type?: string;
@@ -1341,7 +1419,8 @@ Then("the specHash of {string} item {string} has not changed", function (this: W
  * project directory, as claude runs it: the command is the one the skill names.
  */
 When("the skill {string} looks for the specs that have drifted with {string}", async function (this: World, name: string, line: string) {
-  skillMentions(name, `\n${line.replace("gg", "result/bin/gg")}\n`);
+  // The skill runs the gg that runs it, which gg names in GG_BIN.
+  skillMentions(name, `\n${line.replace("gg", '"${GG_BIN:-result/bin/gg}"')}\n`);
   await run(this, line);
 });
 

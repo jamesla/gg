@@ -24,6 +24,14 @@ export function summary(changed: number, rejected: number, ignored: number): str
   return `Lint: ${changed} changed, ${rejected} rejected, ${ignored} previously passing (ignored).\n`;
 }
 
+/** What plan shows, with --fix, when it ends with items left drifted, such as those whose fix was rejected. */
+export const FAILED = "Plan failed. Edit the rejected specs, then run gg plan again:\n";
+
+/** The end of plan's output when items are left drifted: that plan failed, then each item, by its file and number. */
+export function failed(left: { file: string; number: string }[]): string {
+  return `${FAILED}${left.map((item) => `  - ${item.file} ${item.number}\n`).join("")}`;
+}
+
 /** One fix suggested by plan, as its output schema describes it. */
 export interface Fix {
   /** `specFile`: path of the spec file, relative to the project root. */
@@ -32,6 +40,11 @@ export interface Fix {
   number: string;
   /** `suggestedFix`: the line to replace the item with. Empty to delete the item. */
   suggested: string;
+  /**
+   * `specPath`: the headings and parent items the offending item sits under, e.g.
+   * `plan > 1. requirements > 1.9`. Without it, the item is the only one of its number.
+   */
+  path?: string;
 }
 
 /** The lines of a text, without what ends them. */
@@ -54,11 +67,14 @@ function fix(item: unknown): Fix | undefined {
   if (!isObject(item)) {
     return undefined;
   }
-  const { specFile: file, specNumber: number, suggestedFix: suggested } = item;
+  const { specFile: file, specNumber: number, suggestedFix: suggested, specPath: path } = item;
   if (typeof file !== "string" || typeof number !== "string" || number === "" || typeof suggested !== "string") {
     return undefined;
   }
-  return { file, number, suggested };
+  if (path !== undefined && typeof path !== "string") {
+    return undefined;
+  }
+  return path === undefined ? { file, number, suggested } : { file, number, suggested, path };
 }
 
 /** Reads plan's json output: an array of fixes. Throws an error saying why it is not one. */
@@ -76,8 +92,10 @@ export function parse(text: string): Fix[] {
   });
 }
 
-/** The properties of a fix in plan's output: all are required, and there are no others. */
+/** The properties of a fix in plan's output that are required. */
 const PROPERTIES = ["specFile", "specNumber", "suggestedFix"];
+/** The property of a fix in plan's output that may be left out. There are no others. */
+const OPTIONAL = ["specPath"];
 /** The patterns the schema of plan's output gives a spec file and an item's number. */
 const FILE_PATTERN = /^specs\/.+\.md$/;
 const NUMBER_PATTERN = /^[0-9]+(\.[0-9]+)*$/;
@@ -90,7 +108,8 @@ export function isNumber(word: string): boolean {
 
 /**
  * Why `output` does not match the schema of plan's output: an array of fixes, each an
- * object with the properties in `PROPERTIES`, all strings, and no others. Empty when it
+ * object with the properties in `PROPERTIES` and maybe those in `OPTIONAL`, all strings,
+ * and no others. Empty when it
  * matches.
  */
 export function schemaErrors(output: unknown): string[] {
@@ -114,7 +133,10 @@ export function schemaErrors(output: unknown): string[] {
         errors.push(`output[${n}].${key} must match ${pattern.source.replaceAll("\\/", "/")}`);
       }
     }
-    for (const key of Object.keys(item).filter((key) => !PROPERTIES.includes(key))) {
+    for (const key of OPTIONAL.filter((key) => key in item && typeof item[key] !== "string")) {
+      errors.push(`output[${n}].${key} must be of type string`);
+    }
+    for (const key of Object.keys(item).filter((key) => !PROPERTIES.includes(key) && !OPTIONAL.includes(key))) {
       errors.push(`output[${n}] must not have the property ${key}`);
     }
   });
@@ -136,15 +158,109 @@ export function isSafe(fix: Fix): boolean {
   return parts.length > 0 && !fix.file.startsWith("/") && parts.every((part) => part !== ".." && part !== ".");
 }
 
+/** What separates the headings and parent items of an item's path. */
+export const PATH_SEPARATOR = " > ";
+/** What starts and ends a block of code in a spec. */
+const FENCE = "```";
+/** A markdown heading: its level, then its text. */
+const HEADING = /^(#+)\s*(.*)$/;
+
+/** A spec item where it is in its file's content. */
+export interface Located {
+  /** Where its first line is among the lines of the content. */
+  index: number;
+  /** Its number, e.g. `1.2.1`. */
+  number: string;
+  /**
+   * The headings and the parent items it sits under, outermost first, joined with
+   * `PATH_SEPARATOR`: each heading as its text, each parent item as its number.
+   */
+  path: string;
+  /** Its lines: its own, then those up to the next item, such as a block of code. */
+  body: string[];
+}
+
+/**
+ * The items of a spec file's content, in order: each line starting with a number, outside
+ * a block of code, with where it sits. A heading sits under the headings of a lower level
+ * before it; an item sits under the headings before it and under the items before it, after
+ * the last heading, that are less indented.
+ */
+export function outline(content: string): Located[] {
+  const found: Located[] = [];
+  const headings: { level: number; text: string }[] = [];
+  const parents: { indent: number; number: string }[] = [];
+  let fenced = false;
+  lines(content).forEach((line, index) => {
+    const fence = line.trimStart().startsWith(FENCE);
+    const code = fenced || fence;
+    fenced = fenced !== fence;
+    const number = code ? undefined : numberOf(line);
+    const heading = code ? null : HEADING.exec(line);
+    const item = number !== undefined && isNumber(number) ? number : undefined;
+    if (heading) {
+      const level = (heading[1] ?? "").length;
+      while ((headings[headings.length - 1]?.level ?? 0) >= level) {
+        headings.pop();
+      }
+      parents.length = 0;
+      if (item !== undefined) {
+        found.push({ index, number: item, path: headings.map((each) => each.text).join(PATH_SEPARATOR), body: [line] });
+      } else {
+        found[found.length - 1]?.body.push(line);
+      }
+      headings.push({ level, text: (heading[2] ?? "").trim() });
+      return;
+    }
+    if (item === undefined) {
+      found[found.length - 1]?.body.push(line);
+      return;
+    }
+    const indent = line.length - line.trimStart().length;
+    while ((parents[parents.length - 1]?.indent ?? -1) >= indent) {
+      parents.pop();
+    }
+    const path = [...headings.map((each) => each.text), ...parents.map((each) => each.number)].join(PATH_SEPARATOR);
+    found.push({ index, number: item, path, body: [line] });
+    parents.push({ indent, number: item });
+  });
+  return found;
+}
+
+/** A path as it is compared: without heading markers, case or runs of spaces. */
+function normal(path: string): string {
+  return path
+    .split(">")
+    .map((part) => part.replace(/#/g, "").replace(/\s+/g, " ").trim().toLowerCase())
+    .filter((part) => part !== "")
+    .join(PATH_SEPARATOR);
+}
+
+/** True when two paths name the same headings and parent items. */
+export function samePath(a: string, b: string): boolean {
+  return normal(a) === normal(b);
+}
+
+/**
+ * The offending item of a fix in its file's content: the item of its number, under its
+ * path when it gives one. Nothing when there is no such item, or when items of its number
+ * sit under different paths and the fix does not say which: a fix is never applied to
+ * another item of the same number.
+ */
+export function locate(fix: Fix, content: string): Located | undefined {
+  const { path } = fix;
+  const found = outline(content).filter((item) => item.number === fix.number && (path === undefined || samePath(item.path, path)));
+  return new Set(found.map((item) => item.path)).size === 1 ? found[0] : undefined;
+}
+
 /** Where the offending item's line is among the lines of its file's content. */
-function at(fix: Fix, content: string[]): number {
-  return content.findIndex((line) => numberOf(line) === fix.number);
+function at(fix: Fix, content: string): number {
+  return locate(fix, content)?.index ?? -1;
 }
 
 /** The offending line: the line of the item in its file's content, if it is there. */
 export function offending(fix: Fix, content: string): string | undefined {
-  const found = lines(content);
-  return found[at(fix, found)];
+  return lines(content)[at(fix, content)];
 }
 
 /**
@@ -172,7 +288,7 @@ export function flagged(fix: Fix, offending: string | undefined): string {
  */
 export function apply(fix: Fix, content: string): string | undefined {
   const found = lines(content);
-  const index = at(fix, found);
+  const index = at(fix, content);
   if (index < 0) {
     return undefined;
   }

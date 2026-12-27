@@ -5,7 +5,7 @@ import type { Agent } from "../agent/agent";
 import type { Write } from "../agent/log";
 import { EXIT_OK } from "../cli/exit";
 import { generate } from "../generate/generate";
-import { type Keys, planSpecs } from "../plan/plan";
+import { type Keys, planned } from "../plan/plan";
 import { drift } from "../state/lock";
 import type { Thinking } from "../config/config";
 
@@ -21,21 +21,29 @@ export interface Options {
   thinking?: Thinking;
   /** The directory holding the agent's settings, models and credentials. */
   agentDir: string | undefined;
+  /** How often, in seconds, the agent is asked for a progress overview as it generates. Without it, every 5 minutes. */
+  progressSeconds?: number;
 }
 
 /**
  * Runs `gg plan --fix` in the project directory `root` when specs are added or modified,
- * the user accepting or rejecting each fix with `keys`, then, once plan has completed
- * without failing, the generate skill. Returns the exit code: that of plan when it fails,
- * otherwise that of generating.
+ * the user accepting or rejecting each fix with `keys`, then the generate skill. When plan
+ * fails, it stops without generating, unless `force`: when plan ran to its end but left
+ * specs drifted, such as those whose fix was rejected, it says it refuses to generate.
+ * Returns the exit code: that of plan when it fails and apply stops, otherwise that of
+ * generating.
  */
 export async function apply(agent: Agent, root: string, options: Options, keys: Keys, out: Write, err: Write): Promise<number> {
-  const { force, verbose, model, thinking, agentDir } = options;
+  const { force, verbose, model, thinking, agentDir, progressSeconds } = options;
   if (drift(root).length > 0) {
-    const planned = await planSpecs(agent, root, { fix: true, verbose, model, thinking, agentDir }, keys, out, err);
-    if (planned !== EXIT_OK) {
-      return planned;
+    const plan = await planned(agent, root, { fix: true, verbose, model, thinking, agentDir }, keys, out, err);
+    if (plan.code !== EXIT_OK && !force) {
+      const left = drift(root).length;
+      if (plan.completed && left > 0) {
+        err(`gg: refusing to generate: ${left} added or modified specs have not passed plan (see \`gg state ls\`). Run \`gg plan --fix\` first.\n`);
+      }
+      return plan.code;
     }
   }
-  return generate(agent, root, { force, verbose, model, thinking, agentDir }, out, err);
+  return generate(agent, root, { force, verbose, model, thinking, agentDir, progressSeconds }, out, err);
 }

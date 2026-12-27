@@ -1,5 +1,6 @@
 // How `gg test` runs a suite: as a program of its own, in the project directory, with
-// gg's environment, keeping what it writes and passing on its stdout as it comes.
+// gg's environment and any variables it is given, keeping what it writes and passing on
+// its stdout as it comes.
 
 import { spawn } from "node:child_process";
 
@@ -12,15 +13,16 @@ export interface Ran {
 
 /**
  * Runs a program to its end. `onStdout`, when given, is passed each piece of the
- * program's stdout as the program writes it.
+ * program's stdout as the program writes it. `env`, when given, sets variables of the
+ * program's environment over gg's own.
  */
-export type Run = (command: string, args: string[], cwd: string, onStdout?: (chunk: string) => void) => Promise<Ran>;
+export type Run = (command: string, args: string[], cwd: string, onStdout?: (chunk: string) => void, env?: Record<string, string>) => Promise<Ran>;
 
 /** Runs `command` with `args` in `cwd`; a program that cannot be started exits with null. */
-export const run: Run = (command, args, cwd, onStdout) =>
+export const run: Run = (command, args, cwd, onStdout, env = {}) =>
   new Promise((resolve) => {
     const ran: Ran = { code: null, stdout: "", stderr: "" };
-    const child = spawn(command, args, { cwd, env: process.env, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(command, args, { cwd, env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"] });
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => {
       ran.stdout += chunk;

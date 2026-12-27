@@ -41,6 +41,9 @@ export function planPrompt(): string {
 /** How many times the plan skill is run before a run that fails fails plan. */
 export const PLAN_RUNS = 3;
 
+/** The variable naming the gg binary the plan skill runs `gg state ls` with: the running gg. */
+export const GG_BIN_ENV = "GG_BIN";
+
 /** The keys the user presses, one at a time. */
 export class Keys {
   private readonly chunks: AsyncIterator<Uint8Array>;
@@ -122,35 +125,50 @@ export async function review(fixes: plan.Fix[], root: string, keys: Keys, out: W
 }
 
 /**
- * Updates the lockfile under `root` after plan, as `gg state add` and `gg state rm` do:
- * an item whose fix was accepted is added as it is now, so that it is unchanged next to
- * the lockfile, and an item whose fix was rejected, or which the fix deleted, is removed
- * when the lockfile holds it. Every item of `drift`, the items that had drifted when plan
- * ran, that no fix was suggested for passed plan and is added as well. Returns false when
- * the lockfile could not be updated.
+ * The fix with the path of its offending item in its file under `root`, when its item is
+ * there and the fix identifies it: the fix then applies to that item only.
+ */
+export function resolve(fix: plan.Fix, root: string): plan.Fix {
+  const content = plan.isSafe(fix) ? lock.read(join(root, fix.file)) : undefined;
+  const found = content === undefined ? undefined : plan.locate(fix, content);
+  return found === undefined ? fix : { ...fix, path: found.path };
+}
+
+/**
+ * Updates the lockfile under `root` after plan, as `gg state add` and `gg state rm` do,
+ * changing only the items the fixes identify, by their path: an item whose replacement was
+ * accepted is added as it is now, so that it is unchanged next to the lockfile, and an item
+ * whose deletion was accepted is removed. An item whose fix was rejected is removed when the
+ * lockfile holds it, so that it is left drifted for the user to edit by hand. Every item of
+ * `drift`, the items that had drifted when plan ran, that no fix was suggested for passed
+ * plan and is added as well, unless an accepted fix changed it: it is planned again. Returns
+ * false when the lockfile could not be updated.
  */
 export function updateLock(fixes: plan.Fix[], answers: Answer[], drift: lock.Item[], root: string, err: Write): boolean {
   const changes: (string | undefined)[] = [];
   fixes.forEach((fix, n) => {
     const answer = answers[n];
-    if (answer === "failed") {
+    const { file, path } = fix;
+    if (answer === "failed" || path === undefined) {
       return;
     }
-    const is = (item: lock.Item, number: string | undefined) => item.file === fix.file && item.number === number;
+    const at = (number: string): lock.Item => ({ file, path, number, hash: "" });
     // The item as the accepted fix left it: under the number of the line replacing it.
     const number = answer === "changed" ? plan.numberOf(fix.suggested) : undefined;
-    const added = lock.snapshot(root).some((item) => is(item, number)) ? number : undefined;
-    const held = lock.entries(root).some((item) => is(item, fix.number));
+    const added = number !== undefined && lock.snapshot(root).some((item) => lock.same(item, at(number))) ? number : undefined;
+    const held = lock.entries(root).some((item) => lock.same(item, at(fix.number)));
     if (held && added !== fix.number) {
-      changes.push(lock.rm(root, fix.file, fix.number));
+      changes.push(lock.rm(root, file, fix.number, path));
     }
     if (added !== undefined) {
-      changes.push(lock.add(root, fix.file, added));
+      changes.push(lock.add(root, file, added, path));
     }
   });
-  const suggested = (item: lock.Item) => fixes.some((fix) => fix.file === item.file && fix.number === item.number);
-  for (const item of drift.filter((item) => !suggested(item))) {
-    changes.push(lock.add(root, item.file, item.number));
+  const suggested = (item: lock.Item) => fixes.some((fix) => fix.file === item.file && fix.number === item.number && (fix.path === undefined || fix.path === item.path));
+  const current = lock.snapshot(root);
+  const unchanged = (item: lock.Item) => current.some((now) => lock.same(now, item) && now.hash === item.hash);
+  for (const item of drift.filter((item) => !suggested(item) && unchanged(item))) {
+    changes.push(lock.add(root, item.file, item.number, item.path));
   }
   const failures = changes.filter((change) => change !== undefined);
   failures.forEach((why) => err(`gg: ${why}\n`));
@@ -173,10 +191,13 @@ export interface Options {
 
 /**
  * Runs the plan skill with `agent` in `root`, non-interactively, and returns its output,
+ * the running gg named in `GG_BIN_ENV` for the skill to list the drifted specs with,
  * or why it failed. A run that fails is run again, up to `PLAN_RUNS` runs. Nothing is
  * shown unless `verbose`: then what the agent says goes to `out`, and what it does to `err`.
  */
 export async function runSkill(agent: Agent, root: string, options: Options, out: Write, err: Write): Promise<{ failure?: string; output: string }> {
+  // The skill lists the drifted specs with the gg that runs it, whatever gg the project builds.
+  process.env[GG_BIN_ENV] = process.execPath;
   const log = new Log(options.verbose, err);
   const task = {
     cwd: root,
@@ -205,9 +226,9 @@ export async function runSkill(agent: Agent, root: string, options: Options, out
   return done;
 }
 
-/** The key of a spec item, by its file and number. */
-function key(item: { file: string; number: string }): string {
-  return `${item.file}:${item.number}`;
+/** The key of a spec item, by its file, path and number. */
+function key(item: { file: string; path?: string; number: string }): string {
+  return `${item.file}:${item.path ?? ""}:${item.number}`;
 }
 
 /** What one round of plan came to. */
@@ -237,11 +258,19 @@ async function round(agent: Agent, root: string, options: Options, drift: lock.I
   }
   let fixes: plan.Fix[];
   try {
-    fixes = plan.parse(output).filter((fix) => !addressed.has(key(fix)));
+    fixes = plan
+      .parse(output)
+      .map((fix) => resolve(fix, root))
+      .filter((fix) => !addressed.has(key(fix)));
   } catch (thrown) {
     return { failure: `invalid plan output: ${lock.reason(thrown)}`, passes: false, changed: 0, rejected: 0, flagged: 0 };
   }
-  fixes.forEach((fix) => addressed.add(key(fix)));
+  // A fix that does not say which of the items of its number it is for addresses each of them.
+  const items = lock.snapshot(root);
+  for (const fix of fixes) {
+    const of = fix.path === undefined ? items.filter((item) => item.file === fix.file && item.number === fix.number) : [];
+    [fix, ...of].forEach((item) => addressed.add(key(item)));
+  }
   if (!options.fix) {
     return { passes: report(fixes, drift, root, out, err), changed: 0, rejected: 0, flagged: fixes.length };
   }
@@ -260,9 +289,22 @@ async function round(agent: Agent, root: string, options: Options, drift: lock.I
  * stops at the first round the specs fail. When the specs pass, a bdd is generated from them
  * for each spec that no bdd covers. Finally shows a summary: how many fixes changed the
  * specs, how many were rejected and how many items had passed before, which plan ignored.
- * Returns the exit code.
+ * With --fix, when items are left drifted, such as those whose fix was rejected, plan fails
+ * and names each of them. Returns the exit code: zero only when `gg state ls` lists no
+ * added or modified items.
  */
 export async function planSpecs(agent: Agent, root: string, options: Options, keys: Keys, out: Write, err: Write): Promise<number> {
+  return (await planned(agent, root, options, keys, out, err)).code;
+}
+
+/** How plan ended: its exit code, and whether it ran to its summary rather than stopping at a failure. */
+export interface Planned {
+  code: number;
+  completed: boolean;
+}
+
+/** Plans the specs in `root` as `planSpecs` does, saying how plan ended. */
+export async function planned(agent: Agent, root: string, options: Options, keys: Keys, out: Write, err: Write): Promise<Planned> {
   const ignored = lock.locked(root);
   const addressed = new Set<string>();
   let [changed, rejected, flagged] = [0, 0, 0];
@@ -271,21 +313,25 @@ export async function planSpecs(agent: Agent, root: string, options: Options, ke
     const done = await round(agent, root, options, drift, addressed, keys, out, err);
     if (done.failure !== undefined) {
       err(`gg: ${done.failure}\n`);
-      return EXIT_FAILURE;
+      return { code: EXIT_FAILURE, completed: false };
     }
     [changed, rejected, flagged, passes] = [changed + done.changed, rejected + done.rejected, flagged + done.flagged, done.passes];
     drift = lock.drift(root).filter((item) => !addressed.has(key(item)));
   }
   const bdds = passes ? await generateBdds(agent, root, options, out, err) : undefined;
   out(`\n${plan.summary(changed, rejected, ignored)}`);
+  const left = lock.drift(root);
+  if (options.fix && left.length > 0) {
+    out(`\n${plan.failed(left)}`);
+  }
   if (flagged > 0) {
     err(`gg: ${flagged} specs fail plan: run \`gg plan --fix\` to fix them\n`);
   }
   if (bdds !== undefined) {
     err(`gg: ${bdds}\n`);
-    return EXIT_FAILURE;
+    return { code: EXIT_FAILURE, completed: true };
   }
-  return passes ? EXIT_OK : EXIT_FAILURE;
+  return { code: passes && left.length === 0 ? EXIT_OK : EXIT_FAILURE, completed: true };
 }
 
 /**

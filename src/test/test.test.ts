@@ -1,5 +1,6 @@
 import { expect, test as unit } from "bun:test";
-import { writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { sink, tempDir } from "../../tests/unit/helpers";
 import type { Ran, Run } from "./run";
@@ -169,4 +170,36 @@ unit("test fails the bdds when cucumber reports nothing", async () => {
   expect(out.text()).toContain("⏺ bdd    running 0 features\n");
   expect(out.text()).toContain("  - `bun x cucumber-js --format message:");
   expect(out.text()).toContain("` exited with 1: cucumber: no\n");
+});
+
+unit("test runs each suite with its temporary files in a directory of the run, and deletes it once they complete", async () => {
+  const made: string[] = [];
+  const envs: (Record<string, string> | undefined)[] = [];
+  const run: Run = async (command, args, cwd, onStdout, env) => {
+    envs.push(env);
+    const dir = env?.TMPDIR as string;
+    mkdirSync(join(dir, `${args[0]}-dir`), { recursive: true });
+    writeFileSync(join(dir, `${args[0]}-dir`, "file"), "temporary");
+    made.push(join(dir, `${args[0]}-dir`));
+    return { code: 1, stdout: "", stderr: "" };
+  };
+  expect(await test(run, tempDir(), [], sink().write)).toBe(1);
+  expect(made).toHaveLength(3);
+  const dir = envs[0]?.TMPDIR as string;
+  expect(dir).toContain("gg-test-");
+  expect(envs).toEqual([{ TMPDIR: dir, TMP: dir, TEMP: dir }, { TMPDIR: dir, TMP: dir, TEMP: dir }, { TMPDIR: dir, TMP: dir, TEMP: dir }]);
+  expect(made.filter((path) => existsSync(path))).toEqual([]);
+  expect(existsSync(dir)).toBe(false);
+});
+
+unit("test deletes the temporary files of the suites even when a suite throws", async () => {
+  let dir = "";
+  const run: Run = async (_command, _args, _cwd, _onStdout, env) => {
+    dir = env?.TMPDIR as string;
+    writeFileSync(join(dir, "file"), "temporary");
+    throw new Error("broken");
+  };
+  await expect(test(run, tempDir(), ["unit"], sink().write)).rejects.toThrow("broken");
+  expect(dir).not.toBe("");
+  expect(existsSync(dir)).toBe(false);
 });

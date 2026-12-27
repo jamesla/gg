@@ -8,18 +8,14 @@
     "additionalProperties": false,
     "required": ["specFile", "specNumber", "suggestedFix"],
     "properties": {
-      "specFile": {
-        "description": "Path of the spec file, relative to the project root, e.g. specs/features/gg/plan.md.",
-        "type": "string",
-        "pattern": "^specs/.+\\.md$"
-      },
-      "specNumber": {
-        "description": "Number of the offending item within the file, e.g. 1.2.1.",
-        "type": "string",
-        "pattern": "^[0-9]+(\\.[0-9]+)*$"
-      },
+      "specFile": { "type": "string", "pattern": "^specs/.+\\.md$" },
+      "specNumber": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)*$" },
       "suggestedFix": {
         "description": "The line to replace the item with. Empty to delete the item.",
+        "type": "string"
+      },
+      "specPath": {
+        "description": "The headings and parent items the item sits under, joined with ' > '. Needed when the file repeats the number.",
         "type": "string"
       }
     }

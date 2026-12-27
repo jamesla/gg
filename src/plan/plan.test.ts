@@ -10,7 +10,7 @@ import { bddPrompt } from "../bdd/bdd";
 import * as lock from "../state/lock";
 import * as plan from "./fixes";
 import { FEATURE_TEMPLATE } from "../scaffold/scaffold";
-import { confirm, Keys, PLAN_FEATURE_TEMPLATE, PLAN_RUNS, PLAN_SCHEMA, PLAN_SKILL, planPrompt, planSpecs } from "./plan";
+import { confirm, GG_BIN_ENV, Keys, PLAN_FEATURE_TEMPLATE, PLAN_RUNS, PLAN_SCHEMA, PLAN_SKILL, planPrompt, planSpecs } from "./plan";
 
 /** An agent whose runs end, in turn, as `runs` says, each after reading a file and saying its output. */
 function agentEnding(...runs: Partial<Done>[]): Agent & { tasks: Task[] } {
@@ -213,7 +213,8 @@ test("plan adds an accepted item and removes a rejected one", async () => {
   const root = lockedProject();
   const before = lock.entries(root);
   const ran = await planWith(SPECS_SUGGESTED, root, "yn");
-  expect(ran).toEqual({ code: 0, out: shown(1, 1, 3).replaceAll("a.md", "specs/a.md"), err: "" });
+  const failed = `\n${plan.failed([{ file: "specs/a.md", number: "3" }])}`;
+  expect(ran).toEqual({ code: 1, out: `${shown(1, 1, 3).replaceAll("a.md", "specs/a.md")}${failed}`, err: "" });
   expect(locked(root)).toEqual(["1", "2"]);
   const after = lock.entries(root);
   expect(after[0]).not.toEqual(before[0]);
@@ -223,13 +224,14 @@ test("plan adds an accepted item and removes a rejected one", async () => {
 
 test("plan removes a deleted item from the lockfile", async () => {
   const root = lockedProject();
-  expect(await planWith(SPECS_SUGGESTED, root, "ny")).toMatchObject({ code: 0, err: "" });
+  expect(await planWith(SPECS_SUGGESTED, root, "ny")).toMatchObject({ code: 1, err: "" });
   expect(locked(root)).toEqual(["2"]);
+  expect(lock.drift(root).map((item) => item.number)).toEqual(["1"]);
 });
 
 test("plan leaves an item the lockfile does not hold out of it when rejected", async () => {
   const root = specsProject();
-  expect(await planWith(suggesting("- 1 ONE"), root, "n")).toMatchObject({ code: 0, err: "" });
+  expect(await planWith(suggesting("- 1 ONE"), root, "n")).toMatchObject({ code: 1, err: "" });
   expect(locked(root)).toEqual(["2", "3"]);
   expect(await planWith(suggesting("- 1 ONE"), root, "y")).toMatchObject({ code: 0, err: "" });
   expect(locked(root)).toEqual(["1", "2", "3"]);
@@ -258,9 +260,9 @@ test("plan plans again the items an accepted fix made drift, until none but the 
     { output: "[]" },
   );
   const ran = await planWithAgent(agent, root, "nyy");
-  expect(ran).toMatchObject({ code: 0, err: "" });
+  expect(ran).toMatchObject({ code: 1, err: "" });
   expect(agent.tasks).toHaveLength(2);
-  expect(ran.out).toEndWith(plan.summary(2, 1, 1));
+  expect(ran.out).toEndWith(`${plan.summary(2, 1, 1)}\n${plan.failed([{ file: "specs/a.md", number: "2" }])}`);
   expect(ran.out).not.toContain("- 3 THREE");
   expect(spec(root, "specs/a.md")).toBe("- 1 one\n- 2 two\n  of two\n- 3 three\n- 4 FOUR\n");
   expect(lock.drift(root).map((item) => item.number)).toEqual(["2"]);
@@ -403,4 +405,34 @@ test("plan fails when a spec is left that no bdd covers, or the bdd skill fails"
   expect(left).toEqual({ code: 1, out: passed(0), err: "gg: no bdd was generated for specs/b/b.md\n" });
   const failed = await planWithAgent(bddWritingAgent("[]", [], "boom"), uncoveredProject(), "");
   expect(failed).toEqual({ code: 1, out: passed(0), err: "gg: failed to generate bdds: boom\n" });
+});
+
+test("the plan skill lists the drifted specs with the running gg, which plan names in GG_BIN", async () => {
+  delete process.env[GG_BIN_ENV];
+  await planWithAgent(planningAgent("[]"), project(), "");
+  expect(process.env[GG_BIN_ENV]).toBe(process.execPath);
+  expect(PLAN_SKILL).toContain('"${GG_BIN:-result/bin/gg}" state ls');
+});
+
+test("plan applies a fix only to the item the skill identified, and locks the other items of its number", async () => {
+  const root = specsProject();
+  const content = "# tech stack\n- 1.1 typescript\n- 1.2 one thing\n\n# coding\n- 1.1 tests\n- 1.2 one thing\n";
+  writeFileSync(join(root, "specs/a.md"), content);
+  const output = JSON.stringify([{ specFile: "specs/a.md", specNumber: "1.2", specPath: "coding", suggestedFix: "" }]);
+  expect(await planWith(output, root, "y")).toMatchObject({ code: 0, err: "" });
+  expect(spec(root, "specs/a.md")).toBe(content.replace("- 1.1 tests\n- 1.2 one thing\n", "- 1.1 tests\n"));
+  expect(lock.drift(root)).toEqual([]);
+  expect(lock.entries(root).map((item) => `${item.path} ${item.number}`)).toEqual(["tech stack 1.1", "coding 1.1", "tech stack 1.2"]);
+});
+
+test("plan does not apply a fix that does not say which of the items of its number it is for", async () => {
+  const root = specsProject();
+  const content = "# tech stack\n- 1.1 typescript\n# coding\n- 1.1 tests\n";
+  writeFileSync(join(root, "specs/a.md"), content);
+  const ran = await planWith(JSON.stringify([{ specFile: "specs/a.md", specNumber: "1.1", suggestedFix: "" }]), root, "y");
+  expect(ran).toMatchObject({ code: 1, err: "gg: fix does not apply to specs/a.md 1.1\n" });
+  expect(spec(root, "specs/a.md")).toBe(content);
+  const rejected = await planWith(JSON.stringify([{ specFile: "specs/a.md", specNumber: "1.1", suggestedFix: "" }]), root, "n");
+  expect(rejected).toMatchObject({ code: 1, err: "" });
+  expect(rejected.out).toContain(plan.failed([{ file: "specs/a.md", number: "1.1" }, { file: "specs/a.md", number: "1.1" }]));
 });

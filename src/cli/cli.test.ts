@@ -9,7 +9,7 @@ import { CONFIG, CONFIG_FILE } from "../config/config";
 import { BOARD_SPEC, SPECS, SPECS_FILE } from "../init/init";
 import { scaffoldContent } from "../scaffold/scaffold";
 import type { Run } from "../test/run";
-import { cli } from "./cli";
+import { cli, progressSeconds } from "./cli";
 
 const tasks: Task[] = [];
 /** What the agent says: "done", unless a test says otherwise. */
@@ -66,22 +66,31 @@ test("generate runs the agent, configured through the environment", async () => 
   tasks.length = 0;
   expect(await gg(["generate", "--force"], root)).toEqual({ exitCode: 0, stdout: "⏺ done\n", stderr: "" });
   expect(tasks).toMatchObject([{ cwd: root, model: undefined, agentDir: undefined }]);
-  const env = { GG_MODEL: "fake/fake", PI_CODING_AGENT_DIR: "/pi" };
+  const env = { GG_MODEL: "fake/fake", PI_CODING_AGENT_DIR: "/pi", GG_PROGRESS_INTERVAL: "2" };
   expect(await gg(["generate", "--force", "--verbose"], root, { env })).toEqual({ exitCode: 0, stdout: "⏺ done\n", stderr: "thinking ...\n" });
-  expect(tasks[1]).toMatchObject({ cwd: root, model: "fake/fake", agentDir: "/pi" });
+  expect(tasks[1]).toMatchObject({ cwd: root, model: "fake/fake", agentDir: "/pi", progress: { every: 2000 } });
+  expect(tasks[0]).toMatchObject({ progress: { every: 300_000 } });
+});
+
+test("the agent is asked for a progress overview every 5 minutes, unless the environment says how many seconds", () => {
+  expect(progressSeconds(undefined)).toBe(300);
+  expect(progressSeconds("soon")).toBe(300);
+  expect(progressSeconds("0")).toBe(300);
+  expect(progressSeconds("-1")).toBe(300);
+  expect(progressSeconds("1.5")).toBe(1.5);
 });
 
 test("apply plans with --fix and then generates, configured through the environment", async () => {
   const root = specsProject();
   said = "[]";
   tasks.length = 0;
-  const env = { GG_MODEL: "fake/fake", PI_CODING_AGENT_DIR: "/pi" };
+  const env = { GG_MODEL: "fake/fake", PI_CODING_AGENT_DIR: "/pi", GG_PROGRESS_INTERVAL: "60" };
   const ran = await gg(["apply"], root, { env, stdin: "" });
   expect(ran).toMatchObject({ exitCode: 0, stderr: "" });
   expect(ran.stdout).toEndWith("Lint: 0 changed, 0 rejected, 0 previously passing (ignored).\n⏺ []\n");
   expect(tasks).toMatchObject([
     { cwd: root, model: "fake/fake", agentDir: "/pi" },
-    { cwd: root, model: "fake/fake", agentDir: "/pi" },
+    { cwd: root, model: "fake/fake", agentDir: "/pi", progress: { every: 60_000 } },
   ]);
   writeFileSync(join(root, "specs/a.md"), "- 1 one\n- 2 TWO\n- 3 three\n");
   const forced = await gg(["apply", "--force", "--verbose"], root, { stdin: "" });
@@ -127,7 +136,8 @@ test("init creates the specs and scaffold the document of a feature", async () =
   expect(readFileSync(join(root, SPECS_FILE), "utf8")).toBe(SPECS);
   expect(readFileSync(join(root, CONFIG_FILE), "utf8")).toBe(CONFIG);
   expect(readFileSync(join(root, "specs/board/board.md"), "utf8")).toBe(BOARD_SPEC);
-  expect(await gg(["init"], root)).toEqual({ exitCode: 1, stdout: "", stderr: "gg: specs/specs.md already exists\n" });
+  expect(await gg(["init"], root)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+  expect(readFileSync(join(root, SPECS_FILE), "utf8")).toBe(SPECS);
   expect(await gg(["scaffold", "feature", "hello"], root)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
   expect(readFileSync(join(root, "specs/hello/hello.md"), "utf8")).toBe(scaffoldContent("hello"));
   expect(await gg(["scaffold", "feature", "feature"], root)).toEqual({ exitCode: 0, stdout: "", stderr: "" });

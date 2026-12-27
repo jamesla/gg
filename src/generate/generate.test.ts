@@ -7,7 +7,7 @@ import type { Agent, Task } from "../agent/agent";
 import { GENERATE_PROTECTS } from "../hook/hook";
 import { add } from "../state/lock";
 import { instructions } from "../agent/agent";
-import { GENERATE_SKILL, generate, Report, showBlocks, split } from "./generate";
+import { CARRY_ON, endsGenerating, GENERATE_SKILL, generate, PROGRESS_ASK, PROGRESS_SECONDS, Report, showBlocks, showOverview, split } from "./generate";
 
 const SUMMARY = "Generate: success. 1 specs generated.";
 
@@ -32,6 +32,26 @@ test("each line the agent says is a point, and the summary comes after the point
   expect(shown(SUMMARY)).toBe(`\n${SUMMARY}\n`);
   expect(shown(`one\n\n${SUMMARY}\n`)).toBe(`⏺ one\n\n${SUMMARY}\n`);
   expect(shown(`${SUMMARY}\nnot the last line`)).toBe(`⏺ ${SUMMARY}\n⏺ not the last line\n`);
+});
+
+const OVERVIEW = ">> making good progress, eta around 17 minutes.";
+const UPDATE = showOverview(OVERVIEW);
+
+test("a progress overview is shown under a heading, between empty lines", () => {
+  expect(UPDATE).toBe(`${"=".repeat(30)}\nprogress update\n${"=".repeat(30)}\n${OVERVIEW}\n`);
+  expect(shown("one", OVERVIEW, "two")).toBe(`⏺ one\n\n${UPDATE}\n⏺ two\n`);
+  expect(shown(`one\n${OVERVIEW}\ntwo`)).toBe(`⏺ one\n\n${UPDATE}\n⏺ two\n`);
+  expect(shown(OVERVIEW, "one")).toBe(`${UPDATE}\n⏺ one\n`);
+  expect(shown("one", OVERVIEW, SUMMARY)).toBe(`⏺ one\n\n${UPDATE}\n${SUMMARY}\n`);
+  expect(shown(OVERVIEW, OVERVIEW)).toBe(`${UPDATE}\n${UPDATE}`);
+});
+
+test("the agent may not end generating with a progress overview", () => {
+  expect(PROGRESS_SECONDS).toBe(300);
+  expect(PROGRESS_ASK).toContain("one line starting with `>> `");
+  expect(endsGenerating(`one\n  ${OVERVIEW}  \n`)).toBe(CARRY_ON);
+  expect(endsGenerating(SUMMARY)).toBeUndefined();
+  expect(endsGenerating("")).toBeUndefined();
 });
 
 const CONFLICT = [
@@ -108,9 +128,9 @@ function project(): string {
   return root;
 }
 
-async function run(agent: Agent, root: string, flags: { force?: boolean; verbose?: boolean } = {}) {
+async function run(agent: Agent, root: string, flags: { force?: boolean; verbose?: boolean; progressSeconds?: number } = {}) {
   const [out, err] = [sink(), sink()];
-  const options = { force: flags.force ?? false, verbose: flags.verbose ?? false, model: "fake/fake", agentDir: "/pi" };
+  const options = { force: flags.force ?? false, verbose: flags.verbose ?? false, model: "fake/fake", agentDir: "/pi", progressSeconds: flags.progressSeconds };
   const code = await generate(agent, root, options, out.write, err.write);
   return { code, out: out.text(), err: err.text() };
 }
@@ -118,7 +138,15 @@ async function run(agent: Agent, root: string, flags: { force?: boolean; verbose
 test("generate gives the agent the generate skill and outputs what it says as points", async () => {
   const [agent, root] = [agentSaying(["one", SUMMARY]), tempDir()];
   expect(await run(agent, root)).toEqual({ code: 0, out: `⏺ one\n\n${SUMMARY}\n`, err: "" });
-  expect(agent.tasks).toEqual([{ cwd: root, prompt: instructions(GENERATE_SKILL), model: "fake/fake", agentDir: "/pi", protects: GENERATE_PROTECTS }]);
+  const progress = { every: PROGRESS_SECONDS * 1000, ask: PROGRESS_ASK };
+  const task = { cwd: root, prompt: instructions(GENERATE_SKILL), model: "fake/fake", agentDir: "/pi", protects: GENERATE_PROTECTS, check: endsGenerating, progress };
+  expect(agent.tasks).toEqual([task]);
+});
+
+test("generate asks the agent for a progress overview as often as it is told", async () => {
+  const agent = agentSaying([OVERVIEW, SUMMARY]);
+  expect(await run(agent, tempDir(), { progressSeconds: 2 })).toEqual({ code: 0, out: `${UPDATE}\n${SUMMARY}\n`, err: "" });
+  expect(agent.tasks[0]?.progress).toEqual({ every: 2000, ask: PROGRESS_ASK });
 });
 
 test("generate with verbose logs what the agent does", async () => {

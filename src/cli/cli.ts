@@ -12,7 +12,7 @@ import { apply } from "../apply/apply";
 import { auth, Lines } from "../auth/auth";
 import { EXIT_FAILURE } from "./exit";
 import { outsideProject, readConfig, type Thinking } from "../config/config";
-import { generate } from "../generate/generate";
+import { generate, PROGRESS_SECONDS } from "../generate/generate";
 import { herdr, working } from "../herdr/herdr";
 import { planOutput, preventWrites } from "../hook/hook";
 import * as lock from "../state/lock";
@@ -29,6 +29,8 @@ const MODEL_ENV = "GG_MODEL";
 const AGENT_DIR_ENV = "PI_CODING_AGENT_DIR";
 /** Environment variable naming the oauth token endpoint `gg auth` exchanges its code at, in place of anthropic's. */
 const TOKEN_URL_ENV = "GG_ANTHROPIC_TOKEN_URL";
+/** Environment variable setting how often, in seconds, the generate agent is asked for a progress overview. */
+const PROGRESS_ENV = "GG_PROGRESS_INTERVAL";
 /** Environment variable naming the project directory, as claude sets it for its hooks. */
 const PROJECT_DIR_ENV = "CLAUDE_PROJECT_DIR";
 
@@ -46,6 +48,15 @@ interface Streams {
 /** A value of gg's config that lives in the environment. What is not set has none. */
 function config(name: string): string | undefined {
   return process.env[name] || undefined;
+}
+
+/**
+ * How often, in seconds, the environment says the generate agent is asked for a progress
+ * overview: when it does not say so, or not as a number of seconds above zero, every 5 minutes.
+ */
+export function progressSeconds(value: string | undefined): number {
+  const seconds = Number(value);
+  return value !== undefined && Number.isFinite(seconds) && seconds > 0 ? seconds : PROGRESS_SECONDS;
 }
 
 /**
@@ -109,6 +120,11 @@ async function usage(command: CommandSnapshot, path: ReadonlyArray<string>, { st
 const NAME = { name: "arg", type: "string", required: true, description: "name of the feature: letters, digits, - and _, with / between directories" } as const;
 const SPEC_FILE = { name: "spec-file", type: "string", required: true, description: "path of the spec file, relative to the project root" } as const;
 const SPEC_NUMBER = { name: "spec-number", type: "string", required: true, description: "number of the item within the file" } as const;
+/** The flag naming the headings and parent items an item sits under, for a number the file repeats. */
+const SPEC_PATH = {
+  type: "string",
+  description: "the headings and parent items the item sits under, e.g. 'plan > 1. requirements > 1.9': needed when the file repeats its number",
+} as const;
 
 /**
  * gg's command line. `gg apply`, `gg generate` and `gg plan` tell herdr, when gg runs in
@@ -144,6 +160,7 @@ export function cli(agent: Agent, run: Run) {
               verbose: flags.verbose ?? false,
               ...configured,
               agentDir: config(AGENT_DIR_ENV),
+              progressSeconds: progressSeconds(config(PROGRESS_ENV)),
             };
             exitCode(await working(herdr(process.env), () => apply(agent, process.cwd(), options, keys, stdout.write, stderr.write)));
             await keys.close();
@@ -190,6 +207,7 @@ export function cli(agent: Agent, run: Run) {
               verbose: flags.verbose ?? false,
               ...configured,
               agentDir: config(AGENT_DIR_ENV),
+              progressSeconds: progressSeconds(config(PROGRESS_ENV)),
             };
             exitCode(await working(herdr(process.env), () => generate(agent, process.cwd(), options, stdout.write, stderr.write)));
           }),
@@ -198,7 +216,7 @@ export function cli(agent: Agent, run: Run) {
       "init",
       {
         description:
-          "initialises a new gg project: creates the specs in specs/specs.md, scaffolds the board feature, a working example of a feature spec, and creates the config .gg.yaml",
+          "initialises a new gg project, creating only what is missing: the specs in specs/specs.md, the board feature, a working example of a feature spec, when it creates the specs directory, and the config .gg.yaml",
       },
       (command) => command.action((context) => changed(init(process.cwd()), context)),
     )
@@ -243,15 +261,17 @@ export function cli(agent: Agent, run: Run) {
     .command("state", { description: "manages the state of the specs: the lockfile specs.lock" }, (state) =>
       state
         .action((context) => usage(context.command, ["gg", "state"], context))
-        .command("add", { description: "adds a spec to the lockfile, as the spec is now" }, (command) =>
+        .command("add", { description: "adds a spec to the lockfile, as the spec is now, changing only that item" }, (command) =>
           command
             .args(SPEC_FILE, SPEC_NUMBER)
-            .action((context) => changed(lock.add(process.cwd(), context.args["spec-file"], context.args["spec-number"]), context)),
+            .flags({ path: SPEC_PATH })
+            .action((context) => changed(lock.add(process.cwd(), context.args["spec-file"], context.args["spec-number"], context.flags.path), context)),
         )
-        .command("rm", { description: "removes a spec from the lockfile" }, (command) =>
+        .command("rm", { description: "removes a spec from the lockfile, changing only that item" }, (command) =>
           command
             .args(SPEC_FILE, SPEC_NUMBER)
-            .action((context) => changed(lock.rm(process.cwd(), context.args["spec-file"], context.args["spec-number"]), context)),
+            .flags({ path: SPEC_PATH })
+            .action((context) => changed(lock.rm(process.cwd(), context.args["spec-file"], context.args["spec-number"], context.flags.path), context)),
         )
         .command(
           "ls",

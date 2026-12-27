@@ -54,6 +54,7 @@ Report in messages, while you work and at the end. gg shows each message as a pr
 - every message before the summary is one plain sentence on a single line, with no headings, lists or code fences, except the blockers reported on failure
 - blockers, spec items not covered and spec suggestions are each their own message
 - the final message is only the summary line, not in a code fence
+- when gg asks for a progress overview, which it does every 5 minutes, answer with one line starting with `>> ` that says how far along you are, e.g. `>> making good progress, code is built 5/185 evals are passing, eta around 17 minutes.`, then carry on where you left off
 
 Before the summary, say in this order:
 

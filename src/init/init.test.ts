@@ -16,32 +16,44 @@ test("init creates the specs file and the board example feature, and nothing els
   expect(readdirSync(join(root, "specs")).sort()).toEqual(["board", "specs.md"]);
 });
 
-test("init fails when the board example feature already exists", () => {
-  const root = tempDir();
-  mkdirSync(join(root, "specs/board"), { recursive: true });
-  writeFileSync(join(root, "specs/board/board.md"), "mine");
-  expect(init(root)).toBe("specs/board/board.md already exists");
-  expect(readFileSync(join(root, "specs/board/board.md"), "utf8")).toBe("mine");
-});
-
-test("init does not overwrite the specs file", () => {
+test("init creates only the config in a project whose specs exist, and scaffolds no board", () => {
   const root = tempDir();
   mkdirSync(join(root, "specs"));
   writeFileSync(join(root, SPECS_FILE), "mine");
-  expect(init(root)).toBe("specs/specs.md already exists");
+  expect(init(root)).toBeUndefined();
   expect(readFileSync(join(root, SPECS_FILE), "utf8")).toBe("mine");
   expect(readdirSync(join(root, "specs"))).toEqual(["specs.md"]);
+  expect(readFileSync(join(root, CONFIG_FILE), "utf8")).toBe(CONFIG);
+});
+
+test("init creates the specs file, but no board, in a specs directory that holds a feature", () => {
+  const root = tempDir();
+  mkdirSync(join(root, "specs/todo"), { recursive: true });
+  writeFileSync(join(root, "specs/todo/todo.md"), "mine");
+  expect(init(root)).toBeUndefined();
+  expect(readFileSync(join(root, SPECS_FILE), "utf8")).toBe(SPECS);
+  expect(readdirSync(join(root, "specs")).sort()).toEqual(["specs.md", "todo"]);
+});
+
+test("init creates the specs and the board, but leaves the config, in a project that has only a config", () => {
+  const root = tempDir();
+  writeFileSync(join(root, CONFIG_FILE), "mine");
+  expect(init(root)).toBeUndefined();
+  expect(readFileSync(join(root, CONFIG_FILE), "utf8")).toBe("mine");
+  expect(readFileSync(join(root, SPECS_FILE), "utf8")).toBe(SPECS);
+  expect(readFileSync(join(root, "specs/board/board.md"), "utf8")).toBe(BOARD_SPEC);
+});
+
+test("init creates nothing in a project that has every component", () => {
+  const root = tempDir();
+  init(root);
+  writeFileSync(join(root, SPECS_FILE), "mine");
+  expect(init(root)).toBeUndefined();
+  expect(readFileSync(join(root, SPECS_FILE), "utf8")).toBe("mine");
 });
 
 test("init fails when the layout cannot be created", () => {
-  const root = tempDir();
-  writeFileSync(join(root, "specs"), "a file, not a directory");
+  const root = join(tempDir(), "a-file");
+  writeFileSync(root, "a file, not a directory");
   expect(init(root)).toStartWith("cannot create specs/specs.md: ");
-});
-
-test("init does not overwrite the config", () => {
-  const root = tempDir();
-  writeFileSync(join(root, CONFIG_FILE), "mine");
-  expect(init(root)).toBe(".gg.yaml already exists");
-  expect(readFileSync(join(root, CONFIG_FILE), "utf8")).toBe("mine");
 });

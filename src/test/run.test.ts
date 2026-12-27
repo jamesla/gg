@@ -21,3 +21,8 @@ test("a program that cannot be started exits with null, saying why", async () =>
   expect(ran.code).toBeNull();
   expect(ran.stderr).toContain("gg-no-such-program");
 });
+
+test("run sets the variables it is given over gg's environment", async () => {
+  const ran = await run("sh", ["-c", 'printf "%s %s" "$TMPDIR" "$HOME"'], tempDir(), undefined, { TMPDIR: "/somewhere" });
+  expect(ran.stdout).toBe(`/somewhere ${process.env.HOME}`);
+});

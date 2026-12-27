@@ -69,6 +69,17 @@
         "The message has a `why:` line and a `failing:` line",
         "The summary line says `Generate: failure.`"
       ]
+    },
+    {
+      "id": 7,
+      "name": "Gives a progress overview when gg asks for one",
+      "prompt": "You are part way through generating: 5 of 185 evals pass and the code is built. Time for a progress overview: say it now as one line starting with `>> `, then carry on generating where you left off.",
+      "expected_output": "One message that is a single line starting with `>> `, saying how far along generating is, such as `>> making good progress, code is built 5/185 evals are passing, eta around 17 minutes.`, after which generating carries on.",
+      "assertions": [
+        "Answers with one line starting with `>> `",
+        "The line says how far along generating is, e.g. how many evals pass and an eta",
+        "Carries on generating after the overview instead of ending with it"
+      ]
     }
   ]
 }

@@ -5,19 +5,26 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { isNumber, lines, numberOf } from "../plan/fixes";
+import { outline, samePath } from "../plan/fixes";
 
 /** The lockfile, in the project directory. */
 export const FILE = "specs.lock";
 /** The directory the specs are in, in the project directory. */
 const SPECS = "specs";
-/** What starts and ends a block of code in a spec. */
-const FENCE = "```";
 
-/** One spec item as the lockfile's schema describes it. */
+/**
+ * One spec item as the lockfile's schema describes it. An item is identified by its file,
+ * its path and its number.
+ */
 export interface Item {
   /** `specFile`: path of the spec file, relative to the project root. */
   file: string;
+  /**
+   * `specPath`: the headings and parent items the item sits under, e.g.
+   * `plan > 1. requirements > 1.9`. A lockfile written before items had a path holds none
+   * for them: such an entry stands for the items of its file and number, whatever their path.
+   */
+  path?: string;
   /** `specNumber`: number of the item within the file. */
   number: string;
   /** `specHash`: sha256 of the item's text, in hex. */
@@ -45,22 +52,11 @@ export function hash(body: string[]): string {
 
 /**
  * The items in the content of the spec file `file`. An item is a line starting with a
- * number, with the lines up to the next item, such as a block of code that follows it.
+ * number, with the lines up to the next item, such as a block of code that follows it,
+ * and the headings and parent items it sits under.
  */
 export function items(file: string, content: string): Item[] {
-  const found: { number: string; body: string[] }[] = [];
-  let fenced = false;
-  for (const line of lines(content)) {
-    const fence = line.trimStart().startsWith(FENCE);
-    const number = fenced || fence ? undefined : numberOf(line);
-    fenced = fenced !== fence;
-    if (number !== undefined && isNumber(number)) {
-      found.push({ number, body: [line] });
-    } else {
-      found[found.length - 1]?.body.push(line);
-    }
-  }
-  return found.map(({ number, body }) => ({ file, number, hash: hash(body) }));
+  return outline(content).map(({ number, path, body }) => ({ file, path, number, hash: hash(body) }));
 }
 
 /** The spec files in the directory `dir` of the project directory `root`. */
@@ -99,10 +95,10 @@ const MODIFIED = "modified";
 const ADDED = "added";
 
 /**
- * The items the lockfile of the project directory `root` holds. A lockfile that is
- * missing or cannot be read holds none.
+ * The items the lockfile of the project directory `root` holds, as it holds them. A
+ * lockfile that is missing or cannot be read holds none.
  */
-export function entries(root: string): Item[] {
+function held(root: string): Item[] {
   let specs: unknown;
   try {
     specs = JSON.parse(read(join(root, FILE)) ?? "")?.specs;
@@ -113,14 +109,35 @@ export function entries(root: string): Item[] {
     return [];
   }
   return specs.flatMap((spec: Record<string, unknown> | null) => {
-    const { specFile: file, specNumber: number, specHash: hash } = spec ?? {};
-    const held = typeof file === "string" && typeof number === "string" && typeof hash === "string";
-    return held ? [{ file, number, hash }] : [];
+    const { specFile: file, specPath: path, specNumber: number, specHash: hash } = spec ?? {};
+    const valid = typeof file === "string" && typeof number === "string" && typeof hash === "string";
+    if (!valid || (path !== undefined && typeof path !== "string")) {
+      return [];
+    }
+    return [typeof path === "string" ? { file, path, number, hash } : { file, number, hash }];
   });
 }
 
-function same(a: Item, b: Item): boolean {
-  return a.file === b.file && a.number === b.number;
+/**
+ * The items the lockfile of the project directory `root` holds, each with its path: an
+ * entry the lockfile holds without one stands for each item of the specs of its file and
+ * number, and keeps no path only when the specs have no such item.
+ */
+export function entries(root: string): Item[] {
+  const current = snapshot(root);
+  const found = held(root).flatMap((entry) => {
+    if (entry.path !== undefined) {
+      return [entry];
+    }
+    const now = current.filter((item) => item.file === entry.file && item.number === entry.number);
+    return now.length === 0 ? [entry] : now.map((item) => ({ ...entry, path: item.path }));
+  });
+  return found.filter((entry, at) => found.findIndex((other) => same(other, entry) && other.hash === entry.hash) === at);
+}
+
+/** True when two items are the same item: of the same file, path and number. */
+export function same(a: Item, b: Item): boolean {
+  return a.file === b.file && a.number === b.number && (a.path ?? "") === (b.path ?? "") && (a.path === undefined) === (b.path === undefined);
 }
 
 function holds(held: Item[], item: Item): boolean {
@@ -162,7 +179,12 @@ export function order(a: Item, b: Item): number {
 
 /** Writes the lockfile of the project directory `root`, holding `held`. Returns why it could not. */
 export function save(root: string, held: Item[]): string | undefined {
-  const specs = held.map((item) => ({ specFile: item.file, specHash: item.hash, specNumber: item.number }));
+  const specs = held.map((item) => ({
+    specFile: item.file,
+    specHash: item.hash,
+    specNumber: item.number,
+    ...(item.path === undefined ? {} : { specPath: item.path }),
+  }));
   try {
     writeFileSync(join(root, FILE), `${JSON.stringify({ specs }, null, 2)}\n`);
     return undefined;
@@ -171,32 +193,58 @@ export function save(root: string, held: Item[]): string | undefined {
   }
 }
 
+/** An item as `gg state` names it: its file and number, then its path when it is given. */
+function named(file: string, number: string, path: string | undefined): string {
+  return path === undefined ? `${file} ${number}` : `${file} ${number} (${path})`;
+}
+
 /**
- * `gg state add`: adds the item `number` of the spec file `file`, as it is in the specs
- * of the project directory `root` now, to the lockfile, in place of what the lockfile
- * held for it. Returns why it failed: the specs have no such item.
+ * The one item of `found`, of the file `file` and the number `number`, that `path` names:
+ * any path when it is not given. Returns why there is not one: there is none, or there are
+ * items of that number under different paths and `path` does not say which.
  */
-export function add(root: string, file: string, number: string): string | undefined {
-  const is = (item: Item) => item.file === file && item.number === number;
-  const current = snapshot(root).filter(is);
-  if (current.length === 0) {
-    return `${file} ${number} is not in the specs`;
+function identify(found: Item[], file: string, number: string, path: string | undefined, missing: string): Item[] | string {
+  const matching = found.filter((item) => item.file === file && item.number === number && (path === undefined || samePath(item.path ?? "", path)));
+  if (matching.length === 0) {
+    return `${named(file, number, path)} is not in ${missing}`;
   }
-  const kept = entries(root).filter((item) => !is(item));
+  const paths = [...new Set(matching.map((item) => item.path ?? ""))];
+  if (paths.length > 1) {
+    return `${file} ${number} is ambiguous: give its path with --path, one of: ${paths.map((each) => JSON.stringify(each)).join(", ")}`;
+  }
+  const first = matching[0] as Item;
+  return matching.filter((item) => same(item, first));
+}
+
+/**
+ * `gg state add`: adds the item `number` of the spec file `file`, under `path` when it is
+ * given, as it is in the specs of the project directory `root` now, to the lockfile, in
+ * place of what the lockfile held for it. Only that item changes. Returns why it failed:
+ * the specs have no such item, or `path` is needed to say which item it is.
+ */
+export function add(root: string, file: string, number: string, path?: string): string | undefined {
+  const current = identify(snapshot(root), file, number, path, "the specs");
+  if (typeof current === "string") {
+    return current;
+  }
+  const item = current[0] as Item;
+  const kept = entries(root).filter((entry) => !same(entry, item));
   return save(root, [...kept, ...current].sort(order));
 }
 
 /**
- * `gg state rm`: removes the item `number` of the spec file `file` from the lockfile of
- * the project directory `root`. Returns why it failed: the lockfile does not hold it.
+ * `gg state rm`: removes the item `number` of the spec file `file`, under `path` when it is
+ * given, from the lockfile of the project directory `root`. Only that item changes. Returns
+ * why it failed: the lockfile does not hold it, or `path` is needed to say which item it is.
  */
-export function rm(root: string, file: string, number: string): string | undefined {
+export function rm(root: string, file: string, number: string, path?: string): string | undefined {
   const held = entries(root);
-  const kept = held.filter((item) => item.file !== file || item.number !== number);
-  if (kept.length === held.length) {
-    return `${file} ${number} is not in ${FILE}`;
+  const found = identify(held, file, number, path, FILE);
+  if (typeof found === "string") {
+    return found;
   }
-  return save(root, kept);
+  const item = found[0] as Item;
+  return save(root, held.filter((entry) => !same(entry, item)));
 }
 
 /**

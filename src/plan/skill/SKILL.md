@@ -1,7 +1,7 @@
 ---
 name: plan
 description: Check the specs in specs/ for contradictions, overlaps, misnumbering, wording that can be simplified and feature specs that do not match the feature template. Returns a JSON array of suggested fixes; an empty array means PASS. Use when the user asks to plan, check, or review the specs.
-allowed-tools: Read Glob Grep Agent Bash(result/bin/gg:*)
+allowed-tools: Read Glob Grep Agent Bash("${GG_BIN:-result/bin/gg}":*)
 hooks:
   Stop:
     - hooks:
@@ -21,16 +21,16 @@ Check the project's specs and return the fixes they need. This skill is read-onl
 
 ## Drifted specs
 
-`./specs.lock` holds the items that already passed plan, each with a hash of its text. Only items that have drifted from it are checked. Before anything else, from the project root, run:
+`./specs.lock` holds the items that already passed plan, each with a hash of its text. Only items that have drifted from it are checked. Before anything else, from the project root, list them with the running gg:
 
 ```
-result/bin/gg state ls
+"${GG_BIN:-result/bin/gg}" state ls
 ```
 
-`result/bin/gg` is the gg binary `make build` builds. It prints one row per drifted item, `<spec file>:<number>` then its state, e.g. `specs/a.md:1.2  modified`, then a summary line counting each state. The rows whose state is `added` or `modified` have drifted: these are the **items to check**. The `unchanged` items have no row and are only counted in the summary: they have passed and have not changed since, and are not checked.
+`$GG_BIN` is the gg binary running this skill, which gg sets; when it is not set, `result/bin/gg`. It prints one row per drifted item, `<spec file>:<number>` then its state, e.g. `specs/a.md:1.2  modified`, then a summary line counting each state. The rows whose state is `added` or `modified` have drifted: these are the **items to check**. The `unchanged` items have no row and are only counted in the summary: they have passed and have not changed since, and are not checked.
 
 - If no row is `added` or `modified`, nothing has drifted: output `[]` and stop.
-- If the gg binary has not been built yet, every item is an item to check.
+- If there is no gg binary to run, every item is an item to check.
 - Do not work out hashes yourself and do not write the lockfile: `gg plan` updates it.
 
 ## Checks
@@ -62,6 +62,7 @@ Your final message is the result and nothing else: one JSON array matching the s
   - `specFile`: path of the spec file, relative to the project root, e.g. `specs/features/gg/plan.md`
   - `specNumber`: number of the offending item within the file, e.g. `1.2.1`
   - `suggestedFix`: the line to replace the item with; empty to delete the item
+  - `specPath`: the headings and parent items the item sits under, outermost first, joined with ` > `: each heading as its text without its `#`s, each parent item as its number, e.g. `plan > 1. requirements > 1.9` for item `1.9.1` under `- 1.9`, under `## 1. requirements`, under `# plan`. Give it whenever the file has more than one item of that number, e.g. when numbering restarts under each heading: gg applies the fix to that item only, never to another item of the same number.
 
 A hook run by the gg binary validates the output against the schema: `gg plan` checks it itself, and a Stop hook does when claude runs the skill. If it rejects the output, it says why: fix the output and return it again.
 

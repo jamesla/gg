@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { apply, type Fix, isNumber, isSafe, lines, numberOf, offending, parse, schemaErrors, show, summary } from "./fixes";
+import { apply, FAILED, failed, type Fix, isNumber, isSafe, lines, locate, numberOf, offending, outline, parse, samePath, schemaErrors, show, summary } from "./fixes";
 
 function fixOf(file: string, number: string, suggested: string): Fix {
   return { file, number, suggested };
@@ -133,4 +133,56 @@ test("apply deletes the offending line when nothing is suggested", () => {
 test("apply fails when the item is missing", () => {
   expect(apply(simple("- 1.1 B"), "# a\n- 1.2 c\n")).toBeUndefined();
   expect(apply(simple("- 1.1 B"), "")).toBeUndefined();
+});
+
+test("parse reads the path of a fix's item, when it gives one", () => {
+  const output = JSON.stringify([{ specFile: "specs/a.md", specNumber: "1.1", suggestedFix: "", specPath: "a > coding" }]);
+  expect(parse(output)).toEqual([{ ...fixOf("specs/a.md", "1.1", ""), path: "a > coding" }]);
+  expect(() => parse(JSON.stringify([{ specFile: "specs/a.md", specNumber: "1.1", suggestedFix: "", specPath: 1 }]))).toThrow("item 0 is not a fix");
+});
+
+test("schema errors allow a path of the fix's item, as text", () => {
+  const fix = { specFile: "specs/a.md", specNumber: "1.1", suggestedFix: "" };
+  expect(schemaErrors([{ ...fix, specPath: "a > coding" }])).toEqual([]);
+  expect(schemaErrors([{ ...fix, specPath: 1 }])).toEqual(["output[0].specPath must be of type string"]);
+});
+
+/** A spec whose numbering restarts under each heading, and which states one item twice. */
+const RESTARTING = "# a\n\n## 1. requirements\n# tech stack\n- 1.1 typescript\n- 1.2 one thing\n  - 1.2.1 nested\n#coding\n- 1.1 tests\n- 1.2 one thing\n```\n- 1.3 in a block\n# not a heading\n```\n## 2. evals\n- 2.1 checks\n";
+
+test("outline places each item under its headings and parent items", () => {
+  const found = outline(RESTARTING).map((item) => [item.number, item.path]);
+  expect(found).toEqual([
+    ["1", "a"],
+    ["1.1", "tech stack"],
+    ["1.2", "tech stack"],
+    ["1.2.1", "tech stack > 1.2"],
+    ["1.1", "coding"],
+    ["1.2", "coding"],
+    ["2", "coding"],
+    ["2.1", "coding > 2. evals"],
+  ]);
+  expect(outline(RESTARTING)[5]?.body).toEqual(["- 1.2 one thing", "```", "- 1.3 in a block", "# not a heading", "```"]);
+  expect(outline("## 1. one\n## 2. two\n- 2.1 x\n").map((item) => item.path)).toEqual(["", "", "2. two"]);
+});
+
+test("samePath compares paths without heading markers, case or runs of spaces", () => {
+  expect(samePath("a > 1. Requirements", "# a >  1. requirements")).toBe(true);
+  expect(samePath("a > coding", "a > tech stack")).toBe(false);
+});
+
+test("a fix applies only to the item it identifies, never to another item of its number", () => {
+  const fix = (path?: string): Fix => ({ ...fixOf("specs/a.md", "1.2", ""), ...(path === undefined ? {} : { path }) });
+  expect(locate(fix("coding"), RESTARTING)?.index).toBe(9);
+  expect(locate(fix("tech stack"), RESTARTING)?.index).toBe(5);
+  expect(locate(fix(), RESTARTING)).toBeUndefined();
+  expect(locate(fix("nowhere"), RESTARTING)).toBeUndefined();
+  expect(apply(fix(), RESTARTING)).toBeUndefined();
+  expect(apply(fix("coding"), RESTARTING)).toBe(RESTARTING.replace("#coding\n- 1.1 tests\n- 1.2 one thing\n", "#coding\n- 1.1 tests\n"));
+  expect(offending(fix("tech stack"), RESTARTING)).toBe("- 1.2 one thing");
+  expect(locate({ ...fixOf("specs/a.md", "1.1", ""), path: undefined }, "- 1.1 a\n- 1.1 b\n")?.index).toBe(0);
+});
+
+test("plan names each item left drifted when it fails", () => {
+  expect(failed([{ file: "specs/a.md", number: "1.2" }, { file: "specs/b.md", number: "2" }])).toBe(`${FAILED}  - specs/a.md 1.2\n  - specs/b.md 2\n`);
 });
