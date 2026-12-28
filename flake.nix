@@ -41,7 +41,7 @@
           '';
           outputHashMode = "recursive";
           outputHashAlgo = "sha256";
-          outputHash = "sha256-qsO5/n8snhqAhjzW9vPJJKxJqbo1zNzoKuZiSdvT1PI=";
+          outputHash = "sha256-b0O33pZQ1T/YjrnQD/E4dFkxqlennMcm34yLZgLb4H0=";
         };
 
         # The gg binary: the typescript src compiled, with bun, into one executable.
@@ -58,7 +58,9 @@
             export HOME=$TMPDIR
             cp -R ${dependencies}/node_modules node_modules
             chmod -R u+w node_modules
-            bun build --compile src/main.ts --outfile gg
+            # The project files gg runs, such as the step definitions of its bdds, resolve their
+            # packages and paths as bun does: from their package.json and tsconfig.json.
+            bun build --compile src/main.ts --compile-autoload-package-json --compile-autoload-tsconfig --outfile gg
             # gg's agent skill, generated from its commands by crust's skills extension as
             # `crust build` has it written: gg reads it from skills/ next to its binary.
             CRUST_INTERNAL_SNAPSHOT_PATH=$TMPDIR/snapshot.json CRUST_INTERNAL_BUILD_OUT_DIR=$PWD ./gg

@@ -6,7 +6,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 
 import { numberOf } from "../plan/fixes.ts";
 
@@ -34,7 +34,7 @@ prints hello world
  * report its status on the terminal the harness runs in.
  */
 function outsideHerdr(): NodeJS.ProcessEnv {
-  return { ...process.env, HERDR_ENV: "" };
+  return { ...process.env, HERDR_ENV: "", HC_TERMINAL_ID: "" };
 }
 
 interface Finished {
@@ -48,17 +48,20 @@ interface Finished {
  * comes, so that a long run shows its progress. The environment is the harness's own, by
  * default outside herdr: the model gg talks to is the real one.
  */
-function run(command: string, args: string[], cwd: string, input = "", env = outsideHerdr()): Promise<Finished> {
-  console.error(`$ ${[command, ...args].join(" ")}`);
+function run(command: string, args: string[], cwd: string, input = "", env = outsideHerdr(), quiet = false): Promise<Finished> {
+  if (!quiet) {
+    console.error(`$ ${[command, ...args].join(" ")}`);
+  }
   const child = spawn(command, args, { cwd, env });
   const result = { stdout: "", stderr: "", code: null as number | null };
+  const echo = (chunk: Buffer) => quiet || process.stderr.write(chunk);
   child.stdout.on("data", (chunk) => {
     result.stdout += chunk;
-    process.stderr.write(chunk);
+    echo(chunk);
   });
   child.stderr.on("data", (chunk) => {
     result.stderr += chunk;
-    process.stderr.write(chunk);
+    echo(chunk);
   });
   child.stdin.on("error", () => {});
   child.stdin.end(input);
@@ -405,10 +408,92 @@ async function listed(bin: string, all: boolean): Promise<void> {
   }
 }
 
+/** The hello world app each gg binary applied, once: the evals of the app it generated share it. */
+const appliedApps = new Map<string, Promise<string>>();
+
+/** Scaffolds a new app with mktemp, adds the hello world feature, and runs `gg apply`, accepting every fix. Returns the app's directory. */
+function applyApp(bin: string): Promise<string> {
+  const app = (async () => {
+    const dir = await helloWorldApp(bin);
+    await gg(["apply"], dir, "y".repeat(100), bin);
+    return dir;
+  })();
+  appliedApps.set(bin, app);
+  // A failed apply is tried again by the next eval that needs it.
+  app.catch(() => appliedApps.delete(bin));
+  return app;
+}
+
+/** The app the hello world runthrough of 2.1 generated with `bin`, applied now if it has not been yet. */
+function appliedApp(bin: string): Promise<string> {
+  return appliedApps.get(bin) ?? applyApp(bin);
+}
+
 /** Scaffolds a new app with mktemp, adds the hello world feature, and runs `gg apply`, accepting every fix. */
 async function applied(bin: string): Promise<void> {
-  const dir = await helloWorldApp(bin);
-  await gg(["apply"], dir, "y".repeat(100), bin);
+  await applyApp(bin);
+}
+
+/** Runs a target of the make of the app in `dir`, in its nix development shell when it has a flake. */
+function make(dir: string, target: string): Promise<Finished> {
+  return existsSync(join(dir, "flake.nix")) ? run("nix", ["develop", "-c", "make", target], dir) : run("make", [target], dir);
+}
+
+/** A report of a coverage of 100%, as test runners print it. */
+const FULL_COVERAGE = /(^|[^\d.])100(\.0+)?\s*%/m;
+
+/**
+ * Runs the unit tests of the app the hello world runthrough (2.1) generated, with its test
+ * command, `make test`, and checks they pass and report a coverage of 100%.
+ */
+async function fullCoverage(bin: string): Promise<void> {
+  const dir = await appliedApp(bin);
+  const tested = await make(dir, "test");
+  if (tested.code !== 0) {
+    throw new Error(`the unit tests of the app gg apply generated fail: make test exited with ${tested.code}`);
+  }
+  const output = `${tested.stdout}\n${tested.stderr}`;
+  const reports = output.split("\n").filter((line) => /coverage|%/i.test(line));
+  if (!FULL_COVERAGE.test(output) || reports.some((line) => /\b(?:[0-9]|[1-9][0-9])(\.\d+)?\s*%/.test(line) && !FULL_COVERAGE.test(line))) {
+    throw new Error(`the unit tests of the app gg apply generated do not report 100% coverage: ${JSON.stringify(reports.join("\n"))}`);
+  }
+}
+
+/** What reads the environment, in the languages an app may be written in. */
+const READS_ENV = /\bstd::env::var|\benv::var|\bprocess\.env\b|\bBun\.env\b|\bos\.Getenv|\bos\.LookupEnv|\bos\.environ|\bos\.getenv|\bSystem\.getenv|\bENV\[|\bgetenv\(/;
+
+/** The executables the build of the app in `dir` put in its `result/bin`. */
+function builtBinaries(dir: string): string[] {
+  const bin = join(dir, "result/bin");
+  return existsSync(bin) ? readdirSync(bin).map((name) => join(bin, name)) : [];
+}
+
+/**
+ * Checks the app the hello world runthrough (2.1) generated reads its config from
+ * environment variables, as its src does, and, built with `make build`, logs to stdout:
+ * run, it prints "hello world" there.
+ */
+async function twelveFactorConfigAndLogs(bin: string): Promise<void> {
+  const dir = await appliedApp(bin);
+  const src = filesOf(dir, "src");
+  if (!src.some((file) => READS_ENV.test(readFileSync(join(dir, file), "utf8")))) {
+    throw new Error("the src of the app gg apply generated does not read its config from environment variables");
+  }
+  const built = await make(dir, "build");
+  const apps = builtBinaries(dir);
+  if (built.code !== 0 || apps.length === 0) {
+    throw new Error(`the app gg apply generated did not build: make build exited with ${built.code}`);
+  }
+  // The build may install other binaries beside the app, such as its eval harness: the app is the one that greets.
+  const said: string[] = [];
+  for (const app of apps) {
+    const ran = await run(app, [], dir);
+    if (ran.stdout.includes("hello world")) {
+      return;
+    }
+    said.push(`${basename(app)}: ${JSON.stringify(ran.stdout)}`);
+  }
+  throw new Error(`the app gg apply generated does not log to stdout: ${said.join(", ")}`);
 }
 
 /** The README of the hello world app before it is applied: it documents nothing yet. */
@@ -476,7 +561,7 @@ async function followsGuidelines(bin: string): Promise<void> {
   if (scripts.length > 0) {
     failures.push(`the app implements scripts (1.10.3): ${scripts.join(", ")}`);
   }
-  if (!files.some((file) => /(^|\/)tests?\/|[._]test\.|_spec\./.test(file) && !file.startsWith("tests/bdd/"))) {
+  if (!files.some((file) => /(^|\/)tests?\/|[._]test\.|_spec\./.test(file) && !file.startsWith("tests/bdd/")) && !src.some((file) => INLINE_TESTS.test(readFileSync(join(dir, file), "utf8")))) {
     failures.push("the app has no unit tests (1.10.1)");
   }
   if (src.some((file) => /\bclaude\b/.test(readFileSync(join(dir, file), "utf8")))) {
@@ -490,6 +575,9 @@ async function followsGuidelines(bin: string): Promise<void> {
     throw new Error(failures.join("; "));
   }
 }
+
+/** Unit tests written in the code they test, as rust's `#[cfg(test)]` modules are. */
+const INLINE_TESTS = /#\[cfg\(test\)\]|#\[test\]/;
 
 /** Plans the app in `dir` with `gg plan --fix`, accepting every fix, until a run suggests none. */
 async function planUntilClean(bin: string, dir: string): Promise<void> {
@@ -519,6 +607,73 @@ async function specsUntouched(bin: string): Promise<void> {
   }
   if (JSON.stringify(contents(dir, "specs")) !== JSON.stringify(before)) {
     throw new Error("the generate skill modified ./specs");
+  }
+}
+
+/** What the mocked model says, and only that, each time it is asked: it stops without the summary line. */
+const STOPPING = "I am stopping here.";
+
+/** An event of a reply, as the anthropic messages api streams it. */
+function sse(data: Record<string, unknown>): string {
+  return `event: ${data.type}\ndata: ${JSON.stringify(data)}\n\n`;
+}
+
+/** A mocked model, served as the anthropic messages api, that only ever says STOPPING. */
+function stoppingModel(): Promise<{ url: string; asked: () => number; close(): void }> {
+  let asked = 0;
+  const usage = { input_tokens: 1, output_tokens: 1 };
+  const server = createServer((request, response) => {
+    request.resume();
+    request.on("end", () => {
+      asked++;
+      const message = { id: `msg_${asked}`, type: "message", role: "assistant", content: [], model: "stopping", stop_reason: null, stop_sequence: null, usage };
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      response.end(
+        sse({ type: "message_start", message }) +
+          sse({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } }) +
+          sse({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: STOPPING } }) +
+          sse({ type: "content_block_stop", index: 0 }) +
+          sse({ type: "message_delta", delta: { stop_reason: "end_turn", stop_sequence: null }, usage }) +
+          sse({ type: "message_stop" }),
+      );
+    });
+  });
+  return new Promise((resolve) =>
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address() as AddressInfo;
+      resolve({ url: `http://127.0.0.1:${port}`, asked: () => asked, close: () => (server.closeAllConnections(), server.close()) });
+    }),
+  );
+}
+
+/**
+ * Applies a project, made with mktemp, whose specs have all passed plan, with an agent whose
+ * model, mocked, stops without the summary line, and checks gg apply generated, showing what
+ * the agent said, and exited non-zero.
+ */
+async function stoppedWithoutSummary(bin: string): Promise<void> {
+  const dir = await project();
+  mkdirSync(join(dir, "specs"));
+  writeFileSync(join(dir, "specs/greet.md"), "# greet\n- 1.1 prints hello world\n");
+  mkdirSync(join(dir, "tests/bdd/features"), { recursive: true });
+  writeFileSync(join(dir, "tests/bdd/features/greet.feature"), "Feature: greet\n");
+  await gg(["state", "add", "specs/greet.md", "1.1"], dir, "", bin);
+  const model = await stoppingModel();
+  const agentDir = mkdtempSync(join(tmpdir(), "gg-evals-pi-"));
+  const stopping = { baseUrl: model.url, api: "anthropic-messages", apiKey: "mock", models: [{ id: "stopping" }] };
+  writeFileSync(join(agentDir, "models.json"), JSON.stringify({ providers: { stopping } }));
+  try {
+    const env = { ...outsideHerdr(), PI_CODING_AGENT_DIR: agentDir, GG_MODEL: "stopping/stopping" };
+    const applied = await run(bin, ["apply"], dir, "", env);
+    if (applied.code === 0) {
+      throw new Error("gg apply exited zero when the agent stopped without a summary");
+    }
+    if (model.asked() === 0 || !applied.stdout.includes(STOPPING) || GENERATE_SUMMARY.test(applied.stdout)) {
+      throw new Error(`gg apply did not generate with the agent that stopped without a summary: ${JSON.stringify(applied.stdout)}`);
+    }
+  } finally {
+    model.close();
+    rmSync(agentDir, { recursive: true, force: true });
   }
 }
 
@@ -1009,6 +1164,69 @@ async function notifiesHerdr(bin: string, args: string[]): Promise<void> {
   }
 }
 
+/** What `hc get` shows of a terminal's status: the app reporting it and its state. */
+interface HcStatus {
+  app?: string;
+  state?: string;
+}
+
+/** How long the eval of gg in a herdr-app terminal waits for gg to finish. */
+const HC_TIMEOUT_MS = 30 * 60 * 1000;
+
+/** The status `hc get` shows of the terminal `address`, as `<app> <state>`, or `none`. */
+async function hcStatus(address: string): Promise<string> {
+  const got = await run("hc", ["get", address, "--json"], PROJECT, "", outsideHerdr(), true);
+  if (got.code !== 0) {
+    throw new Error(`hc get ${address} failed: ${got.stderr.trim()}`);
+  }
+  const status = (JSON.parse(got.stdout) as { status: HcStatus | null }).status;
+  return status ? `${status.app ?? ""} ${status.state ?? ""}` : "none";
+}
+
+/** The environment gg runs with in a herdr-app terminal: the harness's own, but not that of the terminal it runs in. */
+function terminalEnv(): string[] {
+  return Object.entries(outsideHerdr())
+    .filter(([name, value]) => value !== undefined && !name.startsWith("HC_") && !name.startsWith("HERDR_") && !name.includes("="))
+    .map(([name, value]) => `${name}=${value}`);
+}
+
+/**
+ * Runs `gg plan` on GREET in a new herdr-app terminal, with `hc run`, and checks, with
+ * `hc get`, that its terminal shows the status app gg, state working while gg runs, then
+ * state done once it has exited. The terminal is killed and removed afterwards.
+ */
+async function reportsToHerdrApp(bin: string): Promise<void> {
+  const dir = await planApp(GREET);
+  const aside = mkdtempSync(join(tmpdir(), "gg-evals-hc-"));
+  const exited = join(aside, "exit");
+  const script = `"$0" plan </dev/null >"${join(aside, "output")}" 2>&1; echo $? >"${exited}"; sleep 600`;
+  const started = await run("hc", ["run", "--bg", "--no-notify", "--json", "--cwd", dir, "--", "env", ...terminalEnv(), "sh", "-c", script, bin], dir);
+  if (started.code !== 0) {
+    throw new Error(`hc run could not start a herdr-app terminal: ${started.stderr.trim()}`);
+  }
+  const { address } = JSON.parse(started.stdout) as { address: string };
+  try {
+    const seen: string[] = [];
+    for (const deadline = Date.now() + HC_TIMEOUT_MS; !existsSync(exited); ) {
+      if (Date.now() > deadline) {
+        throw new Error("gg plan did not finish in its herdr-app terminal");
+      }
+      const status = await hcStatus(address);
+      if (seen[seen.length - 1] !== status) {
+        seen.push(status);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    const done = await hcStatus(address);
+    if (!seen.includes("gg working") || done !== "gg done") {
+      throw new Error(`hc get showed ${JSON.stringify([...seen, done])}, not app gg working, then done once gg plan exited`);
+    }
+  } finally {
+    await run("hc", ["kill", address], dir, "", outsideHerdr(), true);
+    await run("hc", ["rm", address], dir, "", outsideHerdr(), true);
+  }
+}
+
 /** An eval of an item of a spec's `evals` section: it fails by throwing. */
 interface Eval {
   id: string;
@@ -1035,6 +1253,17 @@ export const EVALS: Eval[] = [
   { id: "cli-apply-apply-2.4", description: "can update the project README", run: updatesReadme },
   { id: "cli-apply-apply-2.5", description: "ensure coding follows the coding guidelines requirements from 1.10", run: followsGuidelines },
   { id: "cli-apply-apply-2.6", description: "ensure that the generate skill can not modify ./specs under any conditions", run: specsUntouched },
+  { id: "cli-apply-apply-2.7", description: "the app generated in 2.1 reports 100% unit test coverage when its unit tests run", run: fullCoverage },
+  {
+    id: "cli-apply-apply-2.8",
+    description: "the app generated in 2.1 reads its config from environment variables and logs to stdout",
+    run: twelveFactorConfigAndLogs,
+  },
+  {
+    id: "cli-apply-apply-2.9",
+    description: "`gg apply` exits non-zero when the agent stops without a summary",
+    run: stoppedWithoutSummary,
+  },
   {
     id: "cli-auth-auth-2.1",
     description: "auths in succesfully against a mocked oauth backend",
@@ -1062,6 +1291,11 @@ export const EVALS: Eval[] = [
     id: "herdr-integration-herdr-integration-2.1",
     description: "runs gg apply and ensures that herdr agent pane gets notified of working status",
     run: (bin) => notifiesHerdr(bin, ["apply"]),
+  },
+  {
+    id: "herdr-integration-herdr-integration-2.2",
+    description: "runs gg plan in a herdr-app terminal and `hc get` shows status app `gg`, state `working`, then `done` once it exits",
+    run: reportsToHerdrApp,
   },
   {
     id: "cli-plan-plan-2.4",
@@ -1138,17 +1372,31 @@ function row(id: string, outcome: string, description: string, width: number): s
   return `${id.padEnd(width)}${outcome.padEnd(8)}${description}`;
 }
 
+/** The evals of the spec file `spec`, e.g. `specs/cli/plan/plan.md`: those whose id is its name, then a number. */
+export function evalsOf(spec: string): Eval[] {
+  const name = spec.replace(/^(\.\/)?specs\//, "").replace(/\.md$/, "").split("/").join("-");
+  return EVALS.filter((each) => each.id.startsWith(`${name}-`) && /^\d/.test(each.id.slice(name.length + 1)));
+}
+
+/** The evals the harness's arguments `args` say to run: those of the spec after `--spec`, or every eval. */
+export function selected(args: string[]): Eval[] {
+  const at = args.indexOf("--spec");
+  const spec = at < 0 ? undefined : args[at + 1];
+  return spec === undefined ? EVALS : evalsOf(spec);
+}
+
 /**
- * Runs every eval, streaming the table of results as it goes: first how many evals run
+ * Runs every eval, or with `--spec <spec file>` only those of that spec, streaming the table of results as it goes: first how many evals run
  * (`1..<n>`), then its header, then each eval's row once it has run. Why each eval that
  * failed did goes to stderr.
  */
 async function main(): Promise<number> {
-  const width = Math.max(...EVALS.map((each) => each.id.length)) + 2;
-  console.log(`1..${EVALS.length}`);
+  const evals = selected(process.argv.slice(2));
+  const width = Math.max(4, ...evals.map((each) => each.id.length)) + 2;
+  console.log(`1..${evals.length}`);
   console.log(row("EVAL", "RESULT", "DESCRIPTION", width));
   let failed = 0;
-  for (const each of EVALS) {
+  for (const each of evals) {
     let outcome = "passed";
     try {
       if (!existsSync(GG)) {

@@ -116,3 +116,11 @@ test("the agent thinks as hard as its task says, or as pi is set up to", async (
   expect((await run(reply, { task: { thinking: "low" } })).requests[0].thinking).toMatchObject({ type: "enabled", budget_tokens: 2048 });
   expect((await run(reply)).requests[0].thinking).toMatchObject({ type: "enabled" });
 });
+
+test("the agent does not end while what its commands started in the background, such as tests, still runs", async () => {
+  const command = "sh -c 'echo $$ > tests.pid; sleep 30' > /dev/null 2>&1 & while [ ! -s tests.pid ]; do sleep 0.05; done";
+  const ran = await run({ replies: [[{ type: "tool" as const, name: "bash", input: { command } }], says("done")] });
+  expect(ran.failure).toBeUndefined();
+  const pid = Number(readFileSync(join(ran.cwd, "tests.pid"), "utf8"));
+  expect(() => process.kill(pid, 0)).toThrow();
+});

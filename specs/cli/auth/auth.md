@@ -1,6 +1,6 @@
 # auth
 
-creates a generate subcommand callable via `gg auth` that authenticates pi sdk to an inference provider
+creates an auth subcommand callable via `gg auth` that authenticates pi sdk to an inference provider
 
 ## 1. requirements
 - 1.1 supports anthropic subscription based plans

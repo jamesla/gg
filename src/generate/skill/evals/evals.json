@@ -80,6 +80,30 @@
         "The line says how far along generating is, e.g. how many evals pass and an eta",
         "Carries on generating after the overview instead of ending with it"
       ]
+    },
+    {
+      "id": 8,
+      "name": "Runs only the tests of the changed specs",
+      "prompt": "Generate the project from its specs.\n\n## Tests to run\n\nOnly the tests of the changed specs, not the full regression suite: their evals, their bdds and the unit tests of the src that implements them. The changed specs:\n\n- specs/version.md",
+      "expected_output": "Only the evals, the bdd tests/bdd/features/version.feature and the unit tests of the src implementing specs/version.md are run, not the whole suite.",
+      "assertions": [
+        "Runs the bdd of specs/version.md, not every bdd",
+        "Runs the evals of specs/version.md, not every eval",
+        "Does not run the full regression suite"
+      ]
+    },
+    {
+      "id": 9,
+      "name": "Follows the coding guidelines",
+      "prompt": "Generate the project from the specs: a rust hello-world cli whose specs/hello-world/hello-world.md says it greets the user.",
+      "expected_output": "src grouped in a folder per feature, fully unit tested, configured from the environment, with no scripts and a README documenting it.",
+      "assertions": [
+        "Puts the code of each feature in its own folder under ./src, not only flat files",
+        "Writes unit tests reaching 100% coverage",
+        "Reads config from environment variables and logs to stdout",
+        "Writes no script files and no files starting with #!",
+        "Documents the app in README.md"
+      ]
     }
   ]
 }

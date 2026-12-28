@@ -608,7 +608,7 @@ Feature: gg plan
       Lint: 0 changed, 0 rejected, 0 previously passing (ignored).
       """
 
-  @cli-plan-plan-3.1
+  @cli-plan-plan-3.1 @cli-plan-plan-3.1.1
   Scenario: gg plan without a flag lists the specs failing plan, without suggesting fixes
     Given a fake model whose plan output is:
       """
@@ -643,7 +643,7 @@ Feature: gg plan
     And the lockfile locks the items:
       | specs/a.md | 1.2 |
 
-  @cli-plan-plan-3.1
+  @cli-plan-plan-3.1 @cli-plan-plan-3.1.1
   Scenario: gg plan without a flag passes when it finds nothing
     Given a fake model whose plan output is:
       """

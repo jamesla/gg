@@ -158,9 +158,9 @@ An item is identified by its file, the headings and parent items it sits under, 
 | `gg init` | Initialises a project: creates `specs/specs.md`, scaffolds `specs/board/board.md`, a working example of a feature spec: the simplest possible trello board, when it creates the specs directory, and creates the config `.gg.yaml`. In a project that already has some of these, it creates only the missing ones. |
 | `gg scaffold feature <name>` | Creates `specs/<name>/<name>.md` from the feature template. Use `/` in the name for parent directories. |
 | `gg plan` | Checks the spec items that drifted from the lockfile, again until only the items whose fix was rejected drift, then writes a bdd for each spec no bdd covers. |
-| `gg apply` | Runs `gg plan --fix` if specs were added or modified, then generates `src`, runs the tests until they pass and builds the app. Stops without generating when plan fails, unless `--force` is given. |
+| `gg apply` | Runs `gg plan --fix` if specs were added or modified, then generates `src`, runs the tests of the changed specs until they pass and builds the app. Stops without generating when plan fails, unless `--force` is given. |
 | `gg generate` | Runs only the generate step of `gg apply`. |
-| `gg test` | Runs the unit tests, bdds and evals, streaming progress, then prints a results table and a summary. Deletes the temporary files the tests create once they complete. |
+| `gg test` | Runs the unit tests, bdds and evals, streaming progress, then prints a results table, what failed, with why each failed eval did, and a summary. Deletes the temporary files the tests create once they complete. |
 | `gg state ls` | Lists the added and modified spec items, then a summary. |
 | `gg state add <spec-file> <spec-number>` | Records an item in the lockfile as it is now, changing only that item. |
 | `gg state rm <spec-file> <spec-number>` | Removes an item from the lockfile, changing only that item. |
@@ -175,9 +175,12 @@ Flags:
 | `gg plan` | `--verbose` | Logs everything the agent says, does and thinks. |
 | `gg apply` | `--force` | Generates even if plan fails or plan changes are outstanding. |
 | `gg apply` | `--verbose` | Logs everything the agent does and thinks. |
+| `gg apply` | `--full-regression-suite` | Runs all the tests, not only those of the changed specs. Takes a long time. |
 | `gg generate` | `--force` | Generates even if specs were added or modified since they passed plan. |
 | `gg generate` | `--verbose` | Logs everything the agent does and thinks. |
-| `gg test` | `--unit`, `--bdd`, `--evals` | Runs only that suite. |
+| `gg test` | `--bdd`, `--evals` | Runs only the bdds, or only the evals. |
+| `gg test` | `--unit` | Runs only the unit tests. |
+| `gg test` | `--spec <spec-file>` | With `--bdd`, `--evals` or `--unit`, runs only that spec's tests: its bdd feature, its evals, or the unit tests of its feature folder in `src`, e.g. `gg test --bdd --spec specs/cli/plan/plan.md`. Refused without one of them. |
 | `gg state ls` | `--all` | Also lists unchanged items. |
 | `gg state add`, `gg state rm` | `--path <path>` | Says which item it is when its file repeats its number: the headings and parent items it sits under, joined with `>`, e.g. `'tech stack > 1.2'`. Without it, a repeated number is refused. |
 
@@ -194,7 +197,21 @@ Plan failed. Edit the rejected specs, then run gg plan again:
   - specs/hello-world/hello-world.md 2.3
 ```
 
+`gg plan`, `gg apply` and `gg generate` also install the latest gg skill, the one of the gg that runs, into the project as a local agent skill under `.agents/skills/gg`, replacing an older one, so the project's agents can use gg.
+
+`gg test` runs the suites with the test runners compiled into the gg binary, so a project using gg needs no bun, cucumber or other test runner of its own: the unit tests run with bun's runtime, as `bun test` does, and the bdds through cucumber's programmatic api (`@cucumber/cucumber/api`), as the project's `cucumber.json` configures them. A project's step definitions import `@cucumber/cucumber` and its unit tests import `bun:test` without installing either, and the results are the same as when it had them installed.
+
+The evals run through the project's eval harness, `src/test/evals.ts`, which prints `1..<n>`, then a table of `EVAL  RESULT  DESCRIPTION` rows as each eval ends. For each eval that fails, it writes why on stderr as `<eval>: <why>`, and `gg test` shows that reason under the failed eval:
+
+```
+  # evals
+  - 2.1 verifies the output
+    why: the output has no summary line
+```
+
 `gg apply` and `gg generate` refuse to run while any spec is missing a bdd. The generate agent may write anywhere in the project, including `README.md`, except `specs/`.
+
+To keep an apply fast, the generate agent runs only the tests of the changed specs: the spec files with items `gg state ls` listed as added or modified when gg started, or, when none were, the spec files git shows changed since the last commit. `gg apply --full-regression-suite` has it run every test instead.
 
 While it generates, `gg apply` shows one progress line per message of the agent, then the summary. Every 5 minutes it asks the agent for a progress overview, which it shows between the progress lines:
 
@@ -277,8 +294,16 @@ gg is also configured through environment variables, which win over `.gg.yaml`:
 | `PI_CODING_AGENT_DIR` | Directory holding the agent's settings, models and credentials. |
 | `GG_PROGRESS_INTERVAL` | How often, in seconds, `gg apply` and `gg generate` ask the agent for a progress overview. Defaults to 300, every 5 minutes. |
 | `GG_BIN` | Set by `gg plan` to the running gg binary, which the plan skill lists the drifted specs with. |
+| `GG_CUCUMBER` | Set by `gg test` on the gg it starts to run the bdds, which then runs as the compiled-in cucumber. Internal: not for setting by hand. |
+| `HERDR_ENV`, `HERDR_PANE_ID`, `HERDR_BIN_PATH` | Set by herdr in its panes: gg reports its status with herdr's cli. |
+| `HC_TERMINAL_ID` | Set by herdr-app in its terminals: gg reports its status there with OSC 7501. |
 
-When gg runs in a herdr pane, `gg plan`, `gg apply` and `gg generate` report to herdr, through the `HERDR_ENV`, `HERDR_PANE_ID` and `HERDR_BIN_PATH` variables herdr sets, so gg appears in herdr's agent pane as working while it runs and done once it has. Outside herdr nothing is reported.
+When gg runs in herdr, `gg plan`, `gg apply` and `gg generate` report working when they start and done when they exit, so gg appears with its status in herdr's agent pane:
+
+- in a herdr pane (`HERDR_ENV=1`), through `$HERDR_BIN_PATH pane report-agent`, with the `HERDR_PANE_ID` herdr sets;
+- in a herdr-app terminal (`HC_TERMINAL_ID` is set), as an OSC 7501 report with app `gg`, written to the tty, never to stdout or stderr, so `hc get` shows its status.
+
+Outside herdr nothing is reported.
 
 ## Maintainers
 

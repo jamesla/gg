@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import {
   createAgentSession,
+  createBashToolDefinition,
   DefaultResourceLoader,
   getAgentDir,
   ModelRuntime,
@@ -15,6 +16,7 @@ import {
 import type { Thinking } from "../config/config";
 import { agentWrites } from "../hook/hook";
 import { reason } from "../state/lock";
+import { Shells } from "./shells";
 
 /** The tools the agent works with. */
 const TOOLS = ["read", "bash", "edit", "write", "grep", "find", "ls"];
@@ -93,6 +95,8 @@ export const piAgent: Agent = async (task, watcher) => {
 async function run(task: Task, watcher: Watcher, output: () => string): Promise<string | undefined> {
   const { cwd, prompt } = task;
   const agentDir = task.agentDir ?? getAgentDir();
+  // What the agent's commands leave running, such as tests, is stopped before it ends.
+  const shells = new Shells();
   const modelRuntime = await ModelRuntime.create({
     authPath: join(agentDir, "auth.json"),
     modelsPath: join(agentDir, "models.json"),
@@ -119,6 +123,7 @@ async function run(task: Task, watcher: Watcher, output: () => string): Promise<
             const blocked = agentWrites(cwd, task.protects, event.toolName, event.input);
             return blocked === undefined ? undefined : { block: true, reason: blocked };
           });
+          pi.registerTool(createBashToolDefinition(cwd, { spawnHook: shells.hook }));
         },
       ],
     });
@@ -170,6 +175,7 @@ async function run(task: Task, watcher: Watcher, output: () => string): Promise<
   } catch (thrown) {
     return reason(thrown);
   } finally {
+    await shells.stop();
     await modelRuntime.dispose();
   }
 }

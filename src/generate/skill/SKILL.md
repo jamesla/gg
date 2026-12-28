@@ -14,6 +14,16 @@ These apply where the specs are silent. If a spec says otherwise, the spec wins.
 - bdds: Gherkin, one file per spec file at `tests/bdd/features/<spec-path>.feature`, mirroring the path of the spec file under `specs/`; `gg plan` generates them before this skill runs
 - test command: `make test`, which runs the evals, bdds and unit tests
 - build command: `make build`
+- coding guidelines, for all generated code:
+  - 100% unit test coverage
+  - src follows twelve-factor app principles: config from environment variables, logs to stdout
+  - never implements scripts (no `.sh`, `.py` or other script files, nor files starting with `#!`)
+  - all code lives in `./src`, including the eval harness
+  - each feature lives in its own `./src` folder with its tests, e.g. `src/greet/greet.ts` and `src/greet/greet.test.ts`, and entry files (e.g. `index.ts`) only wire features together
+  - `README.md` fully documents the system, in enough detail that the project could be open sourced
+  - never implements options not listed in a feature's options section
+  - skills follow the agentskills.io format, including evals, each eval consuming under 5000 tokens, and use progressive disclosure
+  - never uses the claude code cli
 
 ## Steps
 
@@ -38,6 +48,8 @@ Read `README.md` and every `specs/**/*.md` in full, and the bdd of each. Build a
 ### 4. Test and loop
 
 Run the evals, bdds and unit tests. On failure, read the output, fix src, rebuild if necessary, and rerun. Repeat until every test passes.
+
+- Run only the tests the `Tests to run` section at the end of the prompt names: those of the changed specs, unless it asks for the full regression suite.
 
 - Fix src first. Change a bdd only when it misrepresents its spec item.
 - Never weaken, delete, or skip a scenario, a test or an assertion to get a pass.

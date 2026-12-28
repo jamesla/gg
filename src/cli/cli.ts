@@ -2,7 +2,9 @@
 // streams, and gg's config from the environment and the project's .gg.yaml, and hands them
 // to the code that does it.
 
-import { Crust, defineExtension } from "crustjs";
+import { dirname } from "node:path";
+
+import { artifactPath, Crust, defineExtension } from "crustjs";
 import { help, renderHelp } from "crustjs/extensions";
 import { skills } from "crustjs/skills";
 import type { CommandSnapshot } from "crustjs/tooling";
@@ -11,7 +13,7 @@ import type { Agent } from "../agent/agent";
 import { apply } from "../apply/apply";
 import { auth, Lines } from "../auth/auth";
 import { EXIT_FAILURE } from "./exit";
-import { outsideProject, readConfig, type Thinking } from "../config/config";
+import { findConfig, outsideProject, readConfig, type Thinking } from "../config/config";
 import { generate, PROGRESS_SECONDS } from "../generate/generate";
 import { herdr, working } from "../herdr/herdr";
 import { planOutput, preventWrites } from "../hook/hook";
@@ -20,8 +22,9 @@ import type { Write } from "../agent/log";
 import { init } from "../init/init";
 import { Keys, planSpecs } from "../plan/plan";
 import { scaffold } from "../scaffold/scaffold";
+import { installSkill } from "../skill/skill";
 import type { Run } from "../test/run";
-import { type Suite, SUITES, test } from "../test/test";
+import { specOf, type Suite, SUITE_FLAGS, SUITES, test } from "../test/test";
 
 /** Environment variable naming the model gg's agent thinks with, as `<provider>/<id>`; it wins over the model of .gg.yaml. */
 const MODEL_ENV = "GG_MODEL";
@@ -100,6 +103,22 @@ const inProject = defineExtension("gg:project")
   })
   .onError((error, { stderr }) => (error instanceof OutsideProject ? () => stderr.write(`gg: ${error.message}\n`) : undefined));
 
+/** The commands of gg that run its agent in a project, and so keep gg's skill in it the latest. */
+const AGENT_COMMANDS = new Set(["gg apply", "gg generate", "gg plan"]);
+
+/**
+ * Once `gg apply`, `gg generate` or `gg plan` has run in a gg project, installs the latest
+ * gg skill, the running gg's, into the project as a local agent skill. Help leaves it.
+ */
+const projectSkill = defineExtension("gg:skill").postRun(({ commandPath }, outcome) => {
+  const config = findConfig(process.cwd());
+  if (outcome.status !== "completed" || !AGENT_COMMANDS.has(commandPath.join(" ")) || config === undefined) {
+    return;
+  }
+  // The skill of the running gg: in `skills/gg` next to its binary, where its build writes it.
+  installSkill(artifactPath("skills/gg"), dirname(config));
+});
+
 /**
  * Ends a command that changed the project's files without output, such as a `gg state`
  * command that changed the lockfile, saying on stderr why it failed.
@@ -134,19 +153,20 @@ const SPEC_PATH = {
 export function cli(agent: Agent, run: Run) {
   return new Crust("gg", { description: "spec driven development tool" })
     // `gg skills install` links gg's skill, generated from its commands, for agents to use gg.
-    .extend(help(), skills(), inProject)
+    .extend(help(), skills(), inProject, projectSkill)
     .action((context) => usage(context.rootCommand, ["gg"], context))
     .command(
       "apply",
       {
         description:
-          "plans and then generates: runs gg plan --fix when specs are added or modified, then the generate skill, which generates src from the specs, runs the evals, bdds and unit tests until they pass and builds the app; refuses while a spec is missing a bdd",
+          "plans and then generates: runs gg plan --fix when specs are added or modified, then the generate skill, which generates src from the specs, runs the evals, bdds and unit tests of the changed specs until they pass and builds the app; refuses while a spec is missing a bdd",
       },
       (command) =>
         command
           .flags({
             force: { type: "boolean", description: "generates even if plan changes are outstanding" },
             verbose: { type: "boolean", description: "logs all output: also what the agent does and thinks, as it happens" },
+            "full-regression-suite": { type: "boolean", description: "runs all tests, not only those of the changed specs (takes a long time)" },
           })
           .action(async (context) => {
             const { flags, stdin, stdout, stderr, exitCode } = context;
@@ -158,6 +178,7 @@ export function cli(agent: Agent, run: Run) {
             const options = {
               force: flags.force ?? false,
               verbose: flags.verbose ?? false,
+              fullRegressionSuite: flags["full-regression-suite"] ?? false,
               ...configured,
               agentDir: config(AGENT_DIR_ENV),
               progressSeconds: progressSeconds(config(PROGRESS_ENV)),
@@ -291,13 +312,26 @@ export function cli(agent: Agent, run: Run) {
       (command) =>
         command
           .flags({
-            evals: { type: "boolean", description: "runs just the evals" },
-            bdd: { type: "boolean", description: "runs just the bdds" },
-            unit: { type: "boolean", description: "runs just the unit tests" },
+            evals: { type: "boolean", description: "runs only the evals" },
+            bdd: { type: "boolean", description: "runs only the bdds" },
+            unit: { type: "boolean", description: "runs only the unit tests" },
+            spec: {
+              type: "string",
+              description: "used with a test type option, runs only that spec's tests, e.g. --bdd --spec specs/cli/plan/plan.md",
+            },
           })
-          .action(async ({ flags, stdout, exitCode }) => {
-            const only = SUITES.filter((suite: Suite) => flags[suite] === true);
-            exitCode(await test(run, process.cwd(), only, stdout.write));
+          .action(async ({ flags, stdout, stderr, exitCode }) => {
+            const only = SUITES.filter((suite: Suite) => flags[SUITE_FLAGS[suite] as keyof typeof flags] === true);
+            if (flags.spec === undefined) {
+              exitCode(await test(run, process.cwd(), only, stdout.write));
+              return;
+            }
+            const found = specOf(process.cwd(), flags.spec, only);
+            if ("failure" in found) {
+              changed(found.failure, { stderr, exitCode, stdout });
+              return;
+            }
+            exitCode(await test(run, process.cwd(), only, stdout.write, Date.now, found.spec));
           }),
     )
     .command("hook", { description: "runs a claude hook of the project on the hook input on stdin", hidden: true }, (hook) =>

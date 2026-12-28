@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { captureExecute } from "crustjs/testing";
 
 import { fakeHerdr, project, tempDir } from "../../tests/unit/helpers";
-import type { Agent, Task } from "../agent/agent";
+import { type Agent, instructions, type Task } from "../agent/agent";
+import { GENERATE_SKILL } from "../generate/generate";
 import { CONFIG, CONFIG_FILE } from "../config/config";
 import { BOARD_SPEC, SPECS, SPECS_FILE } from "../init/init";
 import { scaffoldContent } from "../scaffold/scaffold";
@@ -14,11 +15,19 @@ import { cli, progressSeconds } from "./cli";
 const tasks: Task[] = [];
 /** What the agent says: "done", unless a test says otherwise. */
 let said = "done";
-/** An agent that only says what `said` holds. */
+/** The summary line the agent ends generating with, when `summarises`. */
+const SUMMARY = "Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations.";
+/** True when the agent, asked to generate, ends with the summary line, as `gg apply` needs it to. */
+let summarises = false;
+/** An agent that only says what `said` holds, then, generating, the summary line if it `summarises`. */
 const agent: Agent = async (task, watcher) => {
   tasks.push(task);
   watcher.thinking();
   watcher.says(said);
+  if (summarises && task.prompt.startsWith(instructions(GENERATE_SKILL))) {
+    watcher.says(SUMMARY);
+    return { failure: undefined, output: SUMMARY };
+  }
   return { failure: undefined, output: said };
 };
 
@@ -83,20 +92,22 @@ test("the agent is asked for a progress overview every 5 minutes, unless the env
 test("apply plans with --fix and then generates, configured through the environment", async () => {
   const root = specsProject();
   said = "[]";
+  summarises = true;
   tasks.length = 0;
   const env = { GG_MODEL: "fake/fake", PI_CODING_AGENT_DIR: "/pi", GG_PROGRESS_INTERVAL: "60" };
   const ran = await gg(["apply"], root, { env, stdin: "" });
   expect(ran).toMatchObject({ exitCode: 0, stderr: "" });
-  expect(ran.stdout).toEndWith("Lint: 0 changed, 0 rejected, 0 previously passing (ignored).\n⏺ []\n");
+  expect(ran.stdout).toEndWith(`Lint: 0 changed, 0 rejected, 0 previously passing (ignored).\n⏺ []\n\n${SUMMARY}\n`);
   expect(tasks).toMatchObject([
     { cwd: root, model: "fake/fake", agentDir: "/pi" },
     { cwd: root, model: "fake/fake", agentDir: "/pi", progress: { every: 60_000 } },
   ]);
   writeFileSync(join(root, "specs/a.md"), "- 1 one\n- 2 TWO\n- 3 three\n");
   const forced = await gg(["apply", "--force", "--verbose"], root, { stdin: "" });
-  expect(forced).toMatchObject({ exitCode: 0, stdout: "[]\n\nNo fixes suggested. Specs pass plan.\n\nLint: 0 changed, 0 rejected, 2 previously passing (ignored).\n⏺ []\n" });
+  expect(forced).toMatchObject({ exitCode: 0, stdout: `[]\n\nNo fixes suggested. Specs pass plan.\n\nLint: 0 changed, 0 rejected, 2 previously passing (ignored).\n⏺ []\n\n${SUMMARY}\n` });
   expect(forced.stderr).toBe("thinking ...\nthinking ...\n");
   said = "done";
+  summarises = false;
 });
 
 test("apply, generate and plan tell herdr gg is working, then done, when gg runs in herdr", async () => {
@@ -215,14 +226,31 @@ test("test runs the suites its flags name, or every suite", async () => {
   const all = await gg(["test"]);
   expect(all).toMatchObject({ exitCode: 0, stderr: "" });
   expect(all.stdout).toEndWith("Test: success. 3 of 3 suites passed, 2 tests passed, 0 failed.\n");
-  expect(ran.map((line) => line.split(" ").slice(0, 3).join(" "))).toEqual(["bun test", "bun x cucumber-js", "bun src/test/evals.ts"]);
+  expect(ran.map((line) => line.split(" ").slice(0, 2).join(" "))).toEqual(["bun test", "cucumber --format", "bun src/test/evals.ts"]);
   ran.length = 0;
   const some = await gg(["test", "--evals", "--unit"]);
   expect(some.stdout).toEndWith("Test: success. 2 of 2 suites passed, 2 tests passed, 0 failed.\n");
   expect(ran).toEqual(["bun test", "bun src/test/evals.ts"]);
   ran.length = 0;
   await gg(["test", "--bdd"]);
-  expect(ran.map((line) => line.split(" ").slice(0, 3).join(" "))).toEqual(["bun x cucumber-js"]);
+  expect(ran.map((line) => line.split(" ").slice(0, 2).join(" "))).toEqual(["cucumber --format"]);
+  expect(await gg(["test", "--evals-full-suite"])).toMatchObject({ exitCode: 2, stdout: "" });
+});
+
+test("test --spec runs only that spec's tests of the suites its flags name", async () => {
+  const root = project();
+  mkdirSync(join(root, "specs/gg"), { recursive: true });
+  writeFileSync(join(root, "specs/gg/lint.md"), "- 1.1 lints\n");
+  ran.length = 0;
+  const evals = await gg(["test", "--evals", "--spec", "specs/gg/lint.md"], root);
+  expect(evals).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(ran).toEqual(["bun src/test/evals.ts --spec specs/gg/lint.md"]);
+  const untyped = await gg(["test", "--spec", "specs/gg/lint.md"], root);
+  expect(untyped).toMatchObject({ exitCode: 1, stdout: "" });
+  expect(untyped.stderr).toStartWith("gg: --spec runs only that spec's tests of a test type");
+  const missing = await gg(["test", "--bdd", "--spec", "specs/nope.md"], root);
+  expect(missing).toMatchObject({ exitCode: 1, stdout: "" });
+  expect(missing.stderr).toContain("specs/nope.md is not a spec file of the project");
 });
 
 test("every command but init and help refuses to run outside a gg project", async () => {
@@ -251,7 +279,9 @@ test("the agent thinks with the model of .gg.yaml, unless the environment names 
   expect(await gg(["generate"], root, { env: { GG_MODEL: "env/model" } })).toEqual({ exitCode: 0, stdout: "⏺ done\n", stderr: "" });
   said = "[]";
   expect(await gg(["plan"], root, { env: { GG_MODEL: "" } })).toMatchObject({ exitCode: 0 });
+  summarises = true;
   expect(await gg(["apply"], root, { stdin: "" })).toMatchObject({ exitCode: 0 });
+  summarises = false;
   said = "done";
   expect(tasks.map((task) => task.model)).toEqual(["fake/fake", "env/model", "fake/fake", "fake/fake"]);
 });
@@ -274,7 +304,9 @@ test("the agent thinks as hard as .gg.yaml says", async () => {
   expect(await gg(["generate"], root, { env: { GG_MODEL: "fake/fake" } })).toEqual({ exitCode: 0, stdout: "⏺ done\n", stderr: "" });
   said = "[]";
   expect(await gg(["plan"], root)).toMatchObject({ exitCode: 0 });
+  summarises = true;
   expect(await gg(["apply"], root, { stdin: "" })).toMatchObject({ exitCode: 0 });
+  summarises = false;
   said = "done";
   expect(tasks.map((task) => task.thinking)).toEqual(["low", "low", "low"]);
   tasks.length = 0;

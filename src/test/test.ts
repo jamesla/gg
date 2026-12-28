@@ -2,11 +2,12 @@
 // the project's stack runs them, streaming a progress line as each suite starts and ends,
 // as each bdd feature and each eval ends, then shows one table of their results, what
 // failed in each, then a summary. The suites keep their temporary files in a directory of
-// the run, which is deleted once they complete.
+// the run, which is deleted once they complete. Given a spec, each suite runs only the
+// tests of that spec: its bdd feature, its evals, and the unit tests of its feature folder.
 
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 
 import type { Write } from "../agent/log";
@@ -16,6 +17,99 @@ import type { Ran, Run } from "./run";
 /** The suites of a project, in the order gg test runs and shows them. */
 export const SUITES = ["unit", "bdd", "evals"] as const;
 export type Suite = (typeof SUITES)[number];
+
+/** The flag of `gg test` that runs each suite on its own. */
+export const SUITE_FLAGS: Record<Suite, string> = { unit: "unit", bdd: "bdd", evals: "evals" };
+
+/** A spec whose tests alone are run: its file, its name and its bdd feature. */
+export interface Spec {
+  /** The spec file, relative to the project root, e.g. `specs/cli/plan/plan.md`. */
+  file: string;
+  /** Its name: its path under `specs/` joined with `-`, e.g. `cli-plan-plan`, which its evals' ids start with. */
+  name: string;
+  /** Its bdd feature, e.g. `tests/bdd/features/cli/plan/plan.feature`. */
+  feature: string;
+  /** The names of the folders its unit tests may be in, the closest first: its own name, then its parent directories'. */
+  folders: string[];
+}
+
+/**
+ * The spec `file` names in the project `root`, or why gg test cannot run only its tests: it
+ * is not a spec file of the project, under `specs/`, or no suite is named to run it with.
+ */
+export function specOf(root: string, file: string, only: Suite[]): { spec: Spec } | { failure: string } {
+  if (only.length === 0) {
+    return { failure: `--spec runs only that spec's tests of a test type: give it with ${SUITES.map((suite) => `--${SUITE_FLAGS[suite]}`).join(", ")}` };
+  }
+  const path = relative(root, join(root, file));
+  const under = path.startsWith("specs/") ? path.slice("specs/".length) : "";
+  if (!under.endsWith(".md") || !existsSync(join(root, path)) || !statSync(join(root, path)).isFile()) {
+    return { failure: `${file} is not a spec file of the project: name one under specs/, e.g. specs/specs.md` };
+  }
+  const parts = under.slice(0, -".md".length).split("/");
+  const folders = [...new Set([...parts].reverse())];
+  return { spec: { file: path, name: parts.join("-"), feature: `tests/bdd/features/${parts.join("/")}.feature`, folders } };
+}
+
+/** Folders the unit tests of a project are never in: what git, packages and builds leave. */
+const NOT_TESTS = new Set([".git", "node_modules", "result", "tmp", "coverage", ".direnv"]);
+
+/** The unit test files of the project in `root`, under `under`, relative to `root`. */
+function unitTestFiles(root: string, under = ""): string[] {
+  return readdirSync(join(root, under), { withFileTypes: true }).flatMap((entry) => {
+    const path = under === "" ? entry.name : `${under}/${entry.name}`;
+    if (entry.isDirectory()) {
+      return NOT_TESTS.has(entry.name) || path === "tests/bdd" ? [] : unitTestFiles(root, path);
+    }
+    return /[._](test|spec)\.[cm]?[jt]sx?$/.test(entry.name) ? [path] : [];
+  });
+}
+
+/**
+ * The unit tests of `spec`: those in the closest folder named after it or one of its parent
+ * directories, as src is grouped by feature, or a test file named after it. None when no
+ * folder is.
+ */
+export function specUnitTests(root: string, spec: Spec): string[] {
+  const files = unitTestFiles(root);
+  for (const folder of spec.folders) {
+    const found = files.filter((file) => {
+      const parts = file.split("/");
+      const stem = (parts.pop() ?? "").split(".")[0];
+      return stem === folder || parts.includes(folder);
+    });
+    if (found.length > 0) {
+      return found;
+    }
+  }
+  return [];
+}
+
+/**
+ * The bun config the unit tests of one spec run with: the project's, without its coverage,
+ * which only the whole suite can reach.
+ */
+function configWithoutCoverage(root: string, temp: Temp): string {
+  const file = join(root, "bunfig.toml");
+  const config = existsSync(file) ? readFileSync(file, "utf8") : "";
+  const written = join(temp.dir, "bunfig.toml");
+  writeFileSync(written, config.split("\n").filter((line) => !/^\s*coverage/.test(line)).join("\n"));
+  return written;
+}
+
+/**
+ * The cucumber config the bdd of one spec runs with: the project's `cucumber.json`, its
+ * default profile running only the feature `feature`, as cucumber adds the features named on
+ * its command line to those of its config. Its path is relative to the project.
+ */
+function configOfFeature(root: string, feature: string, temp: Temp): string {
+  const file = join(root, "cucumber.json");
+  const config = (existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {}) as { default?: Record<string, unknown> };
+  const written = join(temp.dir, "cucumber.json");
+  writeFileSync(written, JSON.stringify({ ...config, default: { ...config.default, paths: [feature] } }));
+  // Cucumber reads its config file from a path relative to the project.
+  return relative(root, written);
+}
 
 /** How a suite ended: how many of its tests passed and failed, and what failed. */
 export interface Result {
@@ -72,16 +166,26 @@ export function unitResult(ran: Ran): Result {
   return { suite: "unit", passed: count("pass"), failed: count("fail"), failures };
 }
 
-/** The evals' results, from the table the eval harness writes: `<number>  <passed|failed>  <description>`. */
+/** Why the eval `number` failed, from what the eval harness writes on stderr: `<number>: <why>`. */
+function whyFailed(stderr: string, number: string): string | undefined {
+  const line = stderr.split("\n").find((each) => each.startsWith(`${number}: `));
+  return line?.slice(number.length + 2).trim() || undefined;
+}
+
+/**
+ * The evals' results, from the table the eval harness writes: `<number>  <passed|failed>  <description>`,
+ * each that failed with why it did, when the harness says.
+ */
 export function evalsResult(ran: Ran): Result {
   const result: Result = { suite: "evals", passed: 0, failed: 0, failures: [] };
   const [, table = ""] = ran.stdout.split(/^EVAL +RESULT +DESCRIPTION$/m);
-  for (const [, number, outcome, description] of table.matchAll(/^(\S+) +(passed|failed) +(.*)$/gm)) {
+  for (const [, number = "", outcome, description] of table.matchAll(/^(\S+) +(passed|failed) +(.*)$/gm)) {
     if (outcome === "passed") {
       result.passed++;
     } else {
       result.failed++;
-      result.failures.push(`${number} ${description}`);
+      const why = whyFailed(ran.stderr, number);
+      result.failures.push(`${number} ${description}${why === undefined ? "" : `\n    why: ${why}`}`);
     }
   }
   return result;
@@ -118,7 +222,7 @@ interface Feature {
 
 /**
  * Follows cucumber's messages, one json object a line, as cucumber reports them: shows how
- * many features run once the run starts, and each feature once its scenarios have ended,
+ * many features run once the first scenario starts, and each feature once its scenarios have ended,
  * and keeps the result of each scenario. A scenario passes when every one of its steps,
  * hooks included, passed.
  */
@@ -143,14 +247,13 @@ export class BddProgress {
     } catch {
       return;
     }
-    const { pickle, testRunStarted, testCase, testCaseStarted, testStepFinished, testCaseFinished, testRunFinished } = message;
+    const { pickle, testCase, testCaseStarted, testStepFinished, testCaseFinished, testRunFinished } = message;
     if (pickle) {
       this.pickles.set(pickle.id as string, { uri: pickle.uri as string, name: pickle.name as string });
-    } else if (testRunStarted) {
-      this.start();
     } else if (testCase) {
       this.testCases.set(testCase.id as string, testCase.pickleId as string);
     } else if (testCaseStarted) {
+      this.start();
       const scenario = this.pickles.get(this.testCases.get(testCaseStarted.testCaseId as string) ?? "") ?? { uri: "", name: "" };
       if (this.feature?.uri !== scenario.uri) {
         this.endFeature();
@@ -170,11 +273,15 @@ export class BddProgress {
     }
   }
 
-  /** Shows how many features run, once. */
+  /**
+   * Shows how many features run, once: those with a scenario to run, which cucumber names
+   * as test cases once its run starts, not those its config filters out.
+   */
   private start(): void {
     if (!this.started) {
       this.started = true;
-      this.say(`running ${new Set([...this.pickles.values()].map((pickle) => pickle.uri)).size} features`);
+      const running = [...this.testCases.values()].map((pickleId) => this.pickles.get(pickleId)?.uri);
+      this.say(`running ${new Set(running).size} features`);
     }
   }
 
@@ -254,10 +361,14 @@ export class EvalsProgress {
   }
 }
 
-/** Runs cucumber, following the messages it reports, as it reports them, from the file it writes them to. */
-async function runBdds(root: string, run: Run, say: Say, now: Clock, temp: Temp): Promise<Result> {
+/** Runs cucumber, the bdd runner compiled into gg, following the messages it reports, as it reports them, from the file it writes them to. */
+async function runBdds(root: string, run: Run, say: Say, now: Clock, temp: Temp, spec?: Spec): Promise<Result> {
+  if (spec !== undefined && !existsSync(join(root, spec.feature))) {
+    say("running 0 features");
+    return { suite: "bdd", passed: 0, failed: 0, failures: [`${spec.feature} does not exist: ${spec.file} has no bdd`] };
+  }
   const report = join(temp.dir, "cucumber.ndjson");
-  const args = ["x", "cucumber-js", "--format", `message:${report}`];
+  const args = ["--format", `message:${report}`, ...(spec === undefined ? [] : ["--config", configOfFeature(root, spec.feature, temp)])];
   const followed = new BddProgress(say, now);
   const feed = lineFeed((line) => followed.message(line));
   const decoder = new StringDecoder("utf8");
@@ -273,32 +384,61 @@ async function runBdds(root: string, run: Run, say: Say, now: Clock, temp: Temp)
     read = bytes.length;
   };
   const timer = setInterval(poll, POLL_MS);
-  const ran = await run("bun", args, root, undefined, temp.env);
+  const ran = await run("cucumber", args, root, undefined, temp.env);
   clearInterval(timer);
   poll();
   feed("\n");
   followed.end();
-  return ended(followed.result, ran, "bun", args);
+  return ended(followed.result, ran, "cucumber", args);
 }
 
 /** Runs a suite of the project in `root`, as the project's stack runs it, showing its progress. */
-async function runSuite(suite: Suite, root: string, run: Run, say: Say, now: Clock, temp: Temp): Promise<Result> {
+async function runSuite(suite: Suite, root: string, run: Run, say: Say, now: Clock, temp: Temp, spec?: Spec): Promise<Result> {
   if (suite === "unit") {
     say("running");
-    const args = ["test"];
+    let args = ["test"];
+    if (spec !== undefined) {
+      const files = specUnitTests(root, spec);
+      if (files.length === 0) {
+        return { suite, passed: 0, failed: 0, failures: [] };
+      }
+      args = [`--config=${configWithoutCoverage(root, temp)}`, "test", ...files.map((file) => `./${file}`)];
+    }
     const ran = await run("bun", args, root, undefined, temp.env);
     return ended(unitResult(ran), ran, "bun", args);
   }
   if (suite === "bdd") {
-    return runBdds(root, run, say, now, temp);
+    return runBdds(root, run, say, now, temp, spec);
   }
-  const args = ["src/test/evals.ts"];
+  const args = ["src/test/evals.ts", ...(spec === undefined ? [] : ["--spec", spec.file])];
   const followed = new EvalsProgress(say, now);
   const feed = lineFeed((line) => followed.line(line));
   const ran = await run("bun", args, root, feed, temp.env);
   feed("\n");
   followed.end();
   return ended(evalsResult(ran), ran, "bun", args);
+}
+
+/** How long gg test waits for the programs a suite started to stop writing temporary files, in milliseconds. */
+const REMOVE_MS = 60_000;
+
+/**
+ * Deletes the directory `dir` of the temporary files: a program a suite started may still
+ * be writing its last files, so removal is tried again until it ends, for up to `wait`
+ * milliseconds. What cannot be removed by then is left, rather than failing the run.
+ */
+export async function remove(dir: string, wait = REMOVE_MS): Promise<boolean> {
+  for (const deadline = Date.now() + wait; ; ) {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+      return true;
+    } catch {
+      if (Date.now() >= deadline) {
+        return false;
+      }
+      await Bun.sleep(100);
+    }
+  }
 }
 
 /** Whether a suite passed: none of its tests failed, nor did it. */
@@ -332,11 +472,11 @@ export function report(results: Result[]): string {
 
 /**
  * Runs the suites `only` names, or every suite when it names none, of the project in
- * `root`, streaming their progress, then shows their results. The temporary files the
- * suites create are deleted once they complete. Returns the exit code: failure unless
- * every suite passed.
+ * `root`, streaming their progress, then shows their results; given `spec`, each runs only
+ * the tests of that spec. The temporary files the suites create are deleted once they
+ * complete. Returns the exit code: failure unless every suite passed.
  */
-export async function test(run: Run, root: string, only: Suite[], out: Write, now: Clock = Date.now): Promise<number> {
+export async function test(run: Run, root: string, only: Suite[], out: Write, now: Clock = Date.now, spec?: Spec): Promise<number> {
   const results: Result[] = [];
   out("\n");
   const temp = tempOf();
@@ -344,12 +484,12 @@ export async function test(run: Run, root: string, only: Suite[], out: Write, no
     for (const suite of SUITES.filter((suite) => only.length === 0 || only.includes(suite))) {
       const say = progress(suite, out);
       const start = now();
-      const result = await runSuite(suite, root, run, say, now, temp);
+      const result = await runSuite(suite, root, run, say, now, temp, spec);
       say(`${(passed(result) ? "passed" : "failed").padEnd(8)}${result.passed} passed, ${result.failed} failed (${seconds(now, start)})`);
       results.push(result);
     }
   } finally {
-    rmSync(temp.dir, { recursive: true, force: true });
+    await remove(temp.dir);
   }
   out(report(results));
   return results.every(passed) ? EXIT_OK : EXIT_FAILURE;

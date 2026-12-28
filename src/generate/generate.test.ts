@@ -7,7 +7,7 @@ import type { Agent, Task } from "../agent/agent";
 import { GENERATE_PROTECTS } from "../hook/hook";
 import { add } from "../state/lock";
 import { instructions } from "../agent/agent";
-import { CARRY_ON, endsGenerating, GENERATE_SKILL, generate, PROGRESS_ASK, PROGRESS_SECONDS, Report, showBlocks, showOverview, split } from "./generate";
+import { CARRY_ON, changedSpecs, endsGenerating, GENERATE_SKILL, generate, NO_SUMMARY, PROGRESS_ASK, PROGRESS_SECONDS, Report, showBlocks, showOverview, split, TESTS_TO_RUN, testsToRun } from "./generate";
 
 const SUMMARY = "Generate: success. 1 specs generated.";
 
@@ -128,9 +128,9 @@ function project(): string {
   return root;
 }
 
-async function run(agent: Agent, root: string, flags: { force?: boolean; verbose?: boolean; progressSeconds?: number } = {}) {
+async function run(agent: Agent, root: string, flags: { force?: boolean; verbose?: boolean; progressSeconds?: number; needsSummary?: boolean } = {}) {
   const [out, err] = [sink(), sink()];
-  const options = { force: flags.force ?? false, verbose: flags.verbose ?? false, model: "fake/fake", agentDir: "/pi", progressSeconds: flags.progressSeconds };
+  const options = { force: flags.force ?? false, verbose: flags.verbose ?? false, model: "fake/fake", agentDir: "/pi", progressSeconds: flags.progressSeconds, needsSummary: flags.needsSummary };
   const code = await generate(agent, root, options, out.write, err.write);
   return { code, out: out.text(), err: err.text() };
 }
@@ -139,7 +139,8 @@ test("generate gives the agent the generate skill and outputs what it says as po
   const [agent, root] = [agentSaying(["one", SUMMARY]), tempDir()];
   expect(await run(agent, root)).toEqual({ code: 0, out: `⏺ one\n\n${SUMMARY}\n`, err: "" });
   const progress = { every: PROGRESS_SECONDS * 1000, ask: PROGRESS_ASK };
-  const task = { cwd: root, prompt: instructions(GENERATE_SKILL), model: "fake/fake", agentDir: "/pi", protects: GENERATE_PROTECTS, check: endsGenerating, progress };
+  const prompt = `${instructions(GENERATE_SKILL)}\n\n${testsToRun({ full: false, changed: [] })}`;
+  const task = { cwd: root, prompt, model: "fake/fake", agentDir: "/pi", protects: GENERATE_PROTECTS, check: endsGenerating, progress };
   expect(agent.tasks).toEqual([task]);
 });
 
@@ -187,4 +188,24 @@ test("generate refuses to generate any code while a spec is missing a bdd, even 
   expect(await run(agent, root)).toEqual({ code: 1, out: "", err: why });
   expect(await run(agent, root, { force: true })).toEqual({ code: 1, out: "", err: why });
   expect(agent.tasks).toEqual([]);
+});
+
+test("the agent is told to run every test with the full regression suite, else only the tests of the changed specs", () => {
+  expect(changedSpecs([{ file: "specs/b.md" }, { file: "specs/a.md" }, { file: "specs/b.md" }])).toEqual(["specs/a.md", "specs/b.md"]);
+  expect(testsToRun({ full: true, changed: ["specs/a.md"] })).toStartWith(`${TESTS_TO_RUN}\n\nThe full regression suite`);
+  expect(testsToRun({ full: false, changed: ["specs/a.md", "specs/b.md"] })).toEndWith("The changed specs:\n\n- specs/a.md\n- specs/b.md");
+  expect(testsToRun({ full: false, changed: [] })).toContain("those git shows changed since the last commit");
+});
+
+test("generate, forced, runs only the tests of the specs that drifted, as given no scope", async () => {
+  const root = project();
+  const agent = agentSaying([SUMMARY]);
+  expect(await run(agent, root, { force: true })).toMatchObject({ code: 0 });
+  expect(agent.tasks[0]?.prompt).toEndWith("The changed specs:\n\n- specs/a.md");
+});
+
+test("generate, when it needs the summary line, fails when the agent ends without it", async () => {
+  expect(await run(agentSaying(["done"]), tempDir(), { needsSummary: true })).toEqual({ code: 1, out: "⏺ done\n", err: `gg: failed to generate: ${NO_SUMMARY}\n` });
+  expect(await run(agentSaying(["done", SUMMARY]), tempDir(), { needsSummary: true })).toEqual({ code: 0, out: `⏺ done\n\n${SUMMARY}\n`, err: "" });
+  expect(await run(agentSaying(["done"]), tempDir())).toMatchObject({ code: 0 });
 });

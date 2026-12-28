@@ -125,6 +125,131 @@ Feature: gg test
     And stdout mentions "  # evals"
     And stdout mentions "Test: failure. 0 of 1 suites passed"
 
+  @cli-test-test-1.3
+  Scenario: gg test runs the suites with the test runner compiled into gg, needing no bun of the project's
+    Given a project whose suites hold:
+      | unit  | adds numbers                                     | passes |
+      | bdd   | tests/bdd/features/gg/lint.feature: lints a spec | passes |
+      | evals | 2.1 verifies the output                          | passes |
+    When I run "gg test" with "PATH" set to "/usr/bin:/bin"
+    Then the exit code is 0
+    And stdout mentions "Test: success. 3 of 3 suites passed, 3 tests passed, 0 failed."
+
+  @cli-test-test-1.3 @cli-test-test-1.3.3
+  Scenario: gg test runs a project's suites with none of its packages installed and no bun on the PATH
+    Given a project with no packages installed whose suites hold:
+      | unit  | adds numbers                                     | passes |
+      | bdd   | tests/bdd/features/gg/lint.feature: lints a spec | passes |
+      | bdd   | tests/bdd/features/gg/plan.feature: plans a spec | fails  |
+      | evals | 2.1 verifies the output                          | passes |
+    When I run "gg test" with "PATH" set to "/usr/bin:/bin"
+    Then the exit code is 1
+    And stdout, after its progress lines, is:
+      """
+      suite  result  passed  failed
+      unit   passed  1       0
+      bdd    failed  1       1
+      evals  passed  1       0
+
+        # bdd
+        - tests/bdd/features/gg/plan.feature: plans a spec
+
+      Test: failure. 2 of 3 suites passed, 3 tests passed, 1 failed.
+      """
+
+  @cli-test-test-1.3.1
+  Scenario: gg test runs the bdds through cucumber's programmatic api, compiled into gg
+    Then the project depends on the library "@cucumber/cucumber"
+    And the src of gg test runs the bdds through "@cucumber/cucumber/api"
+
+  @cli-test-test-1.3.1 @cli-test-test-1.3.3
+  Scenario: gg test runs the bdds as the project's cucumber config says, with none of its packages installed
+    Given a project with no packages installed whose suites hold:
+      | bdd | tests/bdd/features/gg/lint.feature: lints a spec   | passes |
+      | bdd | tests/bdd/features/gg/plan.feature: plans a spec   | passes |
+    And the project's cucumber config runs only the scenarios tagged "not @skipped"
+    And a file "tests/bdd/features/gg/skip.feature" containing:
+      """
+      @skipped
+      Feature: skipped
+
+        Scenario: is skipped
+          Given it fails
+      """
+    When I run "gg test --bdd" with "PATH" set to "/usr/bin:/bin"
+    Then the exit code is 0
+    And stdout mentions "⏺ bdd    running 2 features"
+    And stdout mentions "Test: success. 1 of 1 suites passed, 2 tests passed, 0 failed."
+
+  @cli-test-test-1.3.3
+  Scenario: a project's step definitions use cucumber's hooks, world and data tables without the project installing cucumber
+    Given a project with no packages installed whose step definitions use cucumber's hooks, world and data tables
+    When I run "gg test --bdd" with "PATH" set to "/usr/bin:/bin"
+    Then the exit code is 0
+    And stdout mentions "Test: success. 1 of 1 suites passed, 1 tests passed, 0 failed."
+
+  @cli-test-test-1.3.2 @cli-test-test-1.3.3
+  Scenario: gg test runs the unit tests with the bun runtime, as bun test does, with none of the project's packages installed
+    Given a project with no packages installed whose unit tests use the bun runtime
+    And a file "bunfig.toml" containing:
+      """
+      [test]
+      root = "src"
+      """
+    And a file "tests/outside.test.ts" containing:
+      """
+      import { test } from "bun:test";
+      test("is outside the root bun test runs", () => {
+        throw new Error("bun test does not run it");
+      });
+      """
+    When I run "gg test --unit" with "PATH" set to "/usr/bin:/bin"
+    Then the exit code is 0
+    And stdout, after its progress lines, is:
+      """
+      suite  result  passed  failed
+      unit   passed  2       0
+
+      Test: success. 1 of 1 suites passed, 2 tests passed, 0 failed.
+      """
+
+  @cli-test-test-1.3.5
+  Scenario: gg test shows the same results whether or not the project installed cucumber and bun
+    Given a project whose suites hold:
+      | unit  | adds numbers                                     | passes |
+      | unit  | subtracts numbers                                | fails  |
+      | bdd   | tests/bdd/features/gg/lint.feature: lints a spec | passes |
+      | bdd   | tests/bdd/features/gg/plan.feature: plans a spec | fails  |
+      | evals | 2.1 verifies the output                          | fails  |
+    When I run "gg test"
+    And the project's packages are uninstalled
+    And I run "gg test" with "PATH" set to "/usr/bin:/bin"
+    Then the exit code is 1
+    And stdout, after its progress lines, is the same as the first run's
+
+  @cli-test-test-1.4
+  Scenario: gg test reports why each eval that failed did
+    Given a project whose suites hold:
+      | evals | 1.1 verifies the table  | passes                                       |
+      | evals | 2.1 verifies the output | fails because the output has no summary line |
+    When I run "gg test --evals"
+    Then the exit code is 1
+    And stdout, after its progress lines, is:
+      """
+      suite  result  passed  failed
+      evals  failed  1       1
+
+        # evals
+        - 2.1 verifies the output
+          why: the output has no summary line
+
+      Test: failure. 0 of 1 suites passed, 1 tests passed, 1 failed.
+      """
+
+  @cli-test-test-1.4
+  Scenario: the eval harness says why each eval that failed did, for gg test to report
+    Then the eval harness says why an eval failed, after its number
+
   @cli-test-test-1.2
   Scenario: gg test deletes the temporary files its suites create once they complete
     Given a project whose suites each create a temporary file, then pass
@@ -187,8 +312,8 @@ Feature: gg test
       Test: failure. 0 of 1 suites passed, 0 tests passed, 1 failed.
       """
 
-  @cli-test-test-3.3
-  Scenario: gg test --unit runs just the unit tests
+  @cli-test-test-3.6
+  Scenario: gg test --unit runs only the unit tests
     Given a project whose suites hold:
       | unit  | adds numbers                                     | passes |
       | bdd   | tests/bdd/features/gg/lint.feature: lints a spec | fails  |
@@ -203,7 +328,7 @@ Feature: gg test
       Test: success. 1 of 1 suites passed, 1 tests passed, 0 failed.
       """
 
-  @cli-test-test-3.1 @cli-test-test-3.2 @cli-test-test-3.3
+  @cli-test-test-3.1 @cli-test-test-3.2 @cli-test-test-3.6
   Scenario: gg test runs the suites its flags name, together
     Given a project whose suites hold:
       | unit  | adds numbers                                     | passes |
@@ -219,6 +344,135 @@ Feature: gg test
 
       Test: success. 2 of 2 suites passed, 2 tests passed, 0 failed.
       """
+
+  @cli-test-test-3.6 @cli-apply-apply-1.10.6
+  Scenario: gg test has no --evals-full-suite option, as its options section does not list it
+    Given a project whose suites hold:
+      | unit  | adds numbers | passes |
+    When I run "gg test --evals-full-suite"
+    Then the exit code is 2
+    And stdout is empty
+    And stderr mentions "--evals-full-suite"
+
+  @cli-test-test-3.5
+  Scenario: gg test --bdd --spec runs only the bdd of that spec
+    Given a project whose suites hold:
+      | unit  | adds numbers                                     | fails  |
+      | bdd   | tests/bdd/features/gg/lint.feature: lints a spec | passes |
+      | bdd   | tests/bdd/features/gg/plan.feature: plans a spec | fails  |
+      | evals | 2.1 verifies the output                          | fails  |
+    And a file "specs/gg/lint.md" containing:
+      """
+      # lint
+      - 1.1 lints a spec
+      """
+    When I run "gg test --bdd --spec specs/gg/lint.md"
+    Then the exit code is 0
+    And stdout mentions "⏺ bdd    running 1 features"
+    And stdout does not mention "plan.feature"
+    And stdout, after its progress lines, is:
+      """
+      suite  result  passed  failed
+      bdd    passed  1       0
+
+      Test: success. 1 of 1 suites passed, 1 tests passed, 0 failed.
+      """
+
+  @cli-test-test-3.5
+  Scenario: gg test --bdd --spec fails a spec that has no bdd
+    Given a project whose suites hold:
+      | bdd   | tests/bdd/features/gg/plan.feature: plans a spec | passes |
+    And a file "specs/gg/lint.md" containing:
+      """
+      # lint
+      - 1.1 lints a spec
+      """
+    When I run "gg test --bdd --spec specs/gg/lint.md"
+    Then the exit code is 1
+    And stdout mentions "tests/bdd/features/gg/lint.feature does not exist"
+    And stdout mentions "Test: failure. 0 of 1 suites passed"
+
+  @cli-test-test-3.5
+  Scenario: gg test --evals --spec runs only the evals of that spec
+    Given a project whose suites hold:
+      | unit  | adds numbers              | fails  |
+      | evals | gg-lint-2.1 lints a spec  | passes |
+      | evals | gg-plan-2.1 plans a spec  | fails  |
+    And a file "specs/gg/lint.md" containing:
+      """
+      # lint
+      - 2.1 lints a spec
+      """
+    When I run "gg test --evals --spec specs/gg/lint.md"
+    Then the exit code is 0
+    And stdout, after its progress lines, is:
+      """
+      suite  result  passed  failed
+      evals  passed  1       0
+
+      Test: success. 1 of 1 suites passed, 1 tests passed, 0 failed.
+      """
+
+  @cli-test-test-3.5
+  Scenario: the eval harness runs only the evals of the spec it is given
+    Then the eval harness, given the spec "specs/cli/test/test.md", runs only the evals:
+      | cli-test-test-2.1 |
+    And the eval harness, given the spec "specs/cli/state/state.md", runs no evals
+    And the eval harness, given no spec, runs every eval
+
+  @cli-test-test-3.5
+  Scenario: gg test --unit --spec runs only the unit tests of that spec's feature folder
+    Given a project whose suites hold:
+      | bdd   | tests/bdd/features/gg/plan.feature: plans a spec | fails |
+    And a file "specs/gg/lint/lint.md" containing:
+      """
+      # lint
+      - 1.1 lints a spec
+      """
+    And a file "src/lint/lint.test.ts" containing:
+      """
+      import { test } from "bun:test";
+      test("lints a spec", () => {});
+      """
+    And a file "src/plan/plan.test.ts" containing:
+      """
+      import { test } from "bun:test";
+      test("plans a spec", () => {
+        throw new Error("it fails");
+      });
+      """
+    When I run "gg test --unit --spec specs/gg/lint/lint.md"
+    Then the exit code is 0
+    And stdout, after its progress lines, is:
+      """
+      suite  result  passed  failed
+      unit   passed  1       0
+
+      Test: success. 1 of 1 suites passed, 1 tests passed, 0 failed.
+      """
+
+  @cli-test-test-3.5
+  Scenario: gg test --spec runs only with a test type option
+    Given a project whose suites hold:
+      | unit  | adds numbers | passes |
+    And a file "specs/gg/lint.md" containing:
+      """
+      # lint
+      - 1.1 lints a spec
+      """
+    When I run "gg test --spec specs/gg/lint.md"
+    Then the exit code is 1
+    And stdout is empty
+    And stderr mentions "--spec runs only that spec's tests of a test type"
+
+  @cli-test-test-3.5
+  Scenario: gg test --spec refuses what is not a spec file of the project
+    Given a project whose suites hold:
+      | unit  | adds numbers | passes |
+    When I run "gg test --bdd --spec specs/nope.md"
+    Then the exit code is 1
+    And stdout is empty
+    And stderr mentions "specs/nope.md is not a spec file of the project"
 
   @cli-test-test-2.1
   Scenario: the evals have an eval running gg test and verifying its output matches the template

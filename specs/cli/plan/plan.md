@@ -53,7 +53,7 @@ creates a plan subcommand callable via `gg plan`
 
 ## 3. options
 - 3.1 (no flag)
-  - Runs without suggesting fixes
+  - 3.1.1 runs without suggesting fixes
 - 3.2 --fix
   - 3.2.1 suggests fixes
 - 3.3 --verbose

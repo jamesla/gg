@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, extname, join, relative } from "node:path";
 
@@ -90,6 +90,12 @@ interface World {
   remembered?: Lockfile;
   /** True when gg runs in a herdr terminal. */
   herdr?: boolean;
+  /** True when gg runs in a terminal of its own, a tty, whose output the scenario keeps. */
+  tty?: boolean;
+  /** True when that terminal is a herdr-app terminal. */
+  herdrApp?: boolean;
+  /** What gg wrote to stdout in the scenario's first run of it. */
+  first?: string;
 }
 
 interface Lockfile {
@@ -131,8 +137,29 @@ function claudeFile(w: World, suffix: string): string {
   return `${w.claudeBin}.${suffix}`;
 }
 
+/** Quotes a word for the shell. */
+function quoted(word: string): string {
+  return `'${word.replaceAll("'", "'\\''")}'`;
+}
+
+/**
+ * Starts `bin` with `args` in a terminal of its own, a pty `script` makes, keeping what is
+ * written to the terminal in `log`, and its stdin, stdout and stderr in the files `io` names.
+ */
+function inTerminal(bin: string, args: string[], log: string, io: { stdin: string; stdout: string; stderr: string }, cwd: string, env: NodeJS.ProcessEnv): ChildProcess {
+  const command = `exec ${[bin, ...args].map(quoted).join(" ")} <${quoted(io.stdin)} >${quoted(io.stdout)} 2>${quoted(io.stderr)}`;
+  const argv = process.platform === "darwin" ? ["-q", log, "sh", "-c", command] : ["-q", "-e", "-c", command, log];
+  return spawn("script", argv, { cwd, env, stdio: ["ignore", "ignore", "pipe"] });
+}
+
+/** The files of the terminal gg runs in: what was written to it, and gg's stdin, stdout and stderr. */
+function terminalFiles(w: World): { log: string; stdin: string; stdout: string; stderr: string } {
+  const side = aside(w, "tty");
+  return { log: join(side, "tty"), stdin: join(side, "stdin"), stdout: join(side, "stdout"), stderr: join(side, "stderr") };
+}
+
 /** Starts gg as the command line says, configured through its environment. */
-function gg(w: World, line: string, env: Record<string, string> = {}, cwd = dir(w)): ChildProcess {
+function gg(w: World, line: string, env: Record<string, string> = {}, cwd = dir(w), input = ""): ChildProcess {
   const [bin, ...args] = line.split(/\s+/).filter((word) => word !== "");
   assert.equal(bin, "gg", "command must start with gg");
   const configured: Record<string, string> = {};
@@ -150,7 +177,15 @@ function gg(w: World, line: string, env: Record<string, string> = {}, cwd = dir(
   configured.HERDR_ENV = w.herdr ? "1" : "";
   configured.HERDR_PANE_ID = "w1:p1";
   configured.HERDR_BIN_PATH = fakeHerdr(w);
-  return spawn(GG, args, { cwd, env: { ...process.env, ...configured, ...env } });
+  // gg runs outside a herdr-app terminal unless the scenario says otherwise.
+  configured.HC_TERMINAL_ID = w.herdrApp ? "t1" : "";
+  const environment = { ...process.env, ...configured, ...env };
+  if (w.tty) {
+    const files = terminalFiles(w);
+    writeFileSync(files.stdin, input);
+    return inTerminal(GG, args, files.log, files, cwd, environment);
+  }
+  return spawn(GG, args, { cwd, env: environment });
 }
 
 /** The file the scenario's fake herdr keeps the arguments of each of its calls in, one per line. */
@@ -169,6 +204,14 @@ function fakeHerdr(w: World): string {
 }
 
 async function run(w: World, line: string, input?: string, env?: Record<string, string>): Promise<void> {
+  if (w.tty) {
+    const ran = await finish(gg(w, line, env, dir(w), input ?? ""));
+    const files = terminalFiles(w);
+    const read = (file: string) => (existsSync(file) ? readFileSync(file, "utf8") : "");
+    assert.equal(ran.stderr, "", `script failed: ${ran.stderr}`);
+    Object.assign(w, { stdout: read(files.stdout), stderr: read(files.stderr), code: ran.code });
+    return;
+  }
   const { stdout, stderr, code } = await finish(gg(w, line, env), input);
   Object.assign(w, { stdout, stderr, code });
 }
@@ -305,8 +348,47 @@ function firstPrompt(w: World): string {
   return message.content.map((block) => block.text).join("");
 }
 
+/** The part of the generate skill's prompt, after the skill, in which gg says which tests to run. */
+const TESTS_TO_RUN = "\n\n## Tests to run\n\n";
+
+/**
+ * Whether `prompt` asks to follow the skill: it is the skill's instructions, followed by
+ * nothing but, for the generate skill, the section saying which tests to run.
+ */
+function followsSkill(prompt: string | undefined, name: string): boolean {
+  const skill = skillInstructions(name);
+  return prompt === skill || (prompt !== undefined && prompt.startsWith(`${skill}${TESTS_TO_RUN}`) && !prompt.slice(skill.length + TESTS_TO_RUN.length).includes("\n## "));
+}
+
 Then("the model was asked to follow the skill {string}", function (this: World, name: string) {
-  assert.equal(firstPrompt(this), skillInstructions(name));
+  const prompt = firstPrompt(this);
+  assert.ok(followsSkill(prompt, name), `the model was not asked to follow the skill ${name}: ${JSON.stringify(prompt)}`);
+});
+
+/** The tests the generate skill was told to run, in the last request that asked it to follow the skill. */
+function testsToRun(w: World): string {
+  const prompts = (w.model?.requests ?? []).map((_, n) => promptOf(w, n + 1));
+  const prompt = prompts.reverse().find((each) => followsSkill(each, "generate"));
+  assert.ok(prompt !== undefined, "the model was not asked to follow the skill generate");
+  const at = prompt.indexOf(TESTS_TO_RUN);
+  assert.ok(at >= 0, `the model was not told which tests to run: ${JSON.stringify(prompt)}`);
+  return prompt.slice(at + TESTS_TO_RUN.length);
+}
+
+Then("the model was asked to run only the tests of the changed specs:", function (this: World, table: DataTable) {
+  const told = testsToRun(this);
+  assert.match(told, /^Only the tests of the changed specs, not the full regression suite/);
+  assert.ok(told.endsWith(`The changed specs:\n\n${table.raw().map(([file]) => `- ${file}`).join("\n")}`), `the model was told: ${told}`);
+});
+
+Then("the model was asked to run only the tests of the specs git shows changed", function (this: World) {
+  const told = testsToRun(this);
+  assert.match(told, /^Only the tests of the changed specs, not the full regression suite/);
+  assert.match(told, /the changed specs are those git shows changed since the last commit/);
+});
+
+Then("the model was asked to run the full regression suite", function (this: World) {
+  assert.match(testsToRun(this), /^The full regression suite: run every test of every spec/);
 });
 
 /** What the model was asked, as the user, in its request `n` (from 1). */
@@ -320,7 +402,8 @@ function promptOf(w: World, n: number): string | undefined {
 }
 
 Then("the model was asked, in its request {int}, to follow the skill {string}", function (this: World, n: number, name: string) {
-  assert.equal(promptOf(this, n), skillInstructions(name));
+  const prompt = promptOf(this, n);
+  assert.ok(followsSkill(prompt, name), `the model was not asked, in its request ${n}, to follow the skill ${name}: ${JSON.stringify(prompt)}`);
 });
 
 /** The skill's instructions, then each spec to cover with the bdd to write for it, as the table lists them. */
@@ -331,7 +414,7 @@ Then("the model was asked, in its request {int}, to follow the skill {string} fo
 
 Then("the model was never asked to follow the skill {string}", function (this: World, name: string) {
   const asked = (this.model?.requests ?? []).map((_, n) => promptOf(this, n + 1));
-  assert.ok(!asked.includes(skillInstructions(name)), `the model was asked to follow the skill ${name}`);
+  assert.ok(!asked.some((prompt) => followsSkill(prompt, name)), `the model was asked to follow the skill ${name}`);
 });
 
 /**
@@ -424,6 +507,39 @@ function herdrStatuses(w: World): string[] {
 
 Then("herdr was told gg is {string}, then {string}", function (this: World, first: string, then: string) {
   assert.deepEqual(herdrStatuses(this), [first, then]);
+});
+
+// herdr-app, whose terminals show the status a program reports with OSC 7501, the program
+// status protocol, written to its terminal: `ESC ] 7501 ; state=<state>:app=<app> ESC \`.
+
+Given("gg runs in a herdr-app terminal", function (this: World) {
+  this.tty = true;
+  this.herdrApp = true;
+});
+
+Given("gg runs in a terminal that is not herdr-app's", function (this: World) {
+  this.tty = true;
+});
+
+/** The OSC 7501 reports written to the terminal gg ran in, each as its pairs, e.g. `state=working:app=gg`. */
+function terminalReports(w: World): string[] {
+  const log = terminalFiles(w).log;
+  const written = existsSync(log) ? readFileSync(log, "utf8") : "";
+  return [...written.matchAll(/\x1b\]7501;([^\x07\x1b]*)(?:\x07|\x1b\\)/g)].map((report) => report[1] as string);
+}
+
+Then("gg reported to its terminal {string}, then {string}", function (this: World, first: string, then: string) {
+  assert.deepEqual(terminalReports(this), [first, then]);
+});
+
+Then("gg reported nothing to its terminal", function (this: World) {
+  assert.deepEqual(terminalReports(this), []);
+});
+
+Then("neither stdout nor stderr holds an OSC 7501 report", function (this: World) {
+  for (const [name, text] of [["stdout", this.stdout], ["stderr", this.stderr]]) {
+    assert.ok(!(text ?? "").includes("7501"), `${name} holds an OSC 7501 report: ${JSON.stringify(text)}`);
+  }
 });
 
 Then("herdr was told nothing", function (this: World) {
@@ -694,6 +810,13 @@ Then("the comments of the file {string} mention {string}", function (this: World
   assert.ok(comments.some((comment) => comment.includes(expected)), `the comments of ${path}: ${JSON.stringify(comments)}`);
 });
 
+/** A process, such as a test the agent started in the background, that wrote its id to a file of the project. */
+Then("the process whose id is in the file {string} is not running", function (this: World, path: string) {
+  const pid = Number(readFileSync(join(dir(this), path), "utf8").trim());
+  assert.ok(pid > 0, `${path} holds no process id`);
+  assert.throws(() => process.kill(pid, 0), `the process ${pid} is still running`);
+});
+
 Then("the file {string} does not exist", function (this: World, path: string) {
   assert.ok(!existsSync(join(dir(this), path)), `${path} exists`);
 });
@@ -948,6 +1071,11 @@ async function harnessEval(id: string): Promise<Eval> {
   return found;
 }
 
+/** The harness says why an eval failed on stderr, as `<eval number>: <why>`, which gg test reports. */
+Then("the eval harness says why an eval failed, after its number", function () {
+  harnessMentions("console.error(`${each.id}: ");
+});
+
 Then("the eval harness has the eval {string} {string}", async function (id: string, description: string) {
   assert.equal((await harnessEval(id)).description, description);
 });
@@ -960,6 +1088,10 @@ Then("the eval harness checks gg {word} output against {string}", function (_com
 
 Then("the eval harness runs {string} with {string}", function (command: string, args: string) {
   harnessMentions(`run(${JSON.stringify(command)}, ${JSON.stringify(args.split(" "))}`);
+});
+
+Then("the eval harness runs {string} with arguments starting {string}", function (command: string, args: string) {
+  harnessMentions(`run(${JSON.stringify(command)}, [${args.split(" ").map((arg) => JSON.stringify(arg)).join(", ")}`);
 });
 
 Then("the eval harness runs gg with the arguments {string}", function (args: string) {
@@ -1002,6 +1134,22 @@ Then("the eval harness accepts as gg test output:", async function (output: stri
 Then("the eval harness rejects as gg test output {string}", async function (output: string) {
   const { checkTestOutput } = await harnessModule();
   assert.throws(() => checkTestOutput(`${output.replaceAll("\\n", "\n")}\n`));
+});
+
+Then("the eval harness, given the spec {string}, runs only the evals:", async function (spec: string, table: DataTable) {
+  const { selected } = (await harnessModule()) as unknown as { selected(args: string[]): Eval[] };
+  assert.deepEqual(selected(["--spec", spec]).map((each) => each.id), table.raw().map(([id]) => id));
+});
+
+Then("the eval harness, given the spec {string}, runs no evals", async function (spec: string) {
+  const { selected } = (await harnessModule()) as unknown as { selected(args: string[]): Eval[] };
+  assert.deepEqual(selected(["--spec", spec]), []);
+});
+
+Then("the eval harness, given no spec, runs every eval", async function () {
+  const module = await harnessModule();
+  const { selected } = module as unknown as { selected(args: string[]): Eval[] };
+  assert.deepEqual(selected([]), module.EVALS);
 });
 
 /** Runs the eval, against the gg binary the bdds test: it fails by throwing. */
@@ -1073,16 +1221,19 @@ Then("the eval harness's eval {string} passes with the gg under test, when make 
 /**
  * Writes a project whose suites hold the tests the table names, each passing or failing:
  * a unit test by its name, a bdd scenario as `<feature file>: <name>` and an eval as
- * `<number> <description>`. The project runs its unit tests with bun, its bdds with
- * cucumber-js, from the packages of this project, and its evals with `src/test/evals.ts`.
+ * `<number> <description>`; an eval that `fails because <reason>` says why on stderr, as
+ * the eval harness does. With `packages`, the project has the packages of this project
+ * installed, cucumber and bun's types among them; without, it has none.
  */
-Given("a project whose suites hold:", function (this: World, table: DataTable) {
-  const root = dir(this);
+function suitesProject(w: World, table: DataTable, packages: boolean): void {
+  const root = dir(w);
   const write = (path: string, content: string) => {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), content);
   };
-  symlinkSync(join(PROJECT, "node_modules"), join(root, "node_modules"));
+  if (packages) {
+    symlinkSync(join(PROJECT, "node_modules"), join(root, "node_modules"));
+  }
   write("cucumber.json", JSON.stringify({ default: { paths: ["tests/bdd/features/**/*.feature"], import: ["tests/bdd/main.ts"], strict: true } }));
   write(
     "tests/bdd/main.ts",
@@ -1091,9 +1242,9 @@ Given("a project whose suites hold:", function (this: World, table: DataTable) {
   );
   const units: string[] = [];
   const features = new Map<string, string[]>();
-  const evals: [string, string, boolean][] = [];
+  const evals: [string, string, boolean, string][] = [];
   for (const [suite = "", name = "", result = ""] of table.raw()) {
-    const passes = result !== "fails";
+    const passes = !result.startsWith("fails");
     if (suite === "unit") {
       units.push(`test(${JSON.stringify(name)}, () => {\n  if (${!passes}) throw new Error("it fails");\n});\n`);
     } else if (suite === "bdd") {
@@ -1101,7 +1252,7 @@ Given("a project whose suites hold:", function (this: World, table: DataTable) {
       features.set(file, [...(features.get(file) ?? []), `  Scenario: ${scenario}\n    Given it ${result === "waits" ? "waits" : passes ? "passes" : "fails"}\n`]);
     } else if (suite === "evals") {
       const [number = "", ...description] = name.split(" ");
-      evals.push([number, description.join(" "), passes]);
+      evals.push([number, description.join(" "), passes, result.replace(/^fails( because )?/, "")]);
     }
   }
   if (units.length > 0) {
@@ -1111,10 +1262,86 @@ Given("a project whose suites hold:", function (this: World, table: DataTable) {
     write(file, `Feature: ${file}\n\n${scenarios.join("\n")}`);
   }
   if (evals.length > 0) {
-    const rows = evals.map(([number, description, passes]) => `${number}  ${passes ? "passed" : "failed"}  ${description}`);
-    const failed = evals.some(([, , passes]) => !passes);
-    write("src/test/evals.ts", `console.log(${JSON.stringify([`1..${evals.length}`, "EVAL  RESULT  DESCRIPTION", ...rows].join("\n"))});\nprocess.exit(${failed ? 1 : 0});\n`);
+    // The harness runs every eval, or, given `--spec <spec file>`, only those whose number starts with the spec's name.
+    const harness = [
+      `const evals = ${JSON.stringify(evals)};`,
+      'const at = process.argv.indexOf("--spec");',
+      'const name = at < 0 ? undefined : process.argv[at + 1].replace(/^specs\\//, "").replace(/\\.md$/, "").split("/").join("-");',
+      "const run = evals.filter(([number]) => name === undefined || number.startsWith(`${name}-`));",
+      'console.log([`1..${run.length}`, "EVAL  RESULT  DESCRIPTION", ...run.map(([number, description, passes]) => `${number}  ${passes ? "passed" : "failed"}  ${description}`)].join("\\n"));',
+      'for (const [number, , passes, reason] of run) if (!passes && reason !== "") console.error(`${number}: ${reason}`);',
+      "process.exit(run.every(([, , passes]) => passes) ? 0 : 1);",
+    ];
+    write("src/test/evals.ts", `${harness.join("\n")}\n`);
   }
+}
+
+Given("a project whose suites hold:", function (this: World, table: DataTable) {
+  suitesProject(this, table, true);
+});
+
+Given("a project with no packages installed whose suites hold:", function (this: World, table: DataTable) {
+  suitesProject(this, table, false);
+});
+
+/** Sets the default profile of the project's cucumber config to run only the scenarios `tags` selects. */
+Given("the project's cucumber config runs only the scenarios tagged {string}", function (this: World, tags: string) {
+  const file = join(dir(this), "cucumber.json");
+  const config = JSON.parse(readFileSync(file, "utf8"));
+  writeFileSync(file, JSON.stringify({ default: { ...config.default, tags } }));
+});
+
+/**
+ * A project, with no packages, whose one scenario passes only when cucumber's hooks run,
+ * its world is the project's own and its data tables are cucumber's.
+ */
+Given("a project with no packages installed whose step definitions use cucumber's hooks, world and data tables", function (this: World) {
+  const root = dir(this);
+  mkdirSync(join(root, "tests/bdd/features"), { recursive: true });
+  writeFileSync(join(root, "cucumber.json"), JSON.stringify({ default: { paths: ["tests/bdd/features/**/*.feature"], import: ["tests/bdd/main.ts"], strict: true } }));
+  writeFileSync(
+    join(root, "tests/bdd/main.ts"),
+    [
+      'import { strict as assert } from "node:assert";',
+      'import { Before, DataTable, Given, Then, World, setWorldConstructor, setDefaultTimeout } from "@cucumber/cucumber";',
+      "class Counter extends World {\n  count = 0;\n}",
+      "setWorldConstructor(Counter);",
+      "setDefaultTimeout(10_000);",
+      "Before(function (this: Counter) {\n  this.count = 1;\n});",
+      'Given("these numbers:", function (this: Counter, table: DataTable) {\n  assert.ok(table instanceof DataTable);\n  this.count += table.raw().flat().map(Number).reduce((a, b) => a + b, 0);\n});',
+      'Then("the count is {int}", function (this: Counter, count: number) {\n  assert.ok(this instanceof Counter);\n  assert.equal(this.count, count);\n});',
+      "",
+    ].join("\n"),
+  );
+  writeFileSync(join(root, "tests/bdd/features/count.feature"), "Feature: count\n\n  Scenario: counts\n    Given these numbers:\n      | 1 | 2 |\n    Then the count is 4\n");
+});
+
+/** A project, with no packages, whose unit tests in src pass only when run by bun's runtime, with bun:test's mocks. */
+Given("a project with no packages installed whose unit tests use the bun runtime", function (this: World) {
+  const root = dir(this);
+  mkdirSync(join(root, "src"), { recursive: true });
+  writeFileSync(
+    join(root, "src/bun.test.ts"),
+    [
+      'import { expect, mock, test } from "bun:test";',
+      'test("runs in bun", () => {\n  expect(typeof Bun.version).toBe("string");\n});',
+      'test("mocks with bun:test", () => {\n  const called = mock(() => 1);\n  called();\n  expect(called).toHaveBeenCalledTimes(1);\n});',
+      "",
+    ].join("\n"),
+  );
+});
+
+/** Removes the packages the project had installed, remembering what gg showed before. */
+When("the project's packages are uninstalled", function (this: World) {
+  this.first = this.stdout;
+  rmSync(join(dir(this), "node_modules"), { force: true });
+  assert.ok(!existsSync(join(dir(this), "node_modules")));
+});
+
+Then("stdout, after its progress lines, is the same as the first run's", function (this: World) {
+  const after = (stdout: string) => stdout.split("\n").slice(progressLines(stdout).length + 1).join("\n");
+  assert.ok(this.first !== undefined && after(this.first).includes("Test: "), `the first run showed: ${this.first}`);
+  assert.equal(after(this.stdout), after(this.first), `stderr: ${this.stderr}`);
 });
 
 /**
@@ -1199,7 +1426,8 @@ Then("stdout, after the blank line it starts with, is:", function (this: World, 
 /** The flake's default package is the typescript src, compiled into the binary it installs. */
 Then("the project's nix build is of the typescript package {string}", function (name: string) {
   const flake = projectFile("flake.nix");
-  assert.ok(flake.includes(`bun build --compile src/main.ts --outfile ${name}`), "flake.nix does not compile the typescript src");
+  // Build options, such as what the binary autoloads at runtime, may come between the entry and the output.
+  assert.match(flake, new RegExp(`bun build --compile src/main\\.ts(?: --[\\w-]+)* --outfile ${name}\n`), "flake.nix does not compile the typescript src");
   assert.ok(flake.includes(`cp ${name} $out/bin/${name}`), `flake.nix does not install the binary ${name}`);
   const manifest = JSON.parse(projectFile("package.json"));
   assert.equal(manifest.name, name);
@@ -1295,6 +1523,31 @@ Then("the project's src has a folder per feature:", function (table: DataTable) 
   }
   const loose = readdirSync(src).filter((name) => lstatSync(join(src, name)).isFile());
   assert.deepEqual(loose.filter((name) => name !== "main.ts" && !name.endsWith(".d.ts")), [], "src holds files outside a feature folder");
+});
+
+Then("each feature folder of the project's src holds unit tests of its code", function () {
+  const src = join(PROJECT, "src");
+  for (const name of readdirSync(src).filter((each) => lstatSync(join(src, each)).isDirectory())) {
+    const files = projectFiles(join(src, name));
+    assert.ok(files.some((file) => file.endsWith(".test.ts")), `src/${name} holds no unit tests of its code`);
+  }
+});
+
+/** An entry file wires features together: it imports them and calls them, but defines no code of its own. */
+Then("the project's entry file {string} only wires the features together", function (path: string) {
+  const entry = projectFile(path);
+  for (const [, from = ""] of entry.matchAll(/^import .* from "([^"]+)";$/gm)) {
+    assert.ok(!from.startsWith(".") || /^\.\/[^/]+\/[^/]+$/.test(from), `${path} imports ${from}, which is not a feature`);
+  }
+  for (const definition of [/\bfunction\b/, /\bclass\b/, /=>/, /^(?:export )?(?:const|let|var) /m]) {
+    assert.ok(!definition.test(entry), `${path} defines code of its own: ${definition}`);
+  }
+});
+
+Then("the src of gg test runs the bdds through {string}", function (library: string) {
+  const files = projectFiles(join(PROJECT, "src/test")).filter((file) => !file.endsWith(".test.ts"));
+  assert.ok(files.some((file) => readFileSync(file, "utf8").includes(`from "${library}"`)), `src/test does not import ${library}`);
+  assert.ok(!files.some((file) => readFileSync(file, "utf8").includes("bin/cucumber")), "src/test runs cucumber's command line");
 });
 
 Then("the project depends on the library {string}", function (library: string) {

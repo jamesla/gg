@@ -4,7 +4,7 @@
 import type { Agent } from "../agent/agent";
 import type { Write } from "../agent/log";
 import { EXIT_OK } from "../cli/exit";
-import { generate } from "../generate/generate";
+import { changedSpecs, generate } from "../generate/generate";
 import { type Keys, planned } from "../plan/plan";
 import { drift } from "../state/lock";
 import type { Thinking } from "../config/config";
@@ -23,19 +23,25 @@ export interface Options {
   agentDir: string | undefined;
   /** How often, in seconds, the agent is asked for a progress overview as it generates. Without it, every 5 minutes. */
   progressSeconds?: number;
+  /** Runs every test, not only those of the changed specs. */
+  fullRegressionSuite?: boolean;
 }
 
 /**
  * Runs `gg plan --fix` in the project directory `root` when specs are added or modified,
+ * then the generate skill, which runs only the tests of the specs that were added or
+ * modified, unless `fullRegressionSuite`, when it runs every test. Plan runs with
  * the user accepting or rejecting each fix with `keys`, then the generate skill. When plan
  * fails, it stops without generating, unless `force`: when plan ran to its end but left
  * specs drifted, such as those whose fix was rejected, it says it refuses to generate.
  * Returns the exit code: that of plan when it fails and apply stops, otherwise that of
- * generating.
+ * generating, which fails when the generate skill ends without its summary line.
  */
 export async function apply(agent: Agent, root: string, options: Options, keys: Keys, out: Write, err: Write): Promise<number> {
   const { force, verbose, model, thinking, agentDir, progressSeconds } = options;
-  if (drift(root).length > 0) {
+  const drifted = drift(root);
+  const scope = { full: options.fullRegressionSuite ?? false, changed: changedSpecs(drifted) };
+  if (drifted.length > 0) {
     const plan = await planned(agent, root, { fix: true, verbose, model, thinking, agentDir }, keys, out, err);
     if (plan.code !== EXIT_OK && !force) {
       const left = drift(root).length;
@@ -45,5 +51,5 @@ export async function apply(agent: Agent, root: string, options: Options, keys: 
       return plan.code;
     }
   }
-  return generate(agent, root, { force, verbose, model, thinking, agentDir, progressSeconds }, out, err);
+  return generate(agent, root, { force, verbose, model, thinking, agentDir, progressSeconds, scope, needsSummary: true }, out, err);
 }

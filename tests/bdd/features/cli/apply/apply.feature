@@ -22,7 +22,7 @@ Feature: gg apply
   Scenario: gg apply runs gg plan --fix first when gg state ls lists added specs, asking to accept each suggested fix
     Given a fake model that replies in turn:
       | [{"specFile": "specs/a.md", "specNumber": "1.1", "suggestedFix": "- 1.1 one"}] |
-      | done                                                                           |
+      | done\nGenerate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
     When I run "gg apply" and press "y"
     Then the exit code is 0
     And I was prompted with "Accept? (y/n/a)" 1 times
@@ -42,7 +42,7 @@ Feature: gg apply
   Scenario: gg apply runs gg plan --fix first when gg state ls lists modified specs
     Given a fake model that replies in turn:
       | []   |
-      | done |
+      | done\nGenerate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
     When I run "gg state add specs/a.md 1.1"
     And I run "gg state add specs/a.md 1.2"
     And the file "specs/a.md" is changed to:
@@ -62,12 +62,18 @@ Feature: gg apply
   Scenario: gg apply does not plan when gg state ls lists no added or modified specs
     Given a fake model that in turn:
       | says | done |
+      | says | Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
     When I run "gg state add specs/a.md 1.1"
     And I run "gg state add specs/a.md 1.2"
     And I run "gg apply"
     Then the exit code is 0
     And stderr is empty
-    And stdout is "⏺ done"
+    And stdout is:
+      """
+      ⏺ done
+
+      Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations.
+      """
     And the model was asked 1 time
     And the model was asked to follow the skill "generate"
 
@@ -122,6 +128,7 @@ Feature: gg apply
       | says   | I wrote the bdd.             |
       | ends   |                              |
       | says   | done                         |
+      | says | Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
     When I run "gg apply"
     Then the exit code is 0
     And stderr is empty
@@ -135,6 +142,7 @@ Feature: gg apply
     Given a fake claude on the PATH
     And a fake model that in turn:
       | says | done |
+      | says | Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
     When I run "gg state add specs/a.md 1.1"
     And I run "gg state add specs/a.md 1.2"
     And I run "gg apply"
@@ -148,6 +156,7 @@ Feature: gg apply
       | writes | hello.txt                |
       | runs   | cp hello.txt copy.txt    |
       | says   | The files are generated. |
+      | says | Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
     When I run "gg state add specs/a.md 1.1"
     And I run "gg state add specs/a.md 1.2"
     And I run "gg apply"
@@ -197,6 +206,7 @@ Feature: gg apply
     Given a fake model that in turn:
       | <action> | <file> |
       | says     | done   |
+      | says | Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
     When I run "gg state add specs/a.md 1.1"
     And I run "gg state add specs/a.md 1.2"
     And I run "gg apply"
@@ -224,6 +234,7 @@ Feature: gg apply
     Given a fake model that in turn:
       | writes | <project>/specs/a.md |
       | says   | done                 |
+      | says | Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
     When I run "gg state add specs/a.md 1.1"
     And I run "gg state add specs/a.md 1.2"
     And I run "gg apply"
@@ -242,6 +253,7 @@ Feature: gg apply
       | writes | specsheet.md   |
       | writes | src/specs/a.md |
       | says   | done           |
+      | says | Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
     When I run "gg state add specs/a.md 1.1"
     And I run "gg state add specs/a.md 1.2"
     And I run "gg apply"
@@ -342,7 +354,7 @@ Feature: gg apply
       | gg apply          |
       | gg apply --force  |
 
-  @cli-apply-apply-3.1
+  @cli-apply-apply-3.1 @cli-apply-apply-3.1.1
   Scenario: gg apply refuses to generate while a rejected fix leaves a plan change outstanding
     Given a fake model that replies in turn:
       | [{"specFile": "specs/a.md", "specNumber": "1.1", "suggestedFix": "- 1.1 one"}] |
@@ -354,11 +366,11 @@ Feature: gg apply
     And stderr mentions "Run `gg plan --fix` first"
     And the model was asked 1 time
 
-  @cli-apply-apply-3.1
+  @cli-apply-apply-3.1 @cli-apply-apply-3.1.1
   Scenario: gg apply --force generates even if plan changes are outstanding
     Given a fake model that replies in turn:
       | [{"specFile": "specs/a.md", "specNumber": "1.1", "suggestedFix": "- 1.1 one"}] |
-      | done                                                                           |
+      | done\nGenerate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
     When I run "gg apply --force" and press "n"
     Then the exit code is 0
     And stderr is empty
@@ -374,11 +386,17 @@ Feature: gg apply
       | calls  | read       |
       | runs   | git status |
       | says   | done       |
+      | says | Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
     When I run "gg state add specs/a.md 1.1"
     And I run "gg state add specs/a.md 1.2"
     And I run "gg apply --verbose"
     Then the exit code is 0
-    And stdout is "⏺ done"
+    And stdout is:
+      """
+      ⏺ done
+
+      Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations.
+      """
     And the running log on stderr is:
       """
       thinking ...
@@ -394,6 +412,7 @@ Feature: gg apply
       | says | []                    |
       | ends |                       |
       | says | done                  |
+      | says | Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
     When I run "gg apply --verbose"
     Then the exit code is 0
     And stdout is:
@@ -405,6 +424,8 @@ Feature: gg apply
 
       Lint: 0 changed, 0 rejected, 0 previously passing (ignored).
       ⏺ done
+
+      Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations.
       """
     And the running log on stderr is:
       """
@@ -418,11 +439,17 @@ Feature: gg apply
       | calls  | read       |
       | runs   | git status |
       | says   | done       |
+      | says | Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
     When I run "gg state add specs/a.md 1.1"
     And I run "gg state add specs/a.md 1.2"
     And I run "gg apply"
     Then the exit code is 0
-    And stdout is "⏺ done"
+    And stdout is:
+      """
+      ⏺ done
+
+      Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations.
+      """
     And stderr is empty
 
   @cli-apply-apply-2.1
@@ -563,7 +590,7 @@ Feature: gg apply
     Given gg runs in a herdr terminal
     And a fake model that replies in turn:
       | []   |
-      | done |
+      | done\nGenerate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
     When I run "gg apply"
     Then the exit code is 0
     And herdr was told gg is "working", then "done"
@@ -590,6 +617,7 @@ Feature: gg apply
       | says | []   |
       | ends |      |
       | says | done |
+      | says | Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
     Then the eval harness's eval "cli-apply-apply-2.3" passes with the gg under test and the fake model
 
   @cli-apply-apply-2.3
@@ -605,6 +633,7 @@ Feature: gg apply
     And a fake model that in turn:
       | writes | README.md |
       | says   | done      |
+      | says | Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
     When I run "gg state add specs/a.md 1.1"
     And I run "gg state add specs/a.md 1.2"
     And I run "gg apply"
@@ -625,6 +654,7 @@ Feature: gg apply
     And a fake model that in turn:
       | edits | README.md |
       | says  | done      |
+      | says | Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
     When I run "gg state add specs/a.md 1.1"
     And I run "gg state add specs/a.md 1.2"
     And I run "gg apply"
@@ -822,11 +852,11 @@ Feature: gg apply
     And stderr mentions "gg: failed to plan"
     And the model was never asked to follow the skill "generate"
 
-  @cli-apply-apply-1.8 @cli-apply-apply-3.1
+  @cli-apply-apply-1.8 @cli-apply-apply-3.1 @cli-apply-apply-3.1.1
   Scenario: gg apply --force generates even when plan fails
     Given a fake model that replies in turn:
       | [{"specFile": "specs/a.md", "specNumber": "1.1", "suggestedFix": "- 1.1 one"}] |
-      | done                                                                           |
+      | done\nGenerate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
     When I run "gg apply --force" and press "n"
     Then the exit code is 0
     And stdout mentions "Plan failed. Edit the rejected specs, then run gg plan again:"
@@ -972,11 +1002,17 @@ Feature: gg apply
   Scenario: the agent's output goes to stdout and gg's own messages to stderr
     Given a fake model that in turn:
       | says | hello |
+      | says | Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
     When I run "gg state add specs/a.md 1.1"
     And I run "gg state add specs/a.md 1.2"
     And I run "gg apply"
     Then the exit code is 0
-    And stdout is "⏺ hello"
+    And stdout is:
+      """
+      ⏺ hello
+
+      Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations.
+      """
     And stderr is empty
     When I run "gg apply" with "GG_MODEL" set to "nope/nope"
     Then the exit code is 1
@@ -1055,7 +1091,7 @@ Feature: gg apply
     Given a fake claude on the PATH
     And a fake model that replies in turn:
       | []   |
-      | done |
+      | done\nGenerate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
     When I run "gg apply"
     Then the exit code is 0
     And claude was not run
@@ -1086,6 +1122,11 @@ Feature: gg apply
       | scaffold |
       | state    |
       | test     |
+
+  @cli-apply-apply-1.10 @cli-apply-apply-1.10.11
+  Scenario: each feature's src folder holds its tests, and the entry file only wires the features together
+    Then each feature folder of the project's src holds unit tests of its code
+    And the project's entry file "src/main.ts" only wires the features together
 
   @cli-apply-apply-2.5
   Scenario: the evals have an eval ensuring the code gg apply generates follows the coding guidelines
@@ -1124,3 +1165,145 @@ Feature: gg apply
   @cli-apply-apply-2.6
   Scenario: the eval of the generate skill not modifying ./specs fails with a gg that does nothing
     Then the eval harness's eval "cli-apply-apply-2.6" fails with a gg that does nothing
+
+  @cli-apply-apply-1.11
+  Scenario: gg apply runs only the tests of the specs that changed
+    Given a file "specs/b.md" containing:
+      """
+      # b
+      - 1.1 unchanged thing
+      """
+    And a file "tests/bdd/features/b.feature" containing:
+      """
+      Feature: b
+      """
+    And a fake model that replies in turn:
+      | []   |
+      | done\nGenerate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
+    When I run "gg state add specs/b.md 1.1"
+    And I run "gg apply"
+    Then the exit code is 0
+    And the model was asked, in its request 2, to follow the skill "generate"
+    And the model was asked to run only the tests of the changed specs:
+      | specs/a.md |
+
+  @cli-apply-apply-1.11
+  Scenario: gg apply runs only the tests of the specs git shows changed when no spec drifted from the lockfile
+    Given a fake model that in turn:
+      | says | done |
+      | says | Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
+    When I run "gg state add specs/a.md 1.1"
+    And I run "gg state add specs/a.md 1.2"
+    And I run "gg apply"
+    Then the exit code is 0
+    And the model was asked to follow the skill "generate"
+    And the model was asked to run only the tests of the specs git shows changed
+
+  @cli-apply-apply-1.11
+  Scenario: the generate skill runs only the tests gg tells it to
+    Then the skill "generate" mentions "Run only the tests the `Tests to run` section at the end of the prompt names: those of the changed specs, unless it asks for the full regression suite."
+
+  @cli-apply-apply-1.11 @cli-apply-apply-3.3 @cli-apply-apply-3.3.1
+  Scenario: gg apply --full-regression-suite runs all tests
+    Given a fake model that replies in turn:
+      | []   |
+      | done\nGenerate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
+    When I run "gg apply --full-regression-suite"
+    Then the exit code is 0
+    And the model was asked, in its request 2, to follow the skill "generate"
+    And the model was asked to run the full regression suite
+
+  @cli-apply-apply-3.3
+  Scenario: gg apply lists --full-regression-suite among its options
+    When I run "gg apply --help"
+    Then the exit code is 0
+    And stdout mentions "--full-regression-suite"
+
+  @cli-apply-apply-2.7
+  Scenario: the evals have an eval checking the app gg apply generated reports 100% unit test coverage
+    Then the eval harness has the eval "cli-apply-apply-2.7" "the app generated in 2.1 reports 100% unit test coverage when its unit tests run"
+    And the eval harness runs gg with the arguments "apply"
+
+  @cli-apply-apply-2.7
+  Scenario: the eval of the app's unit test coverage fails with a gg that does nothing
+    Then the eval harness's eval "cli-apply-apply-2.7" fails with a gg that does nothing
+
+  @cli-apply-apply-2.8
+  Scenario: the evals have an eval checking the app gg apply generated reads its config from the environment and logs to stdout
+    Then the eval harness has the eval "cli-apply-apply-2.8" "the app generated in 2.1 reads its config from environment variables and logs to stdout"
+    And the eval harness runs gg with the arguments "apply"
+
+  @cli-apply-apply-2.8
+  Scenario: the eval of the app's config and logs fails with a gg that does nothing
+    Then the eval harness's eval "cli-apply-apply-2.8" fails with a gg that does nothing
+
+  @cli-apply-apply-1.12
+  Scenario: gg apply fails when the generate skill ends without its summary line
+    Given a fake model that replies in turn:
+      | []                            |
+      | All 42 scenarios pass.        |
+    When I run "gg apply"
+    Then the exit code is 1
+    And stdout mentions "⏺ All 42 scenarios pass."
+    And stdout does not mention "Generate: "
+    And stderr is "gg: failed to generate: the generate skill ended without its summary line"
+
+  @cli-apply-apply-1.12
+  Scenario: gg apply fails when the agent is stopped before its summary line
+    Given a fake model that in turn:
+      | says | []                     |
+      | ends |                        |
+      | says | All 42 scenarios pass. |
+    When I run "gg state add specs/a.md 1.1"
+    And I run "gg state add specs/a.md 1.2"
+    And I run "gg apply"
+    Then the exit code is 1
+    And stderr mentions "the generate skill ended without its summary line"
+
+  @cli-apply-apply-1.12
+  Scenario: gg apply succeeds when the generate skill ends with its summary line
+    Given a fake model that replies in turn:
+      | []                                                                                                 |
+      | Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
+    When I run "gg apply"
+    Then the exit code is 0
+    And stderr is empty
+    And stdout mentions "Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations."
+
+  @cli-apply-apply-1.13
+  Scenario: gg apply does not end while tests the agent started in the background are still running
+    Given a fake model that in turn:
+      | says | []                                                                                                                  |
+      | ends |                                                                                                                     |
+      | runs | sh -c 'echo $$ > tests.pid; sleep 30' > /dev/null 2>&1 & while [ ! -s tests.pid ]; do sleep 0.05; done              |
+      | says | Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations.                  |
+    When I run "gg apply"
+    Then the exit code is 0
+    And the process whose id is in the file "tests.pid" is not running
+
+  @cli-apply-apply-1.13
+  Scenario: gg apply does not end while tests the agent started are still running, even when generating fails
+    Given a fake model that in turn:
+      | says | []                                                                                                     |
+      | ends |                                                                                                        |
+      | runs | sh -c 'echo $$ > tests.pid; sleep 30' > /dev/null 2>&1 & while [ ! -s tests.pid ]; do sleep 0.05; done |
+      | says | the tests are still running                                                                            |
+    When I run "gg apply"
+    Then the exit code is 1
+    And the process whose id is in the file "tests.pid" is not running
+
+  @cli-apply-apply-2.9
+  Scenario: the evals have an eval of gg apply exiting non-zero when the agent stops without a summary
+    Then the eval harness has the eval "cli-apply-apply-2.9" "`gg apply` exits non-zero when the agent stops without a summary"
+    And the eval harness runs gg with the arguments "apply"
+
+  @cli-apply-apply-2.9
+  Scenario: the eval of the agent stopping without a summary passes with the gg under test
+    Given a fake model that replies in turn:
+      | []   |
+      | done |
+    Then the eval harness's eval "cli-apply-apply-2.9" passes with the gg under test and the fake model
+
+  @cli-apply-apply-2.9
+  Scenario: the eval of the agent stopping without a summary fails with a gg that does nothing
+    Then the eval harness's eval "cli-apply-apply-2.9" fails with a gg that does nothing

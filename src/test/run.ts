@@ -1,8 +1,14 @@
 // How `gg test` runs a suite: as a program of its own, in the project directory, with
 // gg's environment and any variables it is given, keeping what it writes and passing on
-// its stdout as it comes.
+// its stdout as it comes. bun, which runs the suites, and cucumber, which runs the bdds, are
+// those compiled into gg: a project using gg needs no bun, nor any other test runner, of its own.
 
 import { spawn } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { CUCUMBER_ENV } from "./cucumber";
 
 /** What a program that ran wrote, and the code it exited with: null when it did not run. */
 export interface Ran {
@@ -18,11 +24,52 @@ export interface Ran {
  */
 export type Run = (command: string, args: string[], cwd: string, onStdout?: (chunk: string) => void, env?: Record<string, string>) => Promise<Ran>;
 
+/**
+ * What bun preloads in what it runs as gg: it forgets it is to be bun, so that the programs a
+ * suite starts, such as gg itself, run as themselves.
+ */
+const PRELOAD = "delete process.env.BUN_BE_BUN;\n";
+
+/** The file of what bun preloads, written where gg keeps temporary files. */
+function preload(): string {
+  const file = join(tmpdir(), "gg-bun-preload.js");
+  writeFileSync(file, PRELOAD);
+  return file;
+}
+
+/**
+ * gg itself, as a program to start: its compiled binary, or bun running its entry file
+ * when gg is not compiled. `main` is gg's entry, as bun names it.
+ */
+export function self(main: string = Bun.main): string[] {
+  return main.startsWith("/$bunfs/") || main.startsWith("B:/~BUN/") ? [process.execPath] : [process.execPath, main];
+}
+
+/**
+ * The program to start for `command` with `args`: bun is gg's own binary, run as bun, as
+ * bun's compiled binaries can be, preloading what makes what it runs forget it; cucumber is
+ * gg itself, run as the bdd runner compiled into it.
+ */
+export function program(command: string, args: string[], env: Record<string, string>, main?: string): { file: string; args: string[]; env: Record<string, string> } {
+  if (command === "cucumber") {
+    const [file = "", ...before] = self(main);
+    return { file, args: [...before, ...args], env: { ...env, [CUCUMBER_ENV]: "1" } };
+  }
+  if (command !== "bun") {
+    return { file: command, args, env };
+  }
+  // The preload goes after `test`, as `bun test` takes it, or else before the script.
+  const at = args.findIndex((arg) => !arg.startsWith("-"));
+  const where = at < 0 ? args.length : args[at] === "test" ? at + 1 : at;
+  return { file: process.execPath, args: [...args.slice(0, where), "--preload", preload(), ...args.slice(where)], env: { ...env, BUN_BE_BUN: "1" } };
+}
+
 /** Runs `command` with `args` in `cwd`; a program that cannot be started exits with null. */
 export const run: Run = (command, args, cwd, onStdout, env = {}) =>
   new Promise((resolve) => {
     const ran: Ran = { code: null, stdout: "", stderr: "" };
-    const child = spawn(command, args, { cwd, env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"] });
+    const started = program(command, args, env);
+    const child = spawn(started.file, started.args, { cwd, env: { ...process.env, ...started.env }, stdio: ["ignore", "pipe", "pipe"] });
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => {
       ran.stdout += chunk;

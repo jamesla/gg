@@ -26,7 +26,10 @@ creates a apply subcommand callable via `gg apply` that plans and then generates
   - 1.10.8 each skill eval consumes under 5000 tokens
   - 1.10.9 skills use progressive disclosure
   - 1.10.10 does not use the claude code cli
-  - 1.10.11 in ./src use feature grouped folder structure
+  - 1.10.11 each feature lives in its own ./src folder with its tests, and entry files (e.g. `index.ts`) only wire features together
+- 1.11 runs only the tests of changed specs, unless --full-regression-suite is given
+- 1.12 fails when the generate skill ends without its summary line
+- 1.13 does not end while tests it started are still running
 
 ## 2. evals
 - 2.1 scaffolds a new app (using mktemp), adds a new feature and `gg apply` is successful
@@ -35,9 +38,14 @@ creates a apply subcommand callable via `gg apply` that plans and then generates
 - 2.4 can update the project README
 - 2.5 ensure coding follows the coding guidelines requirements from 1.10
 - 2.6 ensure that the generate skill can not modify ./specs under any conditions
+- 2.7 the app generated in 2.1 reports 100% unit test coverage when its unit tests run
+- 2.8 the app generated in 2.1 reads its config from environment variables and logs to stdout
+- 2.9 `gg apply` exits non-zero when the agent stops without a summary
 
 ## 3. options
 - 3.1 --force
-  - generates even if plan changes are outstanding
+  - 3.1.1 generates even if plan changes are outstanding
 - 3.2 --verbose
   - 3.2.1 logs all output
+- 3.3 --full-regression-suite
+  - 3.3.1 runs all tests (takes a long time)

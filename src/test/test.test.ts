@@ -1,10 +1,11 @@
 import { expect, test as unit } from "bun:test";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { sink, tempDir } from "../../tests/unit/helpers";
 import type { Ran, Run } from "./run";
-import { BddProgress, EvalsProgress, evalsResult, lineFeed, report, test, unitResult } from "./test";
+import { BddProgress, EvalsProgress, evalsResult, lineFeed, remove, report, type Spec, specOf, specUnitTests, test, unitResult } from "./test";
+import { readFileSync } from "node:fs";
 
 const ok = (stdout: string, stderr = ""): Ran => ({ code: 0, stdout, stderr });
 
@@ -24,6 +25,8 @@ unit("evalsResult reads the eval harness's table", () => {
   const stdout = "2.1 failed  before the table\nEVAL  RESULT  DESCRIPTION\n2.1   failed  verifies a\n2.2   passed  verifies b\n";
   expect(evalsResult(ok(stdout))).toEqual({ suite: "evals", passed: 1, failed: 1, failures: ["2.1 verifies a"] });
   expect(evalsResult(ok("no table"))).toEqual({ suite: "evals", passed: 0, failed: 0, failures: [] });
+  const why = { code: 1, stdout: "EVAL  RESULT  DESCRIPTION\n2.1  failed  a\n2.2  failed  b\n2.3  failed  c", stderr: "2.1: it broke\nat x\n2.2: \n" };
+  expect(evalsResult(why).failures).toEqual(["2.1 a\n    why: it broke", "2.2 b", "2.3 c"]);
 });
 
 unit("lineFeed passes on each whole line once its end has come", () => {
@@ -79,6 +82,14 @@ unit("BddProgress shows a feature whose scenarios all pass as passed, and that n
   expect(none).toEqual(["running 0 features"]);
 });
 
+unit("BddProgress counts only the features with a scenario to run, not those cucumber's config filters out", () => {
+  const said: string[] = [];
+  const followed = new BddProgress((text) => said.push(text), clock());
+  followed.message(JSON.stringify({ pickle: { id: "skipped", uri: "skipped.feature", name: "skipped" } }));
+  messages([["a.feature", "passes", "PASSED"]]).forEach((line) => followed.message(line));
+  expect(said[0]).toBe("running 1 features");
+});
+
 unit("EvalsProgress shows how many evals run, then each eval as its row comes", () => {
   const said: string[] = [];
   const followed = new EvalsProgress((text) => said.push(text), clock(2000));
@@ -114,13 +125,13 @@ unit("report shows the table, what failed in each suite, then the summary", () =
 function fakeRun(answers: Record<string, Ran>, cucumber: string[] = [], wait = 0): { run: Run; ran: string[] } {
   const ran: string[] = [];
   const run: Run = async (command, args, cwd, onStdout) => {
-    ran.push(`${cwd}: ${command} ${args.slice(0, 2).join(" ")}`);
-    const format = args[3];
+    ran.push(`${cwd}: ${command} ${args.slice(0, 1).join(" ")}`);
+    const format = command === "cucumber" ? args[1] : undefined;
     if (format !== undefined && cucumber.length > 0) {
       writeFileSync(format.slice("message:".length), `${cucumber.join("\n")}\n`);
       await Bun.sleep(wait);
     }
-    const answer = answers[args[0] as string] ?? ok("");
+    const answer = answers[command === "cucumber" ? command : (args[0] as string)] ?? ok("");
     onStdout?.(answer.stdout);
     return answer;
   };
@@ -137,7 +148,7 @@ unit("test runs every suite in the project, in order, streaming their progress, 
   );
   const out = sink();
   expect(await test(run, root, [], out.write, clock(1000))).toBe(0);
-  expect(ran).toEqual([`${root}: bun test`, `${root}: bun x cucumber-js`, `${root}: bun src/test/evals.ts`]);
+  expect(ran).toEqual([`${root}: bun test`, `${root}: cucumber --format`, `${root}: bun src/test/evals.ts`]);
   expect(out.text()).toBe(
     "\n" +
       "⏺ unit   running\n⏺ unit   passed  2 passed, 0 failed (1.0s)\n" +
@@ -164,11 +175,11 @@ unit("test runs just the suites named, and fails a suite that fails without nami
 });
 
 unit("test fails the bdds when cucumber reports nothing", async () => {
-  const { run } = fakeRun({ x: { code: 1, stdout: "", stderr: "cucumber: no\n" } });
+  const { run } = fakeRun({ cucumber: { code: 1, stdout: "", stderr: "cucumber: no\n" } });
   const out = sink();
   expect(await test(run, "/p", ["bdd"], out.write)).toBe(1);
   expect(out.text()).toContain("⏺ bdd    running 0 features\n");
-  expect(out.text()).toContain("  - `bun x cucumber-js --format message:");
+  expect(out.text()).toContain("  - `cucumber --format message:");
   expect(out.text()).toContain("` exited with 1: cucumber: no\n");
 });
 
@@ -201,5 +212,117 @@ unit("test deletes the temporary files of the suites even when a suite throws", 
   };
   await expect(test(run, tempDir(), ["unit"], sink().write)).rejects.toThrow("broken");
   expect(dir).not.toBe("");
+  expect(existsSync(dir)).toBe(false);
+});
+
+/** Writes `files` in the project `root`. */
+function files(root: string, written: Record<string, string>): void {
+  for (const [path, content] of Object.entries(written)) {
+    mkdirSync(join(root, path, ".."), { recursive: true });
+    writeFileSync(join(root, path), content);
+  }
+}
+
+unit("specOf names a spec file of the project, its name, bdd and folders, and refuses anything else", () => {
+  const root = tempDir();
+  files(root, { "specs/cli/plan/plan.md": "- 1.1 a\n", "README.md": "# r\n", "specs/dir.md/x": "" });
+  expect(specOf(root, "./specs/cli/plan/plan.md", ["bdd"])).toEqual({
+    spec: { file: "specs/cli/plan/plan.md", name: "cli-plan-plan", feature: "tests/bdd/features/cli/plan/plan.feature", folders: ["plan", "cli"] },
+  });
+  expect(specOf(root, "specs/cli/plan/plan.md", [])).toEqual({ failure: expect.stringContaining("--unit, --bdd, --evals") });
+  for (const file of ["README.md", "specs/nope.md", "specs/dir.md", "specs/cli/plan"]) {
+    expect(specOf(root, file, ["unit"])).toEqual({ failure: expect.stringContaining(`${file} is not a spec file of the project`) });
+  }
+});
+
+unit("specUnitTests finds the unit tests of the closest feature folder named after the spec", () => {
+  const root = tempDir();
+  files(root, {
+    "src/state/lock.test.ts": "",
+    "src/state/lock.ts": "",
+    "src/add.spec.js": "",
+    "src/plan/plan_test.ts": "",
+    "node_modules/state/x.test.ts": "",
+    "tests/bdd/state/x.test.ts": "",
+    "tests/unit/state.test.ts": "",
+  });
+  const spec = (folders: string[]): Spec => ({ file: "", name: "", feature: "", folders });
+  expect(specUnitTests(root, spec(["add", "state", "cli"]))).toEqual(["src/add.spec.js"]);
+  expect(specUnitTests(root, spec(["rm", "state", "cli"])).sort()).toEqual(["src/state/lock.test.ts", "tests/unit/state.test.ts"]);
+  expect(specUnitTests(root, spec(["plan"]))).toEqual(["src/plan/plan_test.ts"]);
+  expect(specUnitTests(root, spec(["herdr-integration"]))).toEqual([]);
+});
+
+unit("test, given a spec, runs only its unit tests without coverage, its bdd and its evals", async () => {
+  const root = tempDir();
+  files(root, {
+    "bunfig.toml": "[test]\nroot = \"src\"\ncoverage = true\ncoverageThreshold = 1.0\n",
+    "specs/gg/lint.md": "- 1.1 a\n",
+    "src/lint/lint.test.ts": "",
+    "src/plan/plan.test.ts": "",
+    "tests/bdd/features/gg/lint.feature": "Feature: lint\n",
+  });
+  const found = specOf(root, "specs/gg/lint.md", ["unit"]);
+  const spec = (found as { spec: Spec }).spec;
+  const args: string[][] = [];
+  let config = "";
+  let cucumber = "";
+  const run: Run = async (_command, given) => {
+    args.push(given);
+    if (given[0]?.startsWith("--config=")) {
+      config = readFileSync(given[0].slice("--config=".length), "utf8");
+    }
+    if (given[0] === "--format") {
+      cucumber = readFileSync(join(root, given[3] as string), "utf8");
+    }
+    return ok(" 1 pass\n 0 fail\n");
+  };
+  expect(await test(run, root, ["unit", "bdd", "evals"], sink().write, Date.now, spec)).toBe(0);
+  expect(args[0]?.slice(1)).toEqual(["test", "./src/lint/lint.test.ts"]);
+  expect(config).toBe("[test]\nroot = \"src\"\n");
+  expect(args[1]?.[2]).toBe("--config");
+  expect(JSON.parse(cucumber)).toEqual({ default: { paths: ["tests/bdd/features/gg/lint.feature"] } });
+  expect(args[2]).toEqual(["src/test/evals.ts", "--spec", "specs/gg/lint.md"]);
+});
+
+unit("test, given a spec without unit tests or a bdd, runs no unit tests and fails its bdds", async () => {
+  const root = tempDir();
+  files(root, { "specs/gg/lint.md": "- 1.1 a\n" });
+  const spec = (specOf(root, "specs/gg/lint.md", ["unit"]) as { spec: Spec }).spec;
+  const { run, ran } = fakeRun({});
+  const out = sink();
+  expect(await test(run, root, ["unit", "bdd"], out.write, Date.now, spec)).toBe(1);
+  expect(ran).toEqual([]);
+  expect(out.text()).toContain("⏺ unit   passed  0 passed, 0 failed (");
+  expect(out.text()).toContain("⏺ bdd    running 0 features\n");
+  expect(out.text()).toContain("  - tests/bdd/features/gg/lint.feature does not exist: specs/gg/lint.md has no bdd\n");
+});
+
+unit("test, given a spec, runs its bdd with the project's cucumber config, only its feature", async () => {
+  const root = tempDir();
+  files(root, {
+    "cucumber.json": JSON.stringify({ default: { paths: ["tests/**/*.feature"], import: ["main.ts"] }, other: {} }),
+    "specs/gg/lint.md": "- 1.1 a\n",
+    "tests/bdd/features/gg/lint.feature": "Feature: lint\n",
+  });
+  const spec = (specOf(root, "specs/gg/lint.md", ["bdd"]) as { spec: Spec }).spec;
+  let cucumber = "";
+  const run: Run = async (_command, given) => {
+    cucumber = readFileSync(join(root, given[3] as string), "utf8");
+    return ok("");
+  };
+  await test(run, root, ["bdd"], sink().write, Date.now, spec);
+  expect(JSON.parse(cucumber)).toEqual({ default: { paths: ["tests/bdd/features/gg/lint.feature"], import: ["main.ts"] }, other: {} });
+});
+
+unit("remove deletes the temporary files, trying again while they cannot be removed, until it gives up", async () => {
+  const dir = tempDir();
+  mkdirSync(join(dir, "locked"));
+  writeFileSync(join(dir, "locked/file"), "kept");
+  chmodSync(join(dir, "locked"), 0o500);
+  expect(await remove(dir, 200)).toBe(false);
+  expect(existsSync(join(dir, "locked/file"))).toBe(true);
+  setTimeout(() => chmodSync(join(dir, "locked"), 0o700), 200);
+  expect(await remove(dir, 5000)).toBe(true);
   expect(existsSync(dir)).toBe(false);
 });

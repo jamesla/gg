@@ -118,6 +118,8 @@ export class Report {
   private readonly blocks: string[][] = [];
   /** True once the agent has said its summary is a failure. */
   failed = false;
+  /** True once the agent has said its summary. */
+  summarised = false;
   /** True once anything is shown. */
   private shown = false;
   /** True when a progress overview was shown last: the next point comes after an empty line. */
@@ -143,6 +145,7 @@ export class Report {
     this.blocks.push(...blocks);
     if (summary !== undefined) {
       this.end();
+      this.summarised = true;
       this.failed = summary.startsWith(FAILURE);
       this.write(`\n${summary}\n`);
       this.gap = false;
@@ -155,6 +158,38 @@ export class Report {
     this.write(blocks);
     this.gap &&= blocks === "";
   }
+}
+
+/** Which tests the generate skill runs: the full regression suite, or only those of the changed specs. */
+export interface Scope {
+  /** Runs every test, of every spec. */
+  full: boolean;
+  /** The spec files that changed: drifted from the lockfile when gg started. */
+  changed: string[];
+}
+
+/** The heading of the part of the prompt that says which tests the generate skill runs. */
+export const TESTS_TO_RUN = "## Tests to run";
+
+/** The spec files of the drifted items, each once, in order. */
+export function changedSpecs(items: { file: string }[]): string[] {
+  return [...new Set(items.map((item) => item.file))].sort();
+}
+
+/**
+ * What the generate skill is told about which tests to run: every test with the full
+ * regression suite, otherwise only the tests of the changed specs, which gg lists, or, when
+ * no spec drifted from the lockfile, those git shows changed since the last commit.
+ */
+export function testsToRun(scope: Scope): string {
+  if (scope.full) {
+    return `${TESTS_TO_RUN}\n\nThe full regression suite: run every test of every spec, the evals, bdds and unit tests.`;
+  }
+  const only = "Only the tests of the changed specs, not the full regression suite: their evals, their bdds and the unit tests of the src that implements them.";
+  if (scope.changed.length === 0) {
+    return `${TESTS_TO_RUN}\n\n${only} No spec drifted from the lockfile, so the changed specs are those git shows changed since the last commit; when it shows none, run the full regression suite.`;
+  }
+  return `${TESTS_TO_RUN}\n\n${only} The changed specs:\n\n${scope.changed.map((file) => `- ${file}`).join("\n")}`;
 }
 
 /** How the generate skill is run, and what it is configured with. */
@@ -171,7 +206,14 @@ export interface Options {
   agentDir: string | undefined;
   /** How often, in seconds, the agent is asked for a progress overview. Without it, every 5 minutes. */
   progressSeconds?: number;
+  /** Which tests the agent runs. Without it, only those of the specs that drifted from the lockfile. */
+  scope?: Scope;
+  /** Fails when the agent ends without its summary line, as `gg apply` does. */
+  needsSummary?: boolean;
 }
+
+/** Why generating failed when the agent ended without its summary line. */
+export const NO_SUMMARY = "the generate skill ended without its summary line";
 
 /**
  * Runs the generate skill with `agent` in the project directory `root`. Refuses to generate
@@ -186,7 +228,8 @@ export async function generate(agent: Agent, root: string, options: Options, out
     err(`gg: refusing to generate: ${missing.length} specs are missing a bdd (${missing.join(", ")}). Run \`gg plan\` first.\n`);
     return EXIT_FAILURE;
   }
-  const drifted = options.force ? 0 : drift(root).length;
+  const items = drift(root);
+  const drifted = options.force ? 0 : items.length;
   if (drifted > 0) {
     err(
       `gg: refusing to generate: ${drifted} added or modified specs have not passed plan (see \`gg state ls\`). Run \`gg plan --fix\` first.\n`,
@@ -198,7 +241,7 @@ export async function generate(agent: Agent, root: string, options: Options, out
   const progress = { every: (options.progressSeconds ?? PROGRESS_SECONDS) * 1000, ask: PROGRESS_ASK };
   const task = {
     cwd: root,
-    prompt: instructions(GENERATE_SKILL),
+    prompt: `${instructions(GENERATE_SKILL)}\n\n${testsToRun(options.scope ?? { full: false, changed: changedSpecs(items) })}`,
     model: options.model,
     thinking: options.thinking,
     agentDir: options.agentDir,
@@ -218,6 +261,10 @@ export async function generate(agent: Agent, root: string, options: Options, out
   report.end();
   if (failure !== undefined) {
     err(`gg: failed to generate: ${failure}\n`);
+    return EXIT_FAILURE;
+  }
+  if (options.needsSummary === true && !report.summarised) {
+    err(`gg: failed to generate: ${NO_SUMMARY}\n`);
     return EXIT_FAILURE;
   }
   return report.failed ? EXIT_FAILURE : EXIT_OK;

@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { tempDir } from "../../tests/unit/helpers";
-import { run } from "./run";
+import { program, run, self } from "./run";
 
 test("run runs a program in a directory, keeping what it writes and its exit code", async () => {
   const root = tempDir();
@@ -25,4 +27,27 @@ test("a program that cannot be started exits with null, saying why", async () =>
 test("run sets the variables it is given over gg's environment", async () => {
   const ran = await run("sh", ["-c", 'printf "%s %s" "$TMPDIR" "$HOME"'], tempDir(), undefined, { TMPDIR: "/somewhere" });
   expect(ran.stdout).toBe(`/somewhere ${process.env.HOME}`);
+});
+
+test("bun is the bun compiled into gg, so a project needs no bun of its own", async () => {
+  const preloaded = program("bun", ["--config=c", "test", "a.test.ts"], { A: "1" });
+  expect(preloaded).toMatchObject({ file: process.execPath, env: { A: "1", BUN_BE_BUN: "1" } });
+  const file = preloaded.args[3] as string;
+  expect(preloaded.args).toEqual(["--config=c", "test", "--preload", file, "a.test.ts"]);
+  expect(program("bun", ["a.ts", "--spec"], {}).args).toEqual(["--preload", file, "a.ts", "--spec"]);
+  expect(program("bun", ["--version"], {}).args).toEqual(["--version", "--preload", file]);
+  expect(program("sh", ["-c", "x"], { A: "1" })).toEqual({ file: "sh", args: ["-c", "x"], env: { A: "1" } });
+  const root = tempDir();
+  writeFileSync(join(root, "a.ts"), 'console.log(process.env.BUN_BE_BUN ?? "forgotten");\n');
+  const ran = await run("bun", ["a.ts"], root, undefined, { PATH: "/nonexistent" });
+  expect(ran).toMatchObject({ code: 0, stdout: "forgotten\n" });
+});
+
+test("cucumber is gg itself, run as the bdd runner compiled into it", () => {
+  expect(self("/$bunfs/root/gg")).toEqual([process.execPath]);
+  expect(self("B:/~BUN/root/gg.exe")).toEqual([process.execPath]);
+  expect(self("/src/main.ts")).toEqual([process.execPath, "/src/main.ts"]);
+  expect(self()).toEqual([process.execPath, Bun.main]);
+  expect(program("cucumber", ["--format", "f"], { A: "1" }, "/$bunfs/root/gg")).toEqual({ file: process.execPath, args: ["--format", "f"], env: { A: "1", GG_CUCUMBER: "1" } });
+  expect(program("cucumber", ["--format", "f"], {}, "/src/main.ts").args).toEqual(["/src/main.ts", "--format", "f"]);
 });
