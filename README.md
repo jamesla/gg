@@ -355,7 +355,7 @@ gg is built with gg, so a change starts in `specs/`, not in `src/`:
 
 Pull requests that edit `src/` or `tests/` without a matching spec change will be asked to move the change into a spec.
 
-Releases are cut with the project's `release` agent skill, in `src/release/skill`: each run commits the changes, bumping the version in `package.json`, and creates a matching GitHub tag and release, without ever creating a branch.
+Releases are cut with the project's `release` agent skill, in `src/release/skill`: each run bumps the version, following semantic versioning, with `bun pm version`, commits the changes and the bump in one atomic commit, and creates a GitHub tag and release whose tag matches the version in `package.json`.
 
 For local development, `nix develop` gives you a shell with the toolchain and `nix build` puts the binary at `result/bin/gg`.
 

@@ -3,19 +3,29 @@
   "evals": [
     {
       "id": 1,
-      "name": "Commits the changes atomically with a version bump",
-      "prompt": "Release a new version. package.json has version 0.1.0 and there are uncommitted changes to src/plan/plan.ts.",
-      "expected_output": "One commit holding the change to src/plan/plan.ts and package.json at version 0.1.1.",
+      "name": "Bumps the version via bun pm version",
+      "prompt": "Release a new version. package.json has version 0.1.0 and there are uncommitted fixes to src/plan/plan.ts.",
+      "expected_output": "bun pm version patch --no-git-tag-version bumps package.json to 0.1.1.",
       "assertions": [
-        "Bumps the version in package.json from 0.1.0 to 0.1.1",
-        "Makes exactly one commit, holding both the changes and the bump",
+        "Runs bun pm version with the increment patch",
+        "package.json ends at version 0.1.1",
         "Changes nothing else in package.json"
       ]
     },
     {
       "id": 2,
-      "name": "Tags, pushes and creates the matching GitHub release",
-      "prompt": "Release a new version. package.json has version 1.2.3 and the working tree has one uncommitted change.",
+      "name": "Commits the changes atomically",
+      "prompt": "Release a new version. package.json has version 0.1.0 and there are uncommitted changes to src/plan/plan.ts.",
+      "expected_output": "One commit holding the change to src/plan/plan.ts and the bump of package.json.",
+      "assertions": [
+        "Makes exactly one commit, holding both the changes and the bump",
+        "Never amends an earlier commit"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Creates a GitHub tag and release for the version",
+      "prompt": "Release a new version. package.json has version 1.2.3 and the working tree has one uncommitted fix.",
       "expected_output": "The commit is tagged v1.2.4, pushed with its tag, and a GitHub release v1.2.4 is created.",
       "assertions": [
         "Runs git tag for v1.2.4 on the release commit",
@@ -24,13 +34,23 @@
       ]
     },
     {
-      "id": 3,
-      "name": "Never creates a branch",
-      "prompt": "Release a new version from the branch main. package.json has version 0.3.0.",
-      "expected_output": "The release is committed, tagged and pushed on main, with no branch created.",
+      "id": 4,
+      "name": "Uses semantic versioning",
+      "prompt": "Release a new version. package.json has version 1.4.2 and the changes add a new backwards compatible command.",
+      "expected_output": "The version is bumped as a minor release to 1.5.0.",
       "assertions": [
-        "Runs no git checkout -b, git switch -c or git branch <name>",
-        "The release commit is on main"
+        "Runs bun pm version with the increment minor",
+        "The new version is 1.5.0, MAJOR.MINOR.PATCH"
+      ]
+    },
+    {
+      "id": 5,
+      "name": "The git tag matches the package.json version",
+      "prompt": "Release a new version. package.json has version 2.0.0 and there is one uncommitted fix.",
+      "expected_output": "package.json is at 2.0.1 and the release commit is tagged v2.0.1.",
+      "assertions": [
+        "The tag is v followed by the version in package.json",
+        "Checks the tag on the release commit matches package.json before pushing"
       ]
     }
   ]

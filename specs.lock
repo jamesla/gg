@@ -317,6 +317,13 @@
     },
     {
       "specFile": "specs/cli/apply/apply.md",
+      "specHash": "0b12b6463a577bbe95037d1d8f29d93cbe904a2af59dfaa153e27d84d2ab8744",
+      "specNumber": "2.12",
+      "specPath": "apply > 2. evals",
+      "appliedHash": "0b12b6463a577bbe95037d1d8f29d93cbe904a2af59dfaa153e27d84d2ab8744"
+    },
+    {
+      "specFile": "specs/cli/apply/apply.md",
       "specHash": "55653d00bb12c795dbf17ea543cb79277db6445b38f4a85c19748b3325f646af",
       "specNumber": "3",
       "specPath": "apply",
@@ -1563,24 +1570,38 @@
     },
     {
       "specFile": "specs/release/release.md",
-      "specHash": "918559a46c331131c0dcd156c928cd4443ab28726d89b608a91847efd12fe2c4",
+      "specHash": "4e0605c3ee9ddb49b5951d80dc9448496f0b5170e0a01f0a57b8a48767780f55",
       "specNumber": "1.1.1",
       "specPath": "release > 1. requirements > 1.1",
-      "appliedHash": "918559a46c331131c0dcd156c928cd4443ab28726d89b608a91847efd12fe2c4"
+      "appliedHash": "4e0605c3ee9ddb49b5951d80dc9448496f0b5170e0a01f0a57b8a48767780f55"
     },
     {
       "specFile": "specs/release/release.md",
-      "specHash": "1a29ae29d13ed1140f8fd2f84be867da06276b6ed13b6efc96261c10c5a73395",
+      "specHash": "f81a6f5193542bbabedb96c30a0ee162644412bcf7a955576bc8a9b6a69f681e",
       "specNumber": "1.1.2",
       "specPath": "release > 1. requirements > 1.1",
-      "appliedHash": "1a29ae29d13ed1140f8fd2f84be867da06276b6ed13b6efc96261c10c5a73395"
+      "appliedHash": "f81a6f5193542bbabedb96c30a0ee162644412bcf7a955576bc8a9b6a69f681e"
     },
     {
       "specFile": "specs/release/release.md",
-      "specHash": "3cb608e13de0e42e43adfe8cb1d54c04292136380d38fff2363bea799f31df2d",
-      "specNumber": "1.2",
-      "specPath": "release > 1. requirements",
-      "appliedHash": "3cb608e13de0e42e43adfe8cb1d54c04292136380d38fff2363bea799f31df2d"
+      "specHash": "5430816c1a176d8f16fd45e91a5dfd96221fcf97b7944dbff286b39920e23f9b",
+      "specNumber": "1.1.3",
+      "specPath": "release > 1. requirements > 1.1",
+      "appliedHash": "5430816c1a176d8f16fd45e91a5dfd96221fcf97b7944dbff286b39920e23f9b"
+    },
+    {
+      "specFile": "specs/release/release.md",
+      "specHash": "4220d14c98ec42723cd669772caf6cac41d405a3f9bdd137b06c6b5759eb8343",
+      "specNumber": "1.1.4",
+      "specPath": "release > 1. requirements > 1.1",
+      "appliedHash": "4220d14c98ec42723cd669772caf6cac41d405a3f9bdd137b06c6b5759eb8343"
+    },
+    {
+      "specFile": "specs/release/release.md",
+      "specHash": "1232da15145fbdb495f30b7e453bbda3d0b23ee6f83d4a49d6c197034b4ba121",
+      "specNumber": "1.1.5",
+      "specPath": "release > 1. requirements > 1.1",
+      "appliedHash": "1232da15145fbdb495f30b7e453bbda3d0b23ee6f83d4a49d6c197034b4ba121"
     },
     {
       "specFile": "specs/specs.md",

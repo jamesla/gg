@@ -1564,7 +1564,12 @@ Feature: gg apply
     Then the eval harness has the eval "cli-apply-apply-2.11" "applies a project, deletes one spec item, applies again, and no file references that item and `gg state ls --all` no longer lists it"
     And the eval harness runs gg with the arguments "state ls --all"
 
-  @cli-apply-apply-2.10 @cli-apply-apply-2.11
+  @cli-apply-apply-2.12
+  Scenario: the evals have an eval of applying a project after deleting a whole spec file
+    Then the eval harness has the eval "cli-apply-apply-2.12" "applies a project, deletes a whole spec file, applies again, and no file references any of its items and `gg state ls --all` no longer lists them"
+    And the eval harness runs gg with the arguments "state ls --all"
+
+  @cli-apply-apply-2.10 @cli-apply-apply-2.11 @cli-apply-apply-2.12
   Scenario Outline: the eval <id> passes with the gg under test
     Then the eval harness's eval "<id>" passes with the gg under test
 
@@ -1572,8 +1577,9 @@ Feature: gg apply
       | id                   |
       | cli-apply-apply-2.10 |
       | cli-apply-apply-2.11 |
+      | cli-apply-apply-2.12 |
 
-  @cli-apply-apply-2.10 @cli-apply-apply-2.11
+  @cli-apply-apply-2.10 @cli-apply-apply-2.11 @cli-apply-apply-2.12
   Scenario Outline: the eval <id> fails with a gg that does nothing
     Then the eval harness's eval "<id>" fails with a gg that does nothing
 
@@ -1581,3 +1587,4 @@ Feature: gg apply
       | id                   |
       | cli-apply-apply-2.10 |
       | cli-apply-apply-2.11 |
+      | cli-apply-apply-2.12 |

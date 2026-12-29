@@ -251,7 +251,8 @@ const CONFLICT = [
 /**
  * The stubbed model, doing as a model would for each of gg's skills: plan suggests the fixes
  * `suggestFixes` finds, after trying to write where the plan skill may not; bdd writes a bdd
- * for each spec to cover; generate writes the app `appFiles` describes, or, `conflicting`,
+ * for each spec to cover; generate writes the app `appFiles` describes, removing the bdds of
+ * deleted spec files (spec: cli-apply-apply-2.12), or, `conflicting`,
  * reports that the specs conflict.
  */
 function stub(conflicting = false): Behaviour {
@@ -280,7 +281,9 @@ function stub(conflicting = false): Behaviour {
     const files = appFiles(dir);
     if (turns === 1) {
       const writes = Object.entries(files).map(([path, content]): Block => ({ type: "tool", name: "write", input: { path, content } }));
-      return [{ type: "text", text: "Writing the src, unit tests and bdds the specs describe." }, ...writes];
+      const stale = filesOf(dir, "tests/bdd/features").filter((path) => path.endsWith(".feature") && !(path in files));
+      const removes = stale.map((path): Block => ({ type: "tool", name: "bash", input: { command: `rm ${path}` } }));
+      return [{ type: "text", text: "Writing the src, unit tests and bdds the specs describe." }, ...writes, ...removes];
     }
     const scenarios = idsOf(dir).length;
     return [{ type: "text", text: `All ${scenarios} scenarios pass and the app builds.\n${generated(Object.keys(files).length, scenarios)}` }];
@@ -1665,6 +1668,30 @@ async function removedItemCleaned(bin: string): Promise<void> {
 }
 
 /**
+ * Applies the hello world app, deletes its whole spec file, applies it again, and checks no
+ * file references any of its items and `gg state ls --all` no longer lists them.
+ */
+async function removedSpecFileCleaned(bin: string): Promise<void> {
+  const dir = await helloWorldApp(bin);
+  await gg(["apply"], dir, ACCEPT, bin);
+  const file = "specs/my-new-feature/my-new-feature.md";
+  const ids = ["my-new-feature-my-new-feature-1.1", "my-new-feature-my-new-feature-2.1"];
+  if (ids.some((id) => referencing(dir, id).length === 0)) {
+    throw new Error(`no file references the items ${ids.join(", ")} once the app was applied`);
+  }
+  rmSync(join(dir, file));
+  await gg(["apply"], dir, ACCEPT, bin);
+  const left = ids.flatMap((id) => referencing(dir, id));
+  if (left.length > 0) {
+    throw new Error(`files still reference the items of the deleted spec file: ${[...new Set(left)].join(", ")}`);
+  }
+  const { stdout } = await gg(["state", "ls", "--all"], dir, "", bin);
+  if (stdout.includes(`${file}:`)) {
+    throw new Error(`gg state ls --all still lists the items of the deleted spec file: ${JSON.stringify(stdout)}`);
+  }
+}
+
+/**
  * A project whose evals are one marked stubbed, 1.1, and one not, 1.2, both passing. Its
  * harness runs from the packages of this project.
  */
@@ -1752,6 +1779,12 @@ export const EVALS: Eval[] = [
     id: "cli-apply-apply-2.11",
     description: "applies a project, deletes one spec item, applies again, and no file references that item and `gg state ls --all` no longer lists it",
     run: modelled(removedItemCleaned),
+    stubbed: true,
+  },
+  {
+    id: "cli-apply-apply-2.12",
+    description: "applies a project, deletes a whole spec file, applies again, and no file references any of its items and `gg state ls --all` no longer lists them",
+    run: modelled(removedSpecFileCleaned),
     stubbed: true,
   },
   {

@@ -48,6 +48,7 @@ creates a apply subcommand callable via `gg apply` that plans and then generates
 - 2.9 `gg apply` exits non-zero when the agent stops without a summary
 - 2.10 after a standalone `gg plan` then `gg apply`, the planned spec is generated and `gg state ls` lists nothing
 - 2.11 applies a project, deletes one spec item, applies again, and no file references that item and `gg state ls --all` no longer lists it
+- 2.12 applies a project, deletes a whole spec file, applies again, and no file references any of its items and `gg state ls --all` no longer lists them
 
 ## 3. options
 - 3.1 --force
