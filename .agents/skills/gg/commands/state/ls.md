@@ -1,6 +1,6 @@
 # `gg state ls`
 
-lists each spec item's state against the lockfile: the added and modified items, then a summary
+lists each spec item's state against the lockfile: the added, modified, planned and removed items, then a summary
 
 ## Usage
 
@@ -12,7 +12,7 @@ gg state ls [options]
 
 | Flag | Type | Required | Description |
 | ---- | ---- | -------- | ----------- |
-| `--all` | boolean | No | also lists the unchanged items |
+| `--all` | boolean | No | shows all items, including the applied ones |
 
 The [Global Flags](../../SKILL.md#global-flags) apply too.
 

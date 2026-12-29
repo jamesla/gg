@@ -1262,6 +1262,13 @@
     },
     {
       "specFile": "specs/cli/test/test.md",
+      "specHash": "783f78e00a0d8f7719016a3555bdef97437ac6292ce86bf06c7fb94e49bf3a2f",
+      "specNumber": "1.8",
+      "specPath": "test > 1. requirements",
+      "appliedHash": "783f78e00a0d8f7719016a3555bdef97437ac6292ce86bf06c7fb94e49bf3a2f"
+    },
+    {
+      "specFile": "specs/cli/test/test.md",
       "specHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd",
       "specNumber": "2",
       "specPath": "test",

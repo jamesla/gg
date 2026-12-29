@@ -14,6 +14,7 @@ custom test harness to run evals, bdd and unit tests
 - 1.5 an eval or bdd whose result depends on how a stubbed endpoint would really behave (e.g. what the model generates, how herdr shows a status) is marked as such where it is defined
 - 1.6 after the results, warns that the marked tests that ran may not be representative, listing each, as per `./output.tpl`
 - 1.7 the bdds and evals run against the gg built from the project, never one named by a `GG_BIN` inherited from the gg running them
+- 1.8 the deletion in 1.2 succeeds even when tests leave read-only files
 
 ## 2. evals
 - 2.1 runs `gg test` and verifies its output matches `./output.tpl`

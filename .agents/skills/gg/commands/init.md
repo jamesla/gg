@@ -1,6 +1,6 @@
 # `gg init`
 
-initialises a new gg project, creating only what is missing: the specs in specs/specs.md, the board feature, a working example of a feature spec, when it creates the specs directory, and the config .gg.yaml
+initialises a new gg project in a git repository, creating only what is missing: the specs in specs/specs.md, the board feature, a working example of a feature spec, when it creates the specs directory, the config .gg.yaml and CLAUDE.md, which tells other agents not to modify the source
 
 ## Usage
 

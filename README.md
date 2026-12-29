@@ -160,7 +160,7 @@ An item is identified by its file, the headings and parent items it sits under, 
 | `gg plan` | Checks the spec items that drifted from the lockfile, again until only the items whose fix was rejected drift, then writes a bdd for each spec no bdd covers, and, in the bdds that exist, updates the scenarios of the modified items that passed and adds scenarios for the added ones. |
 | `gg apply` | Runs `gg plan --fix` if specs were added or modified, then generates `src`, removes the code of removed items, runs the tests of the specs with planned or removed items until they pass and builds the app. On success it marks every planned item applied and drops the removed items from the lockfile. Stops without generating when plan fails, unless `--force` is given. |
 | `gg generate` | Runs only the generate step of `gg apply`. |
-| `gg test` | Runs the unit tests, bdds and evals, streaming progress, then prints a results table, what failed, with why each failed eval did, and a summary. Deletes the temporary files the tests create once they complete. |
+| `gg test` | Runs the unit tests, bdds and evals, streaming progress, then prints a results table, what failed, with why each failed eval did, and a summary. Deletes the temporary files the tests create once they complete, even read-only ones. |
 | `gg state ls` | Lists the added, modified, planned and removed spec items, then a summary. |
 | `gg state add <spec-file> <spec-number>` | Records an item in the lockfile as it is now, as planned, changing only that item. |
 | `gg state rm <spec-file> <spec-number>` | Removes an item from the lockfile, changing only that item. |

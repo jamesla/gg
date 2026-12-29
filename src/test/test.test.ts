@@ -1,10 +1,10 @@
 import { expect, test as unit } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { sink, tempDir } from "../../tests/unit/helpers";
 import type { Ran, Run } from "./run";
-import { BddProgress, EvalsProgress, evalsResult, lineFeed, remove, report, type Spec, specOf, specUnitTests, STUBBED_WARNING, test, unitResult, unmarked } from "./test";
+import { BddProgress, EvalsProgress, evalsResult, lineFeed, remove, report, type Spec, specOf, specUnitTests, STUBBED_WARNING, test, unitResult, unmarked, writable } from "./test";
 import { readFileSync } from "node:fs";
 
 const ok = (stdout: string, stderr = ""): Ran => ({ code: 0, stdout, stderr });
@@ -351,14 +351,40 @@ unit("test, given a spec, runs its bdd with the project's cucumber config, only 
   expect(JSON.parse(cucumber)).toEqual({ default: { paths: ["tests/bdd/features/gg/lint.feature"], import: ["main.ts"] }, other: {} });
 });
 
+// spec: cli-test-test-1.2
 unit("remove deletes the temporary files, trying again while they cannot be removed, until it gives up", async () => {
   const dir = tempDir();
-  mkdirSync(join(dir, "locked"));
-  writeFileSync(join(dir, "locked/file"), "kept");
-  chmodSync(join(dir, "locked"), 0o500);
-  expect(await remove(dir, 200)).toBe(false);
-  expect(existsSync(join(dir, "locked/file"))).toBe(true);
-  setTimeout(() => chmodSync(join(dir, "locked"), 0o700), 200);
-  expect(await remove(dir, 5000)).toBe(true);
+  writeFileSync(join(dir, "file"), "kept");
+  let busy = true;
+  const del = (target: string) => {
+    if (busy) throw new Error("busy");
+    rmSync(target, { recursive: true, force: true });
+  };
+  expect(await remove(dir, 200, del)).toBe(false);
+  expect(existsSync(join(dir, "file"))).toBe(true);
+  setTimeout(() => (busy = false), 200);
+  expect(await remove(dir, 5000, del)).toBe(true);
   expect(existsSync(dir)).toBe(false);
+});
+
+// spec: cli-test-test-1.8
+unit("remove deletes read-only files in read-only folders, leaving what a symbolic link names", async () => {
+  const dir = tempDir();
+  const outside = tempDir();
+  chmodSync(outside, 0o500);
+  mkdirSync(join(dir, "locked/deeper"), { recursive: true });
+  writeFileSync(join(dir, "locked/deeper/file"), "read-only");
+  chmodSync(join(dir, "locked/deeper/file"), 0o400);
+  symlinkSync(outside, join(dir, "locked/link"));
+  chmodSync(join(dir, "locked/deeper"), 0o500);
+  chmodSync(join(dir, "locked"), 0o000);
+  expect(await remove(dir, 0)).toBe(true);
+  expect(existsSync(dir)).toBe(false);
+  expect(statSync(outside).mode & 0o777).toBe(0o500);
+  chmodSync(outside, 0o700);
+});
+
+// spec: cli-test-test-1.8
+unit("writable skips what is gone", () => {
+  expect(() => writable(join(tempDir(), "gone"))).not.toThrow();
 });

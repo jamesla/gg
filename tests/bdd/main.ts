@@ -1494,8 +1494,16 @@ Then("stdout, after its progress lines, is the same as the first run's", functio
  * its temporary file in the project's `temporary-files`, then passes or fails.
  */
 Given("a project whose suites each create a temporary file, then {word}", function (this: World, outcome: string) {
-  const root = dir(this);
-  const passes = outcome === "pass";
+  suitesMakingTemporaryFiles(this, outcome === "pass", false);
+});
+
+/** As above, but each suite makes its temporary file read-only, in a folder it makes read-only. */
+Given("a project whose suites each create a read-only temporary file in a read-only folder, then {word}", function (this: World, outcome: string) {
+  suitesMakingTemporaryFiles(this, outcome === "pass", true);
+});
+
+function suitesMakingTemporaryFiles(w: World, passes: boolean, readOnly: boolean): void {
+  const root = dir(w);
   const write = (path: string, content: string) => {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), content);
@@ -1503,16 +1511,17 @@ Given("a project whose suites each create a temporary file, then {word}", functi
   const make = (suite: string) =>
     `const made = mkdtempSync(join(tmpdir(), "made-by-${suite}-"));\n` +
     `writeFileSync(join(made, "file"), "temporary");\n` +
+    (readOnly ? `chmodSync(join(made, "file"), 0o400);\nchmodSync(made, 0o500);\n` : "") +
     `appendFileSync(${JSON.stringify(join(root, "temporary-files"))}, made + "\\n");\n` +
     `writeFileSync(${JSON.stringify(join(root, `kept-${suite}`))}, "kept");\n`;
-  const imports = 'import { appendFileSync, mkdtempSync, writeFileSync } from "node:fs";\nimport { tmpdir } from "node:os";\nimport { join } from "node:path";\n';
+  const imports = 'import { appendFileSync, chmodSync, mkdtempSync, writeFileSync } from "node:fs";\nimport { tmpdir } from "node:os";\nimport { join } from "node:path";\n';
   symlinkSync(join(PROJECT, "node_modules"), join(root, "node_modules"));
   write("cucumber.json", JSON.stringify({ default: { paths: ["tests/bdd/features/**/*.feature"], import: ["tests/bdd/main.ts"], strict: true } }));
   write("tests/bdd/main.ts", `${imports}import { Given } from "@cucumber/cucumber";\nGiven("it makes a temporary file", () => {\n${make("bdd")}  if (${!passes}) throw new Error("it fails");\n});\n`);
   write("tests/bdd/features/a.feature", "Feature: a\n\n  Scenario: makes a temporary file\n    Given it makes a temporary file\n");
   write("tests/unit/a.test.ts", `${imports}import { test } from "bun:test";\ntest("makes a temporary file", () => {\n${make("unit")}  if (${!passes}) throw new Error("it fails");\n});\n`);
   write("src/test/evals.ts", `${imports}${make("evals")}console.log(${JSON.stringify(`1..1\nEVAL  RESULT  DESCRIPTION\n2.1  ${passes ? "passed" : "failed"}  makes a temporary file`)});\nprocess.exit(${passes ? 0 : 1});\n`);
-});
+}
 
 /** The temporary files the suites of the scenario's project noted they made. */
 function temporaryFiles(w: World): string[] {

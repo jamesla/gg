@@ -1,6 +1,6 @@
 # `gg state add`
 
-adds a spec to the lockfile, as the spec is now, changing only that item
+adds a spec to the lockfile as planned, as the spec is now, changing only that item
 
 ## Usage
 
@@ -19,6 +19,7 @@ gg state add <spec-file> <spec-number> [options]
 
 | Flag | Type | Required | Description |
 | ---- | ---- | -------- | ----------- |
+| `--applied` | boolean | No | marks the item applied instead of planned |
 | `--path` | string | No | the headings and parent items the item sits under, e.g. 'plan > 1. requirements > 1.9': needed when the file repeats its number |
 
 The [Global Flags](../../SKILL.md#global-flags) apply too.

@@ -307,6 +307,24 @@ Feature: gg test
     And none of the temporary files the suites created exist
     And the file "kept-unit" mentions "kept"
 
+  @cli-test-test-1.8
+  Scenario: gg test deletes the temporary files its suites create even when they are read-only, in read-only folders
+    Given a project whose suites each create a read-only temporary file in a read-only folder, then pass
+    When I run "gg test"
+    Then the exit code is 0
+    And stdout mentions "Test: success. 3 of 3 suites passed"
+    And the suites created 3 temporary files
+    And none of the temporary files the suites created exist
+
+  @cli-test-test-1.8
+  Scenario: gg test deletes the read-only temporary files its suites create when they fail
+    Given a project whose suites each create a read-only temporary file in a read-only folder, then fail
+    When I run "gg test"
+    Then the exit code is 1
+    And stdout mentions "Test: failure. 0 of 3 suites passed"
+    And the suites created 3 temporary files
+    And none of the temporary files the suites created exist
+
   @cli-test-test-3.1
   Scenario: gg test --evals runs just the evals
     Given a project whose suites hold:

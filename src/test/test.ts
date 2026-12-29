@@ -5,7 +5,7 @@
 // the run, which is deleted once they complete. Given a spec, each suite runs only the
 // tests of that spec: its bdd feature, its evals, and the unit tests of its feature folder.
 
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { StringDecoder } from "node:string_decoder";
@@ -447,14 +447,44 @@ async function runSuite(suite: Suite, root: string, run: Run, say: Say, now: Clo
 const REMOVE_MS = 60_000;
 
 /**
+ * Makes the folder `dir` and every folder under it writable by its owner, so what the tests
+ * left in it can be deleted even when they made it read-only. Symbolic links are not
+ * followed, so nothing outside `dir` changes; what has gone meanwhile is skipped.
+ * spec: cli-test-test-1.8
+ */
+export function writable(dir: string): void {
+  try {
+    if (!lstatSync(dir).isDirectory()) {
+      return;
+    }
+    chmodSync(dir, 0o700);
+    for (const entry of readdirSync(dir)) {
+      writable(join(dir, entry));
+    }
+  } catch {
+    // Gone, or not ours to change: rmSync reports what it then cannot delete.
+  }
+}
+
+/**
+ * Deletes the folder `dir` and all it holds, read-only files and folders included.
+ * spec: cli-test-test-1.2, cli-test-test-1.8
+ */
+export function deleteTree(dir: string): void {
+  writable(dir);
+  rmSync(dir, { recursive: true, force: true });
+}
+
+/**
  * Deletes the directory `dir` of the temporary files: a program a suite started may still
  * be writing its last files, so removal is tried again until it ends, for up to `wait`
  * milliseconds. What cannot be removed by then is left, rather than failing the run.
+ * spec: cli-test-test-1.2, cli-test-test-1.8
  */
-export async function remove(dir: string, wait = REMOVE_MS): Promise<boolean> {
+export async function remove(dir: string, wait = REMOVE_MS, del: (dir: string) => void = deleteTree): Promise<boolean> {
   for (const deadline = Date.now() + wait; ; ) {
     try {
-      rmSync(dir, { recursive: true, force: true });
+      del(dir);
       return true;
     } catch {
       if (Date.now() >= deadline) {

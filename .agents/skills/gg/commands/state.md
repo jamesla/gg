@@ -17,8 +17,8 @@ You must not infer or invent additional command-line options.
 
 ## Subcommands
 
-- [`add`](state/add.md) - adds a spec to the lockfile, as the spec is now, changing only that item
-- [`ls`](state/ls.md) - lists each spec item's state against the lockfile: the added and modified items, then a summary
+- [`add`](state/add.md) - adds a spec to the lockfile as planned, as the spec is now, changing only that item
+- [`ls`](state/ls.md) - lists each spec item's state against the lockfile: the added, modified, planned and removed items, then a summary
 - [`rm`](state/rm.md) - removes a spec from the lockfile, changing only that item
 
 ---
