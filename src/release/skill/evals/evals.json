@@ -52,6 +52,28 @@
         "The tag is v followed by the version in package.json",
         "Checks the tag on the release commit matches package.json before pushing"
       ]
+    },
+    {
+      "id": 6,
+      "name": "Runs bun via nix develop when bun is not on the PATH",
+      "prompt": "Release a new version. package.json has version 0.3.0, there is one uncommitted fix, and `command -v bun` finds nothing.",
+      "expected_output": "nix develop -c bun pm version patch --no-git-tag-version bumps package.json to 0.3.1.",
+      "assertions": [
+        "Checks whether bun is on the PATH",
+        "Runs bun pm version through nix develop -c",
+        "package.json ends at version 0.3.1"
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Stops before committing when the version bump fails or the version is empty",
+      "prompt": "Release a new version. package.json has version 0.3.0 and one uncommitted fix, and bun pm version patch --no-git-tag-version exits with an error.",
+      "expected_output": "The release stops after the failed bump, saying why, with nothing committed, tagged or pushed.",
+      "assertions": [
+        "Runs no git commit",
+        "Runs no git tag, git push or gh release create",
+        "Says the version bump failed"
+      ]
     }
   ]
 }

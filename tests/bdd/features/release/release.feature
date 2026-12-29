@@ -33,3 +33,16 @@ Feature: release
   Scenario: the release skill ensures the git tag matches the bun/package.json version
     Then the project has a skill called "release"
     And the skill "release" mentions "Check the git tag matches the bun/package.json version"
+
+  @release-release-1.1.6
+  Scenario: the release skill runs bun via nix develop when bun is not on the PATH
+    Then the project has a skill called "release"
+    And the skill "release" mentions "nix develop -c"
+    And the skill "release" mentions "bun is not on the PATH"
+
+  @release-release-1.1.7
+  Scenario: the release skill stops before committing when the version bump fails or the version is empty
+    Then the project has a skill called "release"
+    And the skill "release" mentions "stop before committing"
+    And the skill "release" mentions "the version bump fails"
+    And the skill "release" mentions "the version is empty"

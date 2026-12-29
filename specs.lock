@@ -1604,6 +1604,20 @@
       "appliedHash": "1232da15145fbdb495f30b7e453bbda3d0b23ee6f83d4a49d6c197034b4ba121"
     },
     {
+      "specFile": "specs/release/release.md",
+      "specHash": "3bd24aa6f7049657d0a68c6569666da58703f224d8a144c4c0ac1000a5c60cb1",
+      "specNumber": "1.1.6",
+      "specPath": "release > 1. requirements > 1.1",
+      "appliedHash": "3bd24aa6f7049657d0a68c6569666da58703f224d8a144c4c0ac1000a5c60cb1"
+    },
+    {
+      "specFile": "specs/release/release.md",
+      "specHash": "c2ff58cadc60db070beb03efac68d916c5b6df6e4242fd94a74f20a07de599d4",
+      "specNumber": "1.1.7",
+      "specPath": "release > 1. requirements > 1.1",
+      "appliedHash": "c2ff58cadc60db070beb03efac68d916c5b6df6e4242fd94a74f20a07de599d4"
+    },
+    {
       "specFile": "specs/specs.md",
       "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
       "specNumber": "1",
