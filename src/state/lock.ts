@@ -1,5 +1,7 @@
 // The lockfile `specs.lock`: a snapshot of the spec items that pass plan, so that plan,
-// which is not deterministic, only has to look at the items that have drifted from it.
+// which is not deterministic, only has to look at the items that have drifted from it, and
+// of the items a successful `gg apply` implemented in code.
+// spec: cli-state-state-1.1, cli-state-state-1.2, cli-state-state-1.3, cli-state-state-1.4, cli-state-state-1.6
 
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -27,8 +29,10 @@ export interface Item {
   path?: string;
   /** `specNumber`: number of the item within the file. */
   number: string;
-  /** `specHash`: sha256 of the item's text, in hex. */
+  /** `specHash`: sha256 of the item's text, in hex, as it passed plan. */
   hash: string;
+  /** `appliedHash`: sha256 of the item's text as a successful `gg apply` implemented it in code, if one has. */
+  applied?: string;
 }
 
 /** The message of whatever was thrown. */
@@ -89,10 +93,15 @@ export function snapshot(root: string): Item[] {
   return specs(root).flatMap((file) => items(file, read(join(root, file)) ?? ""));
 }
 
-/** What a spec item is next to the lockfile, as `gg state ls` names it. */
-const UNCHANGED = "unchanged";
-const MODIFIED = "modified";
-const ADDED = "added";
+/**
+ * What a spec item is next to the lockfile, as `gg state ls` names it: added (not in the
+ * lockfile), modified (differs from the lockfile), planned (passed plan, not yet implemented
+ * in code), applied (implemented in code by a successful `gg apply`) or removed (in the
+ * lockfile, gone from the specs, its code not yet removed).
+ */
+export type State = "added" | "modified" | "planned" | "applied" | "removed";
+/** The states in the order `gg state ls` counts them. */
+export const STATES: State[] = ["modified", "added", "planned", "removed", "applied"];
 
 /**
  * The items the lockfile of the project directory `root` holds, as it holds them. A
@@ -109,12 +118,13 @@ function held(root: string): Item[] {
     return [];
   }
   return specs.flatMap((spec: Record<string, unknown> | null) => {
-    const { specFile: file, specPath: path, specNumber: number, specHash: hash } = spec ?? {};
+    const { specFile: file, specPath: path, specNumber: number, specHash: hash, appliedHash: applied } = spec ?? {};
     const valid = typeof file === "string" && typeof number === "string" && typeof hash === "string";
     if (!valid || (path !== undefined && typeof path !== "string")) {
       return [];
     }
-    return [typeof path === "string" ? { file, path, number, hash } : { file, number, hash }];
+    const item: Item = typeof path === "string" ? { file, path, number, hash } : { file, number, hash };
+    return [typeof applied === "string" ? { ...item, applied } : item];
   });
 }
 
@@ -133,6 +143,12 @@ export function entries(root: string): Item[] {
     return now.length === 0 ? [entry] : now.map((item) => ({ ...entry, path: item.path }));
   });
   return found.filter((entry, at) => found.findIndex((other) => same(other, entry) && other.hash === entry.hash) === at);
+}
+
+/** The item as the specs hold it now, without what the lockfile says of it. */
+function bare(item: Item): Item {
+  const { applied: _, ...rest } = item;
+  return rest;
 }
 
 /** True when two items are the same item: of the same file, path and number. */
@@ -162,6 +178,46 @@ export function drift(root: string): Item[] {
   return snapshot(root).filter((item) => !holds(held, item));
 }
 
+/**
+ * The removed items: those the lockfile of the project directory `root` holds whose spec no
+ * longer exists, the specs having no item of their file, path and number, such as one
+ * deleted, or one of a spec file deleted. They stay in the lockfile until `gg apply` has
+ * removed their code. spec: cli-plan-plan-1.20
+ */
+export function removed(root: string): Item[] {
+  const current = snapshot(root);
+  return entries(root).filter((entry) => !current.some((item) => same(item, entry)));
+}
+
+/** The state of `item`, of the specs now, next to `held`, what the lockfile holds. spec: cli-state-state-1.6, cli-state-state-1.7 */
+function stateOf(held: Item[], item: Item): State {
+  const entry = held.find((each) => same(each, item) && each.hash === item.hash) ?? held.find((each) => same(each, item));
+  if (entry === undefined) {
+    return "added";
+  }
+  if (entry.hash !== item.hash) {
+    return "modified";
+  }
+  return entry.applied === item.hash ? "applied" : "planned";
+}
+
+/**
+ * Every item of the project directory `root` with its state: each item of the specs, as
+ * they are now, then each removed item, as the lockfile holds it.
+ */
+export function states(root: string): { item: Item; state: State }[] {
+  const held = entries(root);
+  const current = snapshot(root).map((item) => ({ item, state: stateOf(held, item) }));
+  return [...current, ...removed(root).map((item) => ({ item, state: "removed" as const }))];
+}
+
+/** The planned items of the specs of the project directory `root`: they passed plan, and are not yet implemented in code. */
+export function planned(root: string): Item[] {
+  return states(root)
+    .filter(({ state }) => state === "planned")
+    .map(({ item }) => item);
+}
+
 /** Where an item goes in the lockfile: by file, then by number, part by part. */
 export function order(a: Item, b: Item): number {
   if (a.file !== b.file) {
@@ -184,6 +240,7 @@ export function save(root: string, held: Item[]): string | undefined {
     specHash: item.hash,
     specNumber: item.number,
     ...(item.path === undefined ? {} : { specPath: item.path }),
+    ...(item.applied === undefined ? {} : { appliedHash: item.applied }),
   }));
   try {
     writeFileSync(join(root, FILE), `${JSON.stringify({ specs }, null, 2)}\n`);
@@ -219,23 +276,33 @@ function identify(found: Item[], file: string, number: string, path: string | un
 /**
  * `gg state add`: adds the item `number` of the spec file `file`, under `path` when it is
  * given, as it is in the specs of the project directory `root` now, to the lockfile, in
- * place of what the lockfile held for it. Only that item changes. Returns why it failed:
- * the specs have no such item, or `path` is needed to say which item it is.
+ * place of what the lockfile held for it: as planned, or, when `applied`, as applied. An
+ * item added as planned keeps what the lockfile says was applied of it, so that an applied
+ * item added as it is stays applied. Only that item changes. Returns why it failed: the
+ * specs have no such item, or `path` is needed to say which item it is.
+ * spec: cli-state-add-add-1.1, cli-state-add-add-1.2, cli-state-add-add-3.2.1, cli-state-state-1.5, cli-state-state-1.7
  */
-export function add(root: string, file: string, number: string, path?: string): string | undefined {
+export function add(root: string, file: string, number: string, path?: string, applied = false): string | undefined {
   const current = identify(snapshot(root), file, number, path, "the specs");
   if (typeof current === "string") {
     return current;
   }
   const item = current[0] as Item;
-  const kept = entries(root).filter((entry) => !same(entry, item));
-  return save(root, [...kept, ...current].sort(order));
+  const held = entries(root);
+  const before = held.find((entry) => same(entry, item))?.applied;
+  const kept = held.filter((entry) => !same(entry, item));
+  const now = current.map((each) => {
+    const was = applied ? each.hash : before;
+    return was === undefined ? bare(each) : { ...bare(each), applied: was };
+  });
+  return save(root, [...kept, ...now].sort(order));
 }
 
 /**
  * `gg state rm`: removes the item `number` of the spec file `file`, under `path` when it is
  * given, from the lockfile of the project directory `root`. Only that item changes. Returns
  * why it failed: the lockfile does not hold it, or `path` is needed to say which item it is.
+ * spec: cli-state-rm-rm-1.1, cli-state-rm-rm-1.2, cli-state-state-1.5
  */
 export function rm(root: string, file: string, number: string, path?: string): string | undefined {
   const held = entries(root);
@@ -249,30 +316,23 @@ export function rm(root: string, file: string, number: string, path?: string): s
 
 /**
  * `gg state ls`: each spec item of the project directory `root` next to the lockfile, as
- * `<spec file>:<number>` and its state: `unchanged` when the lockfile holds the item as it
- * is now, `modified` when it holds it as it was and `added` when it does not hold it. Only
- * the added and modified items are listed, unless `all`: the unchanged ones then come
- * after them, a blank line apart. A summary counting each state ends the list.
+ * `<spec file>:<number>` and its state, as `states` has it. Only the added, modified,
+ * planned and removed items are listed, unless `all`: the applied ones then come after
+ * them, a blank line apart. A summary counting each state ends the list.
+ * spec: cli-state-ls-ls-1.1, cli-state-ls-ls-1.2, cli-state-ls-ls-3.1.1
  */
 export function ls(root: string, all: boolean): string {
-  const held = entries(root);
-  const state = (item: Item) => {
-    if (!held.some((entry) => same(entry, item))) {
-      return ADDED;
-    }
-    return holds(held, item) ? UNCHANGED : MODIFIED;
-  };
-  const rows = snapshot(root)
-    .sort(order)
-    .map((item) => ({ name: `${item.file}:${item.number}`, state: state(item) }));
-  const listed = rows.filter((row) => all || row.state !== UNCHANGED);
+  const rows = states(root)
+    .sort((a, b) => order(a.item, b.item))
+    .map(({ item, state }) => ({ name: `${item.file}:${item.number}`, state }));
+  const listed = rows.filter((row) => all || row.state !== "applied");
   const width = Math.max(0, ...listed.map((row) => row.name.length));
-  const group = (unchanged: boolean) =>
+  const group = (applied: boolean) =>
     listed
-      .filter((row) => (row.state === UNCHANGED) === unchanged)
+      .filter((row) => (row.state === "applied") === applied)
       .map((row) => `${row.name.padEnd(width)}  ${row.state}\n`)
       .join("");
-  const count = (of: string) => rows.filter((row) => row.state === of).length;
-  const summary = `${count(MODIFIED)} ${MODIFIED}, ${count(ADDED)} ${ADDED}, ${count(UNCHANGED)} ${UNCHANGED}\n`;
+  const count = (of: State) => rows.filter((row) => row.state === of).length;
+  const summary = `${STATES.map((state) => `${count(state)} ${state}`).join(", ")}\n`;
   return `\n${[group(false), group(true), summary].filter((part) => part !== "").join("\n")}`;
 }

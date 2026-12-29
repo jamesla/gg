@@ -11,7 +11,8 @@
           "specFile": { "type": "string" },
           "specPath": { "type": "string" },
           "specNumber": { "type": "string" },
-          "specHash": { "type": "string" }
+          "specHash": { "type": "string" },
+          "appliedHash": { "type": "string" }
         },
         "required": ["specFile", "specPath", "specNumber", "specHash"],
         "additionalProperties": false

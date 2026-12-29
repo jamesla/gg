@@ -10,6 +10,12 @@ Feature: gg apply
     And a file "tests/bdd/features/a.feature" containing:
       """
       Feature: a
+
+        @a-1.1
+        Scenario: one thing
+
+        @a-1.2
+        Scenario: other
       """
 
   @cli-apply-apply-1.1
@@ -42,6 +48,7 @@ Feature: gg apply
   Scenario: gg apply runs gg plan --fix first when gg state ls lists modified specs
     Given a fake model that replies in turn:
       | []   |
+      | I updated the scenarios of a 1.2. |
       | done\nGenerate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
     When I run "gg state add specs/a.md 1.1"
     And I run "gg state add specs/a.md 1.2"
@@ -54,9 +61,11 @@ Feature: gg apply
     And I run "gg apply"
     Then the exit code is 0
     And stderr is empty
-    And the model was asked 2 times
+    And the model was asked 3 times
     And stdout mentions "Lint: 0 changed, 0 rejected, 1 previously passing (ignored)."
-    And the model was asked, in its request 2, to follow the skill "generate"
+    And the model was asked, in its request 2, to follow the skill "bdd" for the scenarios of:
+      | specs/a.md | 1.2 | modified |
+    And the model was asked, in its request 3, to follow the skill "generate"
 
   @cli-apply-apply-1.1
   Scenario: gg apply does not plan when gg state ls lists no added or modified specs
@@ -1167,11 +1176,11 @@ Feature: gg apply
     Then the eval harness's eval "cli-apply-apply-2.6" fails with a gg that does nothing
 
   @cli-apply-apply-1.11
-  Scenario: gg apply runs only the tests of the specs that changed
+  Scenario: gg apply runs only the tests of the specs with planned items
     Given a file "specs/b.md" containing:
       """
       # b
-      - 1.1 unchanged thing
+      - 1.1 applied thing
       """
     And a file "tests/bdd/features/b.feature" containing:
       """
@@ -1180,7 +1189,7 @@ Feature: gg apply
     And a fake model that replies in turn:
       | []   |
       | done\nGenerate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
-    When I run "gg state add specs/b.md 1.1"
+    When I run "gg state add specs/b.md 1.1 --applied"
     And I run "gg apply"
     Then the exit code is 0
     And the model was asked, in its request 2, to follow the skill "generate"
@@ -1188,16 +1197,57 @@ Feature: gg apply
       | specs/a.md |
 
   @cli-apply-apply-1.11
-  Scenario: gg apply runs only the tests of the specs git shows changed when no spec drifted from the lockfile
-    Given a fake model that in turn:
+  Scenario: gg apply runs the tests of the specs with planned items when no spec drifted from the lockfile
+    Given a file "specs/b.md" containing:
+      """
+      # b
+      - 1.1 applied thing
+      """
+    And a file "tests/bdd/features/b.feature" containing:
+      """
+      Feature: b
+      """
+    And a fake model that in turn:
       | says | done |
       | says | Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
     When I run "gg state add specs/a.md 1.1"
     And I run "gg state add specs/a.md 1.2"
+    And I run "gg state add specs/b.md 1.1 --applied"
     And I run "gg apply"
     Then the exit code is 0
     And the model was asked to follow the skill "generate"
-    And the model was asked to run only the tests of the specs git shows changed
+    And the model was asked to run only the tests of the changed specs:
+      | specs/a.md |
+
+  @cli-apply-apply-1.11
+  Scenario: gg apply runs the tests of the specs with removed items
+    Given a file "specs/b.md" containing:
+      """
+      # b
+      - 1.1 applied thing
+      - 1.2 removed thing
+      """
+    And a file "tests/bdd/features/b.feature" containing:
+      """
+      Feature: b
+      """
+    And a fake model that in turn:
+      | says | done |
+      | says | Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
+    When I run "gg state add specs/a.md 1.1 --applied"
+    And I run "gg state add specs/a.md 1.2 --applied"
+    And I run "gg state add specs/b.md 1.1 --applied"
+    And I run "gg state add specs/b.md 1.2 --applied"
+    And the file "specs/b.md" is changed to:
+      """
+      # b
+      - 1.1 applied thing
+      """
+    And I run "gg apply"
+    Then the exit code is 0
+    And the model was asked to follow the skill "generate"
+    And the model was asked to run only the tests of the changed specs:
+      | specs/b.md |
 
   @cli-apply-apply-1.11
   Scenario: the generate skill runs only the tests gg tells it to
@@ -1307,3 +1357,227 @@ Feature: gg apply
   @cli-apply-apply-2.9
   Scenario: the eval of the agent stopping without a summary fails with a gg that does nothing
     Then the eval harness's eval "cli-apply-apply-2.9" fails with a gg that does nothing
+
+  @cli-apply-apply-1.14
+  Scenario: on success gg apply marks every planned item applied
+    Given a fake model that in turn:
+      | says | done |
+      | says | Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
+    When I run "gg state add specs/a.md 1.1"
+    And I run "gg state add specs/a.md 1.2"
+    And I run "gg apply"
+    Then the exit code is 0
+    When I run "gg state ls --all"
+    Then stdout, after the blank line it starts with, is:
+      """
+      specs/a.md:1.1  applied
+      specs/a.md:1.2  applied
+
+      0 modified, 0 added, 0 planned, 0 removed, 2 applied
+      """
+
+  @cli-apply-apply-1.14
+  Scenario: on failure gg apply leaves the planned items planned
+    Given a fake model that in turn:
+      | says | Generate: failure. 1 specs generated, 1 files changed, 0 scenarios passed, 1 failed, 3 iterations. |
+    When I run "gg state add specs/a.md 1.1"
+    And I run "gg state add specs/a.md 1.2"
+    And I run "gg apply"
+    Then the exit code is 1
+    When I run "gg state ls --all"
+    Then stdout, after the blank line it starts with, is:
+      """
+      specs/a.md:1.1  planned
+      specs/a.md:1.2  planned
+
+      0 modified, 0 added, 2 planned, 0 removed, 0 applied
+      """
+
+  @cli-apply-apply-1.14
+  Scenario: gg apply leaves an applied item applied
+    Given a fake model that in turn:
+      | says | done |
+      | says | Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
+    When I run "gg state add specs/a.md 1.1 --applied"
+    And I run "gg state add specs/a.md 1.2"
+    And I run "gg apply"
+    Then the exit code is 0
+    When I run "gg state ls"
+    Then stdout, after the blank line it starts with, is:
+      """
+      0 modified, 0 added, 0 planned, 0 removed, 2 applied
+      """
+
+  @cli-apply-apply-1.15
+  Scenario: gg apply tells the generate skill which removed items to remove the code of
+    Given a file "src/three.ts" containing:
+      """
+      // spec: a-1.3
+      """
+    And a fake model that in turn:
+      | says | done |
+      | says | Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
+    When I run "gg state add specs/a.md 1.1 --applied"
+    And I run "gg state add specs/a.md 1.2 --applied"
+    And the file "specs/a.md" is changed to:
+      """
+      # a
+      - 1.1 one thing
+      - 1.2 other
+      - 1.3 three
+      """
+    And I run "gg state add specs/a.md 1.3 --applied"
+    And the file "specs/a.md" is changed to:
+      """
+      # a
+      - 1.1 one thing
+      - 1.2 other
+      """
+    And I run "gg apply"
+    Then the model was asked to follow the skill "generate"
+    And the model was asked to remove the code of the removed items:
+      | a-1.3 | specs/a.md | 1.3 |
+
+  @cli-apply-apply-1.15
+  Scenario: once the code of a removed item is removed, gg apply removes it from the lockfile
+    Given a file "src/three.ts" containing:
+      """
+      // spec: a-1.3
+      """
+    And a fake model that in turn:
+      | runs | rm src/three.ts |
+      | says | done |
+      | says | Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
+    When I run "gg state add specs/a.md 1.1 --applied"
+    And I run "gg state add specs/a.md 1.2 --applied"
+    And the file "specs/a.md" is changed to:
+      """
+      # a
+      - 1.1 one thing
+      - 1.2 other
+      - 1.3 three
+      """
+    And I run "gg state add specs/a.md 1.3 --applied"
+    And the file "specs/a.md" is changed to:
+      """
+      # a
+      - 1.1 one thing
+      - 1.2 other
+      """
+    And I run "gg apply"
+    Then the exit code is 0
+    And the file "src/three.ts" does not exist
+    And the lockfile locks the items:
+      | specs/a.md | 1.1 |
+      | specs/a.md | 1.2 |
+    When I run "gg state ls --all"
+    Then stdout does not mention "1.3"
+
+  @cli-apply-apply-1.15
+  Scenario: gg apply fails, leaving the item removed, while src still references a removed item
+    Given a file "src/three.ts" containing:
+      """
+      // spec: a-1.3
+      """
+    And a fake model that in turn:
+      | says | done |
+      | says | Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
+    When I run "gg state add specs/a.md 1.1 --applied"
+    And I run "gg state add specs/a.md 1.2 --applied"
+    And the file "specs/a.md" is changed to:
+      """
+      # a
+      - 1.1 one thing
+      - 1.2 other
+      - 1.3 three
+      """
+    And I run "gg state add specs/a.md 1.3 --applied"
+    And the file "specs/a.md" is changed to:
+      """
+      # a
+      - 1.1 one thing
+      - 1.2 other
+      """
+    And I run "gg apply"
+    Then the exit code is 1
+    And stderr mentions "a-1.3"
+    When I run "gg state ls"
+    Then stdout mentions "specs/a.md:1.3  removed"
+
+  @cli-apply-apply-1.16
+  Scenario: gg apply fails when src references a spec item that is neither in the specs nor removed in the lockfile
+    Given a file "src/ghost.ts" containing:
+      """
+      // spec: a-9.9
+      """
+    And a fake model that in turn:
+      | says | done |
+      | says | Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
+    When I run "gg state add specs/a.md 1.1"
+    And I run "gg state add specs/a.md 1.2"
+    And I run "gg apply"
+    Then the exit code is 1
+    And stderr mentions "a-9.9"
+    And stderr mentions "src/ghost.ts"
+    When I run "gg state ls"
+    Then stdout mentions "0 modified, 0 added, 2 planned, 0 removed, 0 applied"
+
+  @cli-apply-apply-1.16
+  Scenario: gg apply succeeds when src references only spec items in the specs
+    Given a file "src/one.ts" containing:
+      """
+      // spec: a-1.1, a-1.2
+      """
+    And a fake model that in turn:
+      | says | done |
+      | says | Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
+    When I run "gg state add specs/a.md 1.1"
+    And I run "gg state add specs/a.md 1.2"
+    And I run "gg apply"
+    Then the exit code is 0
+
+  @cli-apply-apply-1.10.12
+  Scenario: the generate skill has evals and bdds run against stubbed endpoints, never real ones
+    Then the skill "generate" mentions "evals and bdds run against stubbed endpoints, never real ones"
+
+  @cli-apply-apply-1.10.12
+  Scenario: gg's own evals think with a stubbed model, never a real one
+    Then the eval harness mentions "stubModel"
+    And the eval harness does not mention "api.anthropic.com"
+
+  @cli-apply-apply-1.10.13
+  Scenario: the generate skill has src and unit tests reference the spec items they implement
+    Then the skill "generate" mentions "src and unit tests that implement a spec item reference it in a comment by the id its bdd uses, e.g. `spec: cli-plan-plan-1.21`"
+
+  @cli-apply-apply-1.10.13 @cli-apply-apply-1.16
+  Scenario: gg's own src references only spec items its specs have
+    Then every spec item the project's src references is in the project's specs
+
+  @cli-apply-apply-2.10
+  Scenario: the evals have an eval of a standalone gg plan then gg apply
+    Then the eval harness has the eval "cli-apply-apply-2.10" "after a standalone `gg plan` then `gg apply`, the planned spec is generated and `gg state ls` lists nothing"
+    And the eval harness runs gg with the arguments "plan"
+    And the eval harness runs gg with the arguments "apply"
+
+  @cli-apply-apply-2.11
+  Scenario: the evals have an eval of applying a project after deleting one spec item
+    Then the eval harness has the eval "cli-apply-apply-2.11" "applies a project, deletes one spec item, applies again, and no file references that item and `gg state ls --all` no longer lists it"
+    And the eval harness runs gg with the arguments "state ls --all"
+
+  @cli-apply-apply-2.10 @cli-apply-apply-2.11
+  Scenario Outline: the eval <id> passes with the gg under test
+    Then the eval harness's eval "<id>" passes with the gg under test
+
+    Examples:
+      | id                   |
+      | cli-apply-apply-2.10 |
+      | cli-apply-apply-2.11 |
+
+  @cli-apply-apply-2.10 @cli-apply-apply-2.11
+  Scenario Outline: the eval <id> fails with a gg that does nothing
+    Then the eval harness's eval "<id>" fails with a gg that does nothing
+
+    Examples:
+      | id                   |
+      | cli-apply-apply-2.10 |
+      | cli-apply-apply-2.11 |

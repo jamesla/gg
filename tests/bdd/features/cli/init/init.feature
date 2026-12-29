@@ -52,6 +52,7 @@ Feature: gg init
     And the project directory holds only the files:
       | specs/specs.md |
       | .gg.yaml       |
+      | CLAUDE.md      |
 
   @cli-init-init-1.3
   Scenario: gg init leaves the config of a project that already has one as it is, and creates the missing specs
@@ -72,6 +73,7 @@ Feature: gg init
       | specs/specs.md       |
       | specs/board/board.md |
       | .gg.yaml             |
+      | CLAUDE.md            |
 
   @cli-init-init-1.3
   Scenario: gg init creates nothing in a project that already has every initialisation component
@@ -99,6 +101,7 @@ Feature: gg init
     And the project directory holds only the files:
       | specs/specs.md |
       | .gg.yaml       |
+      | CLAUDE.md      |
 
   @cli-init-init-1.2 @cli-init-init-1.3
   Scenario: gg init scaffolds no board feature in a specs directory that already holds a feature
@@ -119,6 +122,7 @@ Feature: gg init
       | specs/specs.md     |
       | specs/todo/todo.md |
       | .gg.yaml           |
+      | CLAUDE.md          |
 
   @cli-init-init-1.1
   Scenario: the specs gg init creates are new to the lockfile
@@ -126,10 +130,10 @@ Feature: gg init
     When I run "gg init"
     And I run "gg state ls"
     Then the exit code is 0
-    And stdout mentions "0 modified, 15 added, 0 unchanged"
+    And stdout mentions "0 modified, 15 added, 0 planned, 0 removed, 0 applied"
 
   @cli-init-init-1.1 @cli-init-init-1.2
-  Scenario: gg init creates only the specs, the board feature and the config
+  Scenario: gg init creates only the specs, the board feature, the config and CLAUDE.md
     Given a new temporary directory that I navigate into
     When I run "gg init"
     Then the exit code is 0
@@ -137,6 +141,7 @@ Feature: gg init
       | specs/specs.md       |
       | specs/board/board.md |
       | .gg.yaml             |
+      | CLAUDE.md            |
 
   @cli-init-init-1.2
   Scenario: gg init scaffolds the board feature where gg scaffold feature board scaffolds it
@@ -189,8 +194,8 @@ Feature: gg init
     Then the eval harness's eval "cli-init-init-2.1" fails with a gg that does nothing
 
   @cli-init-init-2.2
-  Scenario: the evals have an eval initialising a new app in a directory made with mktemp and checking its config
-    Then the eval harness has the eval "cli-init-init-2.2" "initialises a new app (via mktemp) and ensures `.gg.yaml` config gets created succesfully"
+  Scenario: the evals have an eval initialising a new app in a directory made with mktemp and checking its config and CLAUDE.md
+    Then the eval harness has the eval "cli-init-init-2.2" "initialises a new app (via mktemp) and ensures `.gg.yaml` and `CLAUDE.md` are created"
     And the eval harness runs "mktemp" with "-d"
     And the eval harness runs gg with the arguments "init"
 
@@ -201,3 +206,54 @@ Feature: gg init
   @cli-init-init-2.2
   Scenario: the eval of gg init creating the config fails with a gg that does not create it
     Then the eval harness's eval "cli-init-init-2.2" fails with a gg that does nothing
+
+  @cli-init-init-1.4
+  Scenario: gg init creates ./CLAUDE.md so other agents don't modify source
+    Given a new temporary directory that I navigate into
+    When I run "gg init"
+    Then the exit code is 0
+    And stdout is empty
+    And stderr is empty
+    And the file "CLAUDE.md" is the template "specs/cli/init/CLAUDE.md"
+
+  @cli-init-init-1.4
+  Scenario: the CLAUDE.md gg init creates tells other agents to leave the code to gg
+    Given a new temporary directory that I navigate into
+    When I run "gg init"
+    Then the exit code is 0
+    And the file "CLAUDE.md" mentions "Never edit code or tests directly"
+    And the file "CLAUDE.md" mentions "Never write to `./specs` without human confirmation"
+
+  @cli-init-init-1.3 @cli-init-init-1.4
+  Scenario: gg init leaves the CLAUDE.md of a project that already has one as it is
+    Given a file "CLAUDE.md" containing:
+      """
+      # mine
+      """
+    When I run "gg init"
+    Then the exit code is 0
+    And the file "CLAUDE.md" contains:
+      """
+      # mine
+      """
+    And the project directory holds only the files:
+      | specs/specs.md       |
+      | specs/board/board.md |
+      | .gg.yaml             |
+      | CLAUDE.md            |
+
+  @cli-init-init-1.5
+  Scenario: gg init refuses to run outside a git repository
+    Given a new directory outside any git repository that I navigate into
+    When I run "gg init"
+    Then the exit code is 1
+    And stdout is empty
+    And stderr mentions "not a git repository"
+    And the project directory holds no files
+
+  @cli-init-init-1.5
+  Scenario: gg init runs in a directory under the root of a git repository
+    Given a new temporary directory that I navigate into
+    When I run "gg init" in the directory "app"
+    Then the exit code is 0
+    And the file "app/specs/specs.md" is the template "specs/cli/init/specs.md.tpl"

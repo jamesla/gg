@@ -1,3567 +1,1656 @@
 {
   "specs": [
     {
-      "specFile": "specs/apply/apply.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/apply/apply.md",
-      "specHash": "719fe430babc224e6bc40a7690435c69a4bd75652cdb3db11490f9d548fbb609",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/apply/apply.md",
-      "specHash": "774a79f04410fc7d55ad56382b3594b926ab844016e70325d389fa214e7af298",
-      "specNumber": "1.2"
-    },
-    {
-      "specFile": "specs/apply/apply.md",
-      "specHash": "878d61c05618a2c31294be8d6268ce94002475ce61a64c0a5afe68938b999ec2",
-      "specNumber": "1.2.1"
-    },
-    {
-      "specFile": "specs/apply/apply.md",
-      "specHash": "164830b8aa4357f2062a7d19b97e369b24e80654a2c8bcd89bf909949966728a",
-      "specNumber": "1.2.2"
-    },
-    {
-      "specFile": "specs/apply/apply.md",
-      "specHash": "b6ebd0c28e23bf6e9d079adeabf7c5b1a98f95780ab8475508d20b1eee21282e",
-      "specNumber": "1.2.3"
-    },
-    {
-      "specFile": "specs/apply/apply.md",
-      "specHash": "5787d101395b9f57fa31afd02236ccdada242f780650fb42cbdc4d3baf040f6d",
-      "specNumber": "1.3"
-    },
-    {
-      "specFile": "specs/apply/apply.md",
-      "specHash": "f09a2606f84dc7a3ef51d131f44c15b5172ee2a1f70bab694d4020cb662c9724",
-      "specNumber": "1.4"
-    },
-    {
-      "specFile": "specs/apply/apply.md",
-      "specHash": "c8a29a37c1237bb9a9d44868dd28d22358d580f137560b49462e5b4f28a927f3",
-      "specNumber": "1.5"
-    },
-    {
-      "specFile": "specs/apply/apply.md",
-      "specHash": "5b6910f90683d136dae2a22c58934526616f5576b95be309595ff14e8d107d53",
-      "specNumber": "1.6"
-    },
-    {
-      "specFile": "specs/apply/apply.md",
-      "specHash": "95d43c56e7b055ea5fd51e36ef541f6c779138c02681aa35babf46df23e4fac6",
-      "specNumber": "1.7"
-    },
-    {
-      "specFile": "specs/apply/apply.md",
-      "specHash": "82c3ec2558ecba96546befc490e6df63181010e6017af80fea622076b5f6c49a",
-      "specNumber": "1.8"
-    },
-    {
-      "specFile": "specs/apply/apply.md",
-      "specHash": "59e38ae83c37289e5d2274bac5622ecf992b6dde678b375f5f1754a4c28b83e1",
-      "specNumber": "1.9"
-    },
-    {
-      "specFile": "specs/apply/apply.md",
-      "specHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd",
-      "specNumber": "2"
-    },
-    {
-      "specFile": "specs/apply/apply.md",
-      "specHash": "ff957a40655aaa72654bb4dbf37ca2a920bedf400ac568200983d3ff398e7350",
-      "specNumber": "2.1"
-    },
-    {
-      "specFile": "specs/apply/apply.md",
-      "specHash": "184f806efd272afefeb850a969668a24d317c838f970115ebeb6068ce6f55ee7",
-      "specNumber": "2.2"
-    },
-    {
-      "specFile": "specs/apply/apply.md",
-      "specHash": "f15658197ed3ecc21a9401342cfa712084f8dbfe61a810167253ee3ab9c3ca03",
-      "specNumber": "2.3"
-    },
-    {
-      "specFile": "specs/apply/apply.md",
-      "specHash": "35413b8900f6a16ed468b852589c268cb80584c7f124be482419841cddb92fec",
-      "specNumber": "2.4"
-    },
-    {
-      "specFile": "specs/apply/apply.md",
-      "specHash": "55653d00bb12c795dbf17ea543cb79277db6445b38f4a85c19748b3325f646af",
-      "specNumber": "3"
-    },
-    {
-      "specFile": "specs/apply/apply.md",
-      "specHash": "12bf01d0f656775ac4655aed40aed88d3b61d6edfc5d739cdfa8599934931ca4",
-      "specNumber": "3.1"
-    },
-    {
-      "specFile": "specs/apply/apply.md",
-      "specHash": "c0624544a7e13df99cf28aa5f8eb00863c0368508e67f18f4cd33b9c79a69c0b",
-      "specNumber": "3.2"
-    },
-    {
-      "specFile": "specs/apply/apply.md",
-      "specHash": "2dc72839dcf9a2144db96d5fa9fe6a6fab7a3ecf2fcdbf5b2cf1dd182310f72d",
-      "specNumber": "3.2.1"
-    },
-    {
-      "specFile": "specs/auth/auth.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/auth/auth.md",
-      "specHash": "c22d64895ff20788d91ba54d10291c95963e87bc785f52c98f3f37908d34fd81",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/auth/auth.md",
-      "specHash": "9bc743cfe249a920745b328097e114a8bb35082446e7f6b89c92a4605167eb8c",
-      "specNumber": "1.2"
-    },
-    {
-      "specFile": "specs/auth/auth.md",
-      "specHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd",
-      "specNumber": "2"
-    },
-    {
-      "specFile": "specs/auth/auth.md",
-      "specHash": "a4c3da59234cb61a1f5d8be2856dc98806fbde0051396fb6f6f9f9c1ddff4e5c",
-      "specNumber": "2.1"
-    },
-    {
-      "specFile": "specs/build/claude/generate.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/build/claude/generate.md",
-      "specHash": "1dc6f10e488e2fd61c0d7aaf1cf8f05c76795361e724c8ebd69b103df9d35e8f",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/build/claude/generate.md",
-      "specHash": "d9446a2a631b14b7456263c4da509b46c08083014bd5fcfd91fc49d157ba370d",
-      "specNumber": "1.2"
-    },
-    {
-      "specFile": "specs/build/claude/generate.md",
-      "specHash": "5a412584e041aeb1768da5d928c619f3acd34c5ff9dc54257890e359d0b65ff6",
-      "specNumber": "1.3"
-    },
-    {
-      "specFile": "specs/build/claude/generate.md",
-      "specHash": "cb0eee5e7a62e45d97b300bdd38c3828695ff21e37949339afbdd97a63a13581",
-      "specNumber": "1.4"
-    },
-    {
-      "specFile": "specs/build/claude/lint.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/build/claude/lint.md",
-      "specHash": "d1bb6e3de1605255fa99e6861650d6c604bc9ebc7c25ab048d5266c4bad3a932",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/build/claude/lint.md",
-      "specHash": "e7febd24c16eccce6c5f9f59983bbf284939a25e5dc3c354f2b9b645dc3e17ef",
-      "specNumber": "1.2"
-    },
-    {
-      "specFile": "specs/build/claude/lint.md",
-      "specHash": "4377e9f4274959db8f634aa475714d820f355ff8a7f3f80fc9a2d0eedf5bf9e3",
-      "specNumber": "1.3"
-    },
-    {
-      "specFile": "specs/build/claude/lint.md",
-      "specHash": "db6d0a2e2d0266eefe9f6e94fd38fff65eb549fe4b7d1b06373a592c5e1749ab",
-      "specNumber": "1.4"
-    },
-    {
-      "specFile": "specs/build/claude/lint.md",
-      "specHash": "e2a824e6bc126af35e2fb3003131ec0fee392f91b4c7ae8db7c2f128e0021ad7",
-      "specNumber": "1.5"
-    },
-    {
-      "specFile": "specs/build/claude/lint.md",
-      "specHash": "1626c43ac77386eb95f585bddd5962cd2cc266a96a51cd337b15cd4221340e89",
-      "specNumber": "1.5"
-    },
-    {
-      "specFile": "specs/build/claude/lint.md",
-      "specHash": "93e330963bd7481f4f2690e226d3aca2a19f88e3007391366589bbd54709ffce",
-      "specNumber": "1.6"
-    },
-    {
-      "specFile": "specs/build/claude/lint.md",
-      "specHash": "2e3fe6633a24cf9828e242bf2d8a4020f49cdfebb3ef5b39313e89f762017718",
-      "specNumber": "1.7"
-    },
-    {
-      "specFile": "specs/build/claude/lint.md",
-      "specHash": "86189ff22ac13ce71f024ba11b16c1a70775b50df46140c02bfcd095219095d0",
-      "specNumber": "1.8"
-    },
-    {
-      "specFile": "specs/build/claude/lint.md",
-      "specHash": "33dd3133822ce52b0bbb95e3509a0308e86bd5a413ebb3a41a03f1c724768736",
-      "specNumber": "1.9"
-    },
-    {
-      "specFile": "specs/build/claude/lint.md",
-      "specHash": "9a292d2b2509189e9df8f55ed91a2056f3007b1db83837fd272d7152772c8070",
-      "specNumber": "2"
-    },
-    {
-      "specFile": "specs/build/claude/lint.md",
-      "specHash": "21cb7ea1a5d3fa32ebf45d47b438623656a4b0054e85f16935a9e2ac5897141a",
-      "specNumber": "2.1"
-    },
-    {
-      "specFile": "specs/build/claude/prevent-writes.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/build/claude/prevent-writes.md",
-      "specHash": "31f5208488f675ee9dceba61387793958379747f261d18e4aef6beebdfea1f30",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/build/claude/prevent-writes.md",
-      "specHash": "90feb29c0782872b75157de7c0029bfed8b8bccbae68fa700af24eba8e96e4b6",
-      "specNumber": "1.2"
-    },
-    {
-      "specFile": "specs/build/claude/prevent-writes.md",
-      "specHash": "289c5b681db3695a0afe0993a534fcd7076e661d720042cd90f0cad572dbbb27",
-      "specNumber": "1.3"
-    },
-    {
-      "specFile": "specs/build/make/build.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/build/make/build.md",
-      "specHash": "d2515cc5c0ba3bf8a61de64a80e3cdaa1173896715eab47ade25155f8f03d020",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/claude/e2e.md",
-      "specHash": "41db72f5e26027849946742c31750b6ce310a8be5908ff67fc27272143d4cf39",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/claude/e2e.md",
-      "specHash": "22f4b6b3bbdceafbedcec95f67a7daab01ba28da6404d38be60935c747c48af9",
-      "specNumber": "2"
-    },
-    {
-      "specFile": "specs/claude/e2e.md",
-      "specHash": "baed27564043ad3f93236d5724a5dd8922b58356cd82753b52996e3a94e4a87c",
-      "specNumber": "2.1"
-    },
-    {
-      "specFile": "specs/claude/generate.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/claude/generate.md",
-      "specHash": "1dc6f10e488e2fd61c0d7aaf1cf8f05c76795361e724c8ebd69b103df9d35e8f",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/claude/generate.md",
-      "specHash": "d9446a2a631b14b7456263c4da509b46c08083014bd5fcfd91fc49d157ba370d",
-      "specNumber": "1.2"
-    },
-    {
-      "specFile": "specs/claude/generate.md",
-      "specHash": "5a412584e041aeb1768da5d928c619f3acd34c5ff9dc54257890e359d0b65ff6",
-      "specNumber": "1.3"
-    },
-    {
-      "specFile": "specs/claude/generate.md",
-      "specHash": "cb0eee5e7a62e45d97b300bdd38c3828695ff21e37949339afbdd97a63a13581",
-      "specNumber": "1.4"
-    },
-    {
-      "specFile": "specs/claude/generate.md",
-      "specHash": "9a292d2b2509189e9df8f55ed91a2056f3007b1db83837fd272d7152772c8070",
-      "specNumber": "2"
-    },
-    {
-      "specFile": "specs/claude/generate.md",
-      "specHash": "4d68292b21aecf898e9083788ad031c9d6043a03999eb1226aebd5dbeae50560",
-      "specNumber": "2.1"
-    },
-    {
-      "specFile": "specs/claude/generate.md",
-      "specHash": "2c603c594e68469bd2bd09e10db50f42a6b8b8f7f9f778c997f553eaf81a021a",
-      "specNumber": "2.2"
-    },
-    {
-      "specFile": "specs/claude/generate.md",
-      "specHash": "875a1c15358a9626032445271dc481ea39a8b52f8fab9cf1bd5cb4c4e29b2292",
-      "specNumber": "2.3"
-    },
-    {
-      "specFile": "specs/claude/generate.md",
-      "specHash": "8755a737601088cd8e8d6c78b9c77c89d1f16acfd2d1b7e3ff9aef70cd088061",
-      "specNumber": "2.4"
-    },
-    {
-      "specFile": "specs/claude/generate.md",
-      "specHash": "f85b8946092d94a177508a019cc80c9267795d04c284cfd2abfc63ba6ff30e8e",
-      "specNumber": "2.5"
-    },
-    {
-      "specFile": "specs/claude/generate.md",
-      "specHash": "765176ea97fdf154382e4edb75f9fa7ae634f46ea02f24347fea602d8b284f58",
-      "specNumber": "2.6"
-    },
-    {
-      "specFile": "specs/claude/lint.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/claude/lint.md",
-      "specHash": "d1bb6e3de1605255fa99e6861650d6c604bc9ebc7c25ab048d5266c4bad3a932",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/claude/lint.md",
-      "specHash": "e7febd24c16eccce6c5f9f59983bbf284939a25e5dc3c354f2b9b645dc3e17ef",
-      "specNumber": "1.2"
-    },
-    {
-      "specFile": "specs/claude/lint.md",
-      "specHash": "4377e9f4274959db8f634aa475714d820f355ff8a7f3f80fc9a2d0eedf5bf9e3",
-      "specNumber": "1.3"
-    },
-    {
-      "specFile": "specs/claude/lint.md",
-      "specHash": "db6d0a2e2d0266eefe9f6e94fd38fff65eb549fe4b7d1b06373a592c5e1749ab",
-      "specNumber": "1.4"
-    },
-    {
-      "specFile": "specs/claude/lint.md",
-      "specHash": "14eb2cf58d286e24b765d0ce24a4feafc5bd479ff2d2e31575767507fdb1cb71",
-      "specNumber": "1.6"
-    },
-    {
-      "specFile": "specs/claude/lint.md",
-      "specHash": "93e330963bd7481f4f2690e226d3aca2a19f88e3007391366589bbd54709ffce",
-      "specNumber": "1.6"
-    },
-    {
-      "specFile": "specs/claude/lint.md",
-      "specHash": "2e3fe6633a24cf9828e242bf2d8a4020f49cdfebb3ef5b39313e89f762017718",
-      "specNumber": "1.7"
-    },
-    {
-      "specFile": "specs/claude/lint.md",
-      "specHash": "86189ff22ac13ce71f024ba11b16c1a70775b50df46140c02bfcd095219095d0",
-      "specNumber": "1.8"
-    },
-    {
-      "specFile": "specs/claude/lint.md",
-      "specHash": "33dd3133822ce52b0bbb95e3509a0308e86bd5a413ebb3a41a03f1c724768736",
-      "specNumber": "1.9"
-    },
-    {
-      "specFile": "specs/claude/lint.md",
-      "specHash": "9a292d2b2509189e9df8f55ed91a2056f3007b1db83837fd272d7152772c8070",
-      "specNumber": "2"
-    },
-    {
-      "specFile": "specs/claude/lint.md",
-      "specHash": "21cb7ea1a5d3fa32ebf45d47b438623656a4b0054e85f16935a9e2ac5897141a",
-      "specNumber": "2.1"
-    },
-    {
-      "specFile": "specs/claude/prevent-writes.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/claude/prevent-writes.md",
-      "specHash": "31f5208488f675ee9dceba61387793958379747f261d18e4aef6beebdfea1f30",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/claude/prevent-writes.md",
-      "specHash": "90feb29c0782872b75157de7c0029bfed8b8bccbae68fa700af24eba8e96e4b6",
-      "specNumber": "1.2"
-    },
-    {
-      "specFile": "specs/claude/prevent-writes.md",
-      "specHash": "289c5b681db3695a0afe0993a534fcd7076e661d720042cd90f0cad572dbbb27",
-      "specNumber": "1.3"
-    },
-    {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
       "specNumber": "1",
-      "specPath": "apply"
+      "specPath": "apply",
+      "appliedHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "719fe430babc224e6bc40a7690435c69a4bd75652cdb3db11490f9d548fbb609",
       "specNumber": "1.1",
-      "specPath": "apply > 1. requirements"
+      "specPath": "apply > 1. requirements",
+      "appliedHash": "719fe430babc224e6bc40a7690435c69a4bd75652cdb3db11490f9d548fbb609"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "774a79f04410fc7d55ad56382b3594b926ab844016e70325d389fa214e7af298",
       "specNumber": "1.2",
-      "specPath": "apply > 1. requirements"
+      "specPath": "apply > 1. requirements",
+      "appliedHash": "774a79f04410fc7d55ad56382b3594b926ab844016e70325d389fa214e7af298"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "878d61c05618a2c31294be8d6268ce94002475ce61a64c0a5afe68938b999ec2",
       "specNumber": "1.2.1",
-      "specPath": "apply > 1. requirements > 1.2"
+      "specPath": "apply > 1. requirements > 1.2",
+      "appliedHash": "878d61c05618a2c31294be8d6268ce94002475ce61a64c0a5afe68938b999ec2"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "164830b8aa4357f2062a7d19b97e369b24e80654a2c8bcd89bf909949966728a",
       "specNumber": "1.2.2",
-      "specPath": "apply > 1. requirements > 1.2"
+      "specPath": "apply > 1. requirements > 1.2",
+      "appliedHash": "164830b8aa4357f2062a7d19b97e369b24e80654a2c8bcd89bf909949966728a"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "b6ebd0c28e23bf6e9d079adeabf7c5b1a98f95780ab8475508d20b1eee21282e",
       "specNumber": "1.2.3",
-      "specPath": "apply > 1. requirements > 1.2"
+      "specPath": "apply > 1. requirements > 1.2",
+      "appliedHash": "b6ebd0c28e23bf6e9d079adeabf7c5b1a98f95780ab8475508d20b1eee21282e"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "5787d101395b9f57fa31afd02236ccdada242f780650fb42cbdc4d3baf040f6d",
       "specNumber": "1.3",
-      "specPath": "apply > 1. requirements"
+      "specPath": "apply > 1. requirements",
+      "appliedHash": "5787d101395b9f57fa31afd02236ccdada242f780650fb42cbdc4d3baf040f6d"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "f09a2606f84dc7a3ef51d131f44c15b5172ee2a1f70bab694d4020cb662c9724",
       "specNumber": "1.4",
-      "specPath": "apply > 1. requirements"
+      "specPath": "apply > 1. requirements",
+      "appliedHash": "f09a2606f84dc7a3ef51d131f44c15b5172ee2a1f70bab694d4020cb662c9724"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "c8a29a37c1237bb9a9d44868dd28d22358d580f137560b49462e5b4f28a927f3",
       "specNumber": "1.5",
-      "specPath": "apply > 1. requirements"
+      "specPath": "apply > 1. requirements",
+      "appliedHash": "c8a29a37c1237bb9a9d44868dd28d22358d580f137560b49462e5b4f28a927f3"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "5b6910f90683d136dae2a22c58934526616f5576b95be309595ff14e8d107d53",
       "specNumber": "1.6",
-      "specPath": "apply > 1. requirements"
+      "specPath": "apply > 1. requirements",
+      "appliedHash": "5b6910f90683d136dae2a22c58934526616f5576b95be309595ff14e8d107d53"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "95d43c56e7b055ea5fd51e36ef541f6c779138c02681aa35babf46df23e4fac6",
       "specNumber": "1.7",
-      "specPath": "apply > 1. requirements"
+      "specPath": "apply > 1. requirements",
+      "appliedHash": "95d43c56e7b055ea5fd51e36ef541f6c779138c02681aa35babf46df23e4fac6"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "82c3ec2558ecba96546befc490e6df63181010e6017af80fea622076b5f6c49a",
       "specNumber": "1.8",
-      "specPath": "apply > 1. requirements"
+      "specPath": "apply > 1. requirements",
+      "appliedHash": "82c3ec2558ecba96546befc490e6df63181010e6017af80fea622076b5f6c49a"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "59e38ae83c37289e5d2274bac5622ecf992b6dde678b375f5f1754a4c28b83e1",
       "specNumber": "1.9",
-      "specPath": "apply > 1. requirements"
+      "specPath": "apply > 1. requirements",
+      "appliedHash": "59e38ae83c37289e5d2274bac5622ecf992b6dde678b375f5f1754a4c28b83e1"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "e5e4f354fef3cb3f9764d0c56c3db77c0f977a04c639d59b2569aea49c3b66a8",
       "specNumber": "1.10",
-      "specPath": "apply > 1. requirements"
+      "specPath": "apply > 1. requirements",
+      "appliedHash": "e5e4f354fef3cb3f9764d0c56c3db77c0f977a04c639d59b2569aea49c3b66a8"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "03c74fe80ecb1f696e965ee2ae75804f8615f4e6d15555b7fc3e2c6262b1f228",
       "specNumber": "1.10.1",
-      "specPath": "apply > 1. requirements > 1.10"
+      "specPath": "apply > 1. requirements > 1.10",
+      "appliedHash": "03c74fe80ecb1f696e965ee2ae75804f8615f4e6d15555b7fc3e2c6262b1f228"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "88bfa30ae46374bbc8abaed8271121c25fe14b0f8702688b788421722f6445e0",
       "specNumber": "1.10.2",
-      "specPath": "apply > 1. requirements > 1.10"
+      "specPath": "apply > 1. requirements > 1.10",
+      "appliedHash": "88bfa30ae46374bbc8abaed8271121c25fe14b0f8702688b788421722f6445e0"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "4be45f986a5e4f35e2577d980b73eb7943c51680fa3dfc62cf855f7fd62ecf91",
       "specNumber": "1.10.3",
-      "specPath": "apply > 1. requirements > 1.10"
+      "specPath": "apply > 1. requirements > 1.10",
+      "appliedHash": "4be45f986a5e4f35e2577d980b73eb7943c51680fa3dfc62cf855f7fd62ecf91"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "ed6bbaccc225480bdf4d51eaf472acaf72d08e12c6d070af50e9902eb2411bcb",
       "specNumber": "1.10.4",
-      "specPath": "apply > 1. requirements > 1.10"
+      "specPath": "apply > 1. requirements > 1.10",
+      "appliedHash": "ed6bbaccc225480bdf4d51eaf472acaf72d08e12c6d070af50e9902eb2411bcb"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "e21b33bb3e08b68f86950e8ffff7a68b67c0bd5ed31e71d474cff8d98f23ee76",
       "specNumber": "1.10.5",
-      "specPath": "apply > 1. requirements > 1.10"
+      "specPath": "apply > 1. requirements > 1.10",
+      "appliedHash": "e21b33bb3e08b68f86950e8ffff7a68b67c0bd5ed31e71d474cff8d98f23ee76"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "cbe9c46186f886aa7ac2e27dfea4680e2659baa0fa003fc11835ae63dba50302",
       "specNumber": "1.10.6",
-      "specPath": "apply > 1. requirements > 1.10"
+      "specPath": "apply > 1. requirements > 1.10",
+      "appliedHash": "cbe9c46186f886aa7ac2e27dfea4680e2659baa0fa003fc11835ae63dba50302"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "8fc3cbaf023a5aa3e8b8d52a034675338babed596384014e6a7ccbcf4600ec3f",
       "specNumber": "1.10.7",
-      "specPath": "apply > 1. requirements > 1.10"
+      "specPath": "apply > 1. requirements > 1.10",
+      "appliedHash": "8fc3cbaf023a5aa3e8b8d52a034675338babed596384014e6a7ccbcf4600ec3f"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "67c5682213bedf5fe9d2080c0f8cdb5534f624db32b81dfca33de7efa25dd14c",
       "specNumber": "1.10.8",
-      "specPath": "apply > 1. requirements > 1.10"
+      "specPath": "apply > 1. requirements > 1.10",
+      "appliedHash": "67c5682213bedf5fe9d2080c0f8cdb5534f624db32b81dfca33de7efa25dd14c"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "cdb77fb12891bddae560d3d802707cb195b6fc62c70f72451aa0fe40bd75ec19",
       "specNumber": "1.10.9",
-      "specPath": "apply > 1. requirements > 1.10"
+      "specPath": "apply > 1. requirements > 1.10",
+      "appliedHash": "cdb77fb12891bddae560d3d802707cb195b6fc62c70f72451aa0fe40bd75ec19"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "0d8d9b598d6836a0c81bab7645e6240fb73fb3fdc9fe7d3268ce92d983a7a17d",
       "specNumber": "1.10.10",
-      "specPath": "apply > 1. requirements > 1.10"
+      "specPath": "apply > 1. requirements > 1.10",
+      "appliedHash": "0d8d9b598d6836a0c81bab7645e6240fb73fb3fdc9fe7d3268ce92d983a7a17d"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "91169986749605affe05332aec45e6b774ed42afa965a1576817b3f6a0de13d1",
       "specNumber": "1.10.11",
-      "specPath": "apply > 1. requirements > 1.10"
+      "specPath": "apply > 1. requirements > 1.10",
+      "appliedHash": "91169986749605affe05332aec45e6b774ed42afa965a1576817b3f6a0de13d1"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
-      "specHash": "93fe4a18f61d3727f82e2d7b32cc3436693e01b17746e98399d6115587c3c6c9",
+      "specHash": "53071ab1e8ecaa5b5587e0eee0366a390aefee31094870d30287da51726ca562",
+      "specNumber": "1.10.12",
+      "specPath": "apply > 1. requirements > 1.10",
+      "appliedHash": "53071ab1e8ecaa5b5587e0eee0366a390aefee31094870d30287da51726ca562"
+    },
+    {
+      "specFile": "specs/cli/apply/apply.md",
+      "specHash": "b6c071d511fd564deb7fb76e418dcc7e8a9a073e10ff2ff6d5a2d2847045af0f",
+      "specNumber": "1.10.13",
+      "specPath": "apply > 1. requirements > 1.10",
+      "appliedHash": "b6c071d511fd564deb7fb76e418dcc7e8a9a073e10ff2ff6d5a2d2847045af0f"
+    },
+    {
+      "specFile": "specs/cli/apply/apply.md",
+      "specHash": "8230b371ecdcfe5e099002b1510024c4234b71793cb7c40a4b70c75ec1edb8db",
       "specNumber": "1.11",
-      "specPath": "apply > 1. requirements"
+      "specPath": "apply > 1. requirements",
+      "appliedHash": "8230b371ecdcfe5e099002b1510024c4234b71793cb7c40a4b70c75ec1edb8db"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "7d13507135980d071d434aae4f07cdecd3a27ba5a559b6beee10b6d7d7a56f0c",
       "specNumber": "1.12",
-      "specPath": "apply > 1. requirements"
+      "specPath": "apply > 1. requirements",
+      "appliedHash": "7d13507135980d071d434aae4f07cdecd3a27ba5a559b6beee10b6d7d7a56f0c"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "d5a81171e1204bccdea14709e303af627ce76903b2c7c57730cf936a85e6b00c",
       "specNumber": "1.13",
-      "specPath": "apply > 1. requirements"
+      "specPath": "apply > 1. requirements",
+      "appliedHash": "d5a81171e1204bccdea14709e303af627ce76903b2c7c57730cf936a85e6b00c"
+    },
+    {
+      "specFile": "specs/cli/apply/apply.md",
+      "specHash": "04d582078b9385a68cfeba5c5eba03ed352b9f72c31c03e5f860ae58718a3184",
+      "specNumber": "1.14",
+      "specPath": "apply > 1. requirements",
+      "appliedHash": "04d582078b9385a68cfeba5c5eba03ed352b9f72c31c03e5f860ae58718a3184"
+    },
+    {
+      "specFile": "specs/cli/apply/apply.md",
+      "specHash": "9f60b92a65b97e695c2294ceb128bfa8ad43a6bac3d007b8966f6bb5215429e7",
+      "specNumber": "1.15",
+      "specPath": "apply > 1. requirements",
+      "appliedHash": "9f60b92a65b97e695c2294ceb128bfa8ad43a6bac3d007b8966f6bb5215429e7"
+    },
+    {
+      "specFile": "specs/cli/apply/apply.md",
+      "specHash": "9894ed94301f01e5509851298bb85b10f42fbe4f09089c8051c1f158219e7e2a",
+      "specNumber": "1.16",
+      "specPath": "apply > 1. requirements",
+      "appliedHash": "9894ed94301f01e5509851298bb85b10f42fbe4f09089c8051c1f158219e7e2a"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd",
       "specNumber": "2",
-      "specPath": "apply"
+      "specPath": "apply",
+      "appliedHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "ff957a40655aaa72654bb4dbf37ca2a920bedf400ac568200983d3ff398e7350",
       "specNumber": "2.1",
-      "specPath": "apply > 2. evals"
+      "specPath": "apply > 2. evals",
+      "appliedHash": "ff957a40655aaa72654bb4dbf37ca2a920bedf400ac568200983d3ff398e7350"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "184f806efd272afefeb850a969668a24d317c838f970115ebeb6068ce6f55ee7",
       "specNumber": "2.2",
-      "specPath": "apply > 2. evals"
+      "specPath": "apply > 2. evals",
+      "appliedHash": "184f806efd272afefeb850a969668a24d317c838f970115ebeb6068ce6f55ee7"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "f15658197ed3ecc21a9401342cfa712084f8dbfe61a810167253ee3ab9c3ca03",
       "specNumber": "2.3",
-      "specPath": "apply > 2. evals"
+      "specPath": "apply > 2. evals",
+      "appliedHash": "f15658197ed3ecc21a9401342cfa712084f8dbfe61a810167253ee3ab9c3ca03"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "35413b8900f6a16ed468b852589c268cb80584c7f124be482419841cddb92fec",
       "specNumber": "2.4",
-      "specPath": "apply > 2. evals"
+      "specPath": "apply > 2. evals",
+      "appliedHash": "35413b8900f6a16ed468b852589c268cb80584c7f124be482419841cddb92fec"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "fcb15a803f35f92425f710bfbe1b7f63910c86cf061e3c46606f214085046614",
       "specNumber": "2.5",
-      "specPath": "apply > 2. evals"
+      "specPath": "apply > 2. evals",
+      "appliedHash": "fcb15a803f35f92425f710bfbe1b7f63910c86cf061e3c46606f214085046614"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "3b3a6a908083a89dfdc730c13d46714a3ed11097bbc76f99d381effff29cb535",
       "specNumber": "2.6",
-      "specPath": "apply > 2. evals"
+      "specPath": "apply > 2. evals",
+      "appliedHash": "3b3a6a908083a89dfdc730c13d46714a3ed11097bbc76f99d381effff29cb535"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "ccf9603dea759c163290c7cbab9db124568a7fd0445092c47d36b5cf4f1923ff",
       "specNumber": "2.7",
-      "specPath": "apply > 2. evals"
+      "specPath": "apply > 2. evals",
+      "appliedHash": "ccf9603dea759c163290c7cbab9db124568a7fd0445092c47d36b5cf4f1923ff"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "0fc279c914fc333f24cd2d59122df0a46bf0e1dfd6b60472c54510186cc96949",
       "specNumber": "2.8",
-      "specPath": "apply > 2. evals"
+      "specPath": "apply > 2. evals",
+      "appliedHash": "0fc279c914fc333f24cd2d59122df0a46bf0e1dfd6b60472c54510186cc96949"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "d47c084906440da83c537a838c00636e8068e5b8e5e3ea6259aebd834f5d8a21",
       "specNumber": "2.9",
-      "specPath": "apply > 2. evals"
+      "specPath": "apply > 2. evals",
+      "appliedHash": "d47c084906440da83c537a838c00636e8068e5b8e5e3ea6259aebd834f5d8a21"
+    },
+    {
+      "specFile": "specs/cli/apply/apply.md",
+      "specHash": "3dedfdd4450ca9727322abc0ad81881d521ab4d2322c4242a97a2e8096747e2e",
+      "specNumber": "2.10",
+      "specPath": "apply > 2. evals",
+      "appliedHash": "3dedfdd4450ca9727322abc0ad81881d521ab4d2322c4242a97a2e8096747e2e"
+    },
+    {
+      "specFile": "specs/cli/apply/apply.md",
+      "specHash": "e01298d6741d0f0dfb9c42f12af4de8150495fa050a371b4cc9a339df58ba6c7",
+      "specNumber": "2.11",
+      "specPath": "apply > 2. evals",
+      "appliedHash": "e01298d6741d0f0dfb9c42f12af4de8150495fa050a371b4cc9a339df58ba6c7"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "55653d00bb12c795dbf17ea543cb79277db6445b38f4a85c19748b3325f646af",
       "specNumber": "3",
-      "specPath": "apply"
+      "specPath": "apply",
+      "appliedHash": "55653d00bb12c795dbf17ea543cb79277db6445b38f4a85c19748b3325f646af"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "72425d89e96acb729fc6700ab9ffbad3ad8df93fba5ba69ea94a438084b7a102",
       "specNumber": "3.1",
-      "specPath": "apply > 3. options"
+      "specPath": "apply > 3. options",
+      "appliedHash": "72425d89e96acb729fc6700ab9ffbad3ad8df93fba5ba69ea94a438084b7a102"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "5c44903fb0b4b77247c5444934a05a49a0e559129c0b65011c300d8aae412770",
       "specNumber": "3.1.1",
-      "specPath": "apply > 3. options > 3.1"
+      "specPath": "apply > 3. options > 3.1",
+      "appliedHash": "5c44903fb0b4b77247c5444934a05a49a0e559129c0b65011c300d8aae412770"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "c0624544a7e13df99cf28aa5f8eb00863c0368508e67f18f4cd33b9c79a69c0b",
       "specNumber": "3.2",
-      "specPath": "apply > 3. options"
+      "specPath": "apply > 3. options",
+      "appliedHash": "c0624544a7e13df99cf28aa5f8eb00863c0368508e67f18f4cd33b9c79a69c0b"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "2dc72839dcf9a2144db96d5fa9fe6a6fab7a3ecf2fcdbf5b2cf1dd182310f72d",
       "specNumber": "3.2.1",
-      "specPath": "apply > 3. options > 3.2"
+      "specPath": "apply > 3. options > 3.2",
+      "appliedHash": "2dc72839dcf9a2144db96d5fa9fe6a6fab7a3ecf2fcdbf5b2cf1dd182310f72d"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "3306c706e8e265cbd35d5436b46ff0054166d14784f3b6fba3300079590aeb7d",
       "specNumber": "3.3",
-      "specPath": "apply > 3. options"
+      "specPath": "apply > 3. options",
+      "appliedHash": "3306c706e8e265cbd35d5436b46ff0054166d14784f3b6fba3300079590aeb7d"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
       "specHash": "2d41d9ac3c5baadd8033cd2e238ff18eb2cef31e068edcbe059857af71efacd2",
       "specNumber": "3.3.1",
-      "specPath": "apply > 3. options > 3.3"
+      "specPath": "apply > 3. options > 3.3",
+      "appliedHash": "2d41d9ac3c5baadd8033cd2e238ff18eb2cef31e068edcbe059857af71efacd2"
     },
     {
       "specFile": "specs/cli/auth/auth.md",
       "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
       "specNumber": "1",
-      "specPath": "auth"
+      "specPath": "auth",
+      "appliedHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7"
     },
     {
       "specFile": "specs/cli/auth/auth.md",
       "specHash": "c22d64895ff20788d91ba54d10291c95963e87bc785f52c98f3f37908d34fd81",
       "specNumber": "1.1",
-      "specPath": "auth > 1. requirements"
+      "specPath": "auth > 1. requirements",
+      "appliedHash": "c22d64895ff20788d91ba54d10291c95963e87bc785f52c98f3f37908d34fd81"
     },
     {
       "specFile": "specs/cli/auth/auth.md",
       "specHash": "9bc743cfe249a920745b328097e114a8bb35082446e7f6b89c92a4605167eb8c",
       "specNumber": "1.2",
-      "specPath": "auth > 1. requirements"
+      "specPath": "auth > 1. requirements",
+      "appliedHash": "9bc743cfe249a920745b328097e114a8bb35082446e7f6b89c92a4605167eb8c"
     },
     {
       "specFile": "specs/cli/auth/auth.md",
       "specHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd",
       "specNumber": "2",
-      "specPath": "auth"
+      "specPath": "auth",
+      "appliedHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd"
     },
     {
       "specFile": "specs/cli/auth/auth.md",
       "specHash": "a4c3da59234cb61a1f5d8be2856dc98806fbde0051396fb6f6f9f9c1ddff4e5c",
       "specNumber": "2.1",
-      "specPath": "auth > 2. evals"
+      "specPath": "auth > 2. evals",
+      "appliedHash": "a4c3da59234cb61a1f5d8be2856dc98806fbde0051396fb6f6f9f9c1ddff4e5c"
     },
     {
       "specFile": "specs/cli/init/init.md",
       "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
       "specNumber": "1",
-      "specPath": "init"
+      "specPath": "init",
+      "appliedHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7"
     },
     {
       "specFile": "specs/cli/init/init.md",
       "specHash": "808cbce334e63a99d7140261921dc764f23d098f254373912f08cc925791e00d",
       "specNumber": "1.1",
-      "specPath": "init > 1. requirements"
+      "specPath": "init > 1. requirements",
+      "appliedHash": "808cbce334e63a99d7140261921dc764f23d098f254373912f08cc925791e00d"
     },
     {
       "specFile": "specs/cli/init/init.md",
       "specHash": "b51d6eb87464890334f7a6fac048b904b098d12ab3d03e632276205a9e9c37b8",
       "specNumber": "1.2",
-      "specPath": "init > 1. requirements"
+      "specPath": "init > 1. requirements",
+      "appliedHash": "b51d6eb87464890334f7a6fac048b904b098d12ab3d03e632276205a9e9c37b8"
     },
     {
       "specFile": "specs/cli/init/init.md",
       "specHash": "f90e4fe8f12453a56d6daa35e7ec26502b9e0332f1854da30cd28996cdc13341",
       "specNumber": "1.3",
-      "specPath": "init > 1. requirements"
+      "specPath": "init > 1. requirements",
+      "appliedHash": "f90e4fe8f12453a56d6daa35e7ec26502b9e0332f1854da30cd28996cdc13341"
+    },
+    {
+      "specFile": "specs/cli/init/init.md",
+      "specHash": "9bf5237eff89cf6d246c61575f29cf11be607b235f86ee507ce7d19176dfd3b2",
+      "specNumber": "1.4",
+      "specPath": "init > 1. requirements",
+      "appliedHash": "9bf5237eff89cf6d246c61575f29cf11be607b235f86ee507ce7d19176dfd3b2"
+    },
+    {
+      "specFile": "specs/cli/init/init.md",
+      "specHash": "027418c467c2ed71e5b2b08b63ed1b5f49a2e959a74ab13902b140ba3af7703f",
+      "specNumber": "1.5",
+      "specPath": "init > 1. requirements",
+      "appliedHash": "027418c467c2ed71e5b2b08b63ed1b5f49a2e959a74ab13902b140ba3af7703f"
     },
     {
       "specFile": "specs/cli/init/init.md",
       "specHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd",
       "specNumber": "2",
-      "specPath": "init"
+      "specPath": "init",
+      "appliedHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd"
     },
     {
       "specFile": "specs/cli/init/init.md",
       "specHash": "7c58a8a13ad9205bd28c922f1a5e799d3fe14386218bd84c302e4f7dd4ed3c21",
       "specNumber": "2.1",
-      "specPath": "init > 2. evals"
+      "specPath": "init > 2. evals",
+      "appliedHash": "7c58a8a13ad9205bd28c922f1a5e799d3fe14386218bd84c302e4f7dd4ed3c21"
     },
     {
       "specFile": "specs/cli/init/init.md",
-      "specHash": "2bc444e081b4123788ba9bc4a59b569f84623137460195674d2f9dc02744e602",
+      "specHash": "c91a27c4580905af4138671ae7d33d0ea28e1c8a9a0028a94bdd784b6156e34d",
       "specNumber": "2.2",
-      "specPath": "init > 2. evals"
+      "specPath": "init > 2. evals",
+      "appliedHash": "c91a27c4580905af4138671ae7d33d0ea28e1c8a9a0028a94bdd784b6156e34d"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
       "specNumber": "1",
-      "specPath": "plan"
+      "specPath": "plan",
+      "appliedHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "df4c495ce609f50f1d45331977be7ddba60775bfa7a393686932c336f371ef9f",
       "specNumber": "1.1",
-      "specPath": "plan > 1. requirements"
+      "specPath": "plan > 1. requirements",
+      "appliedHash": "df4c495ce609f50f1d45331977be7ddba60775bfa7a393686932c336f371ef9f"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "11da32f3d872f8fee1750e01c32b814c314e71ae0b985171c0f0df48658fde8e",
       "specNumber": "1.2",
-      "specPath": "plan > 1. requirements"
+      "specPath": "plan > 1. requirements",
+      "appliedHash": "11da32f3d872f8fee1750e01c32b814c314e71ae0b985171c0f0df48658fde8e"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "12f39e12061998c29c61e69d538cb63c15d226ef9f9c77124a3175365a6e9145",
       "specNumber": "1.3",
-      "specPath": "plan > 1. requirements"
+      "specPath": "plan > 1. requirements",
+      "appliedHash": "12f39e12061998c29c61e69d538cb63c15d226ef9f9c77124a3175365a6e9145"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "086db14e165d9009872817a5e9110c27f6425296298a965841ea44e4291415d2",
       "specNumber": "1.4",
-      "specPath": "plan > 1. requirements"
+      "specPath": "plan > 1. requirements",
+      "appliedHash": "086db14e165d9009872817a5e9110c27f6425296298a965841ea44e4291415d2"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "3adea45a45a64474fc196cde721ec002ff0040a6a2e96c11e2e07ecdaf4a80f8",
       "specNumber": "1.5",
-      "specPath": "plan > 1. requirements"
-    },
-    {
-      "specFile": "specs/cli/plan/plan.md",
-      "specHash": "3905d321a927c8f55261223a32cac38407c54f7510c9419be9a89094ffbd610a",
-      "specNumber": "1.6",
-      "specPath": "plan > 1. requirements"
+      "specPath": "plan > 1. requirements",
+      "appliedHash": "3adea45a45a64474fc196cde721ec002ff0040a6a2e96c11e2e07ecdaf4a80f8"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "3a4893b739d5348c21905829efd3044b50ac6c9ef7da1cc7995e0fc5425de742",
       "specNumber": "1.7",
-      "specPath": "plan > 1. requirements"
+      "specPath": "plan > 1. requirements",
+      "appliedHash": "3a4893b739d5348c21905829efd3044b50ac6c9ef7da1cc7995e0fc5425de742"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "4964cbd8d2ab2e95b973bafd3ddba19faedfd88edb7bb22da2b226fd2d4ba728",
       "specNumber": "1.8",
-      "specPath": "plan > 1. requirements"
+      "specPath": "plan > 1. requirements",
+      "appliedHash": "4964cbd8d2ab2e95b973bafd3ddba19faedfd88edb7bb22da2b226fd2d4ba728"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "0e60c2489deeb95e87c6b16d57047dffc96703645599743d4db2120bc51deabb",
       "specNumber": "1.9",
-      "specPath": "plan > 1. requirements"
+      "specPath": "plan > 1. requirements",
+      "appliedHash": "0e60c2489deeb95e87c6b16d57047dffc96703645599743d4db2120bc51deabb"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "3dee889b453da55d90f71e47c98607192420a123192cdcef3360a4b75bae495a",
       "specNumber": "1.9.1",
-      "specPath": "plan > 1. requirements > 1.9"
+      "specPath": "plan > 1. requirements > 1.9",
+      "appliedHash": "3dee889b453da55d90f71e47c98607192420a123192cdcef3360a4b75bae495a"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "2c113b2eca7b839b98a9f1f9dab7fed68e184123aaafc40471ee5aaedc4f4ec9",
       "specNumber": "1.9.2",
-      "specPath": "plan > 1. requirements > 1.9"
+      "specPath": "plan > 1. requirements > 1.9",
+      "appliedHash": "2c113b2eca7b839b98a9f1f9dab7fed68e184123aaafc40471ee5aaedc4f4ec9"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "5ddebe38089298b40b9284fd1b3ae25cb9060cd97bc155f5316e342cade16ab4",
       "specNumber": "1.9.3",
-      "specPath": "plan > 1. requirements > 1.9"
+      "specPath": "plan > 1. requirements > 1.9",
+      "appliedHash": "5ddebe38089298b40b9284fd1b3ae25cb9060cd97bc155f5316e342cade16ab4"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "8f7b3e6c47f427351a4a0383e9a37c81d056c0f5369b89b84158c72109c02fed",
       "specNumber": "1.9.4",
-      "specPath": "plan > 1. requirements > 1.9"
+      "specPath": "plan > 1. requirements > 1.9",
+      "appliedHash": "8f7b3e6c47f427351a4a0383e9a37c81d056c0f5369b89b84158c72109c02fed"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "d5fad48eec3fab8e5c110e26d6fbbc41b09c02682dbc69e878c864c993f83aef",
       "specNumber": "1.9.5",
-      "specPath": "plan > 1. requirements > 1.9"
+      "specPath": "plan > 1. requirements > 1.9",
+      "appliedHash": "d5fad48eec3fab8e5c110e26d6fbbc41b09c02682dbc69e878c864c993f83aef"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "713baebd12015f955576190b303a1befefa264fe5b5009909a57dea096bbf717",
       "specNumber": "1.9.6",
-      "specPath": "plan > 1. requirements > 1.9"
+      "specPath": "plan > 1. requirements > 1.9",
+      "appliedHash": "713baebd12015f955576190b303a1befefa264fe5b5009909a57dea096bbf717"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "01eb860dbaa6981d7e0f85d363eda4e49c740e784db23c31acc42f8a49391274",
       "specNumber": "1.9.7",
-      "specPath": "plan > 1. requirements > 1.9"
+      "specPath": "plan > 1. requirements > 1.9",
+      "appliedHash": "01eb860dbaa6981d7e0f85d363eda4e49c740e784db23c31acc42f8a49391274"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "3526150496c9d5b880235ce6431da8ffca97fc3790339af5348ab8165e81c0fa",
       "specNumber": "1.9.8",
-      "specPath": "plan > 1. requirements > 1.9"
+      "specPath": "plan > 1. requirements > 1.9",
+      "appliedHash": "3526150496c9d5b880235ce6431da8ffca97fc3790339af5348ab8165e81c0fa"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "9d011011f0bf4d2ede0e59c1d02a050a3ebbdcaceb1c984efec57fdfeb384d13",
       "specNumber": "1.9.9",
-      "specPath": "plan > 1. requirements > 1.9"
+      "specPath": "plan > 1. requirements > 1.9",
+      "appliedHash": "9d011011f0bf4d2ede0e59c1d02a050a3ebbdcaceb1c984efec57fdfeb384d13"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "1bf77cdd6cfd67d3769d25a9cf8fbd9b04887170c57c9ad3c77fd77d2e05c8c9",
       "specNumber": "1.9.10",
-      "specPath": "plan > 1. requirements > 1.9"
+      "specPath": "plan > 1. requirements > 1.9",
+      "appliedHash": "1bf77cdd6cfd67d3769d25a9cf8fbd9b04887170c57c9ad3c77fd77d2e05c8c9"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "9c650292a9300c49274a1bbf5b28c2789e1e3c96aa1617b9ac0893ad6a328dd9",
       "specNumber": "1.10",
-      "specPath": "plan > 1. requirements"
+      "specPath": "plan > 1. requirements",
+      "appliedHash": "9c650292a9300c49274a1bbf5b28c2789e1e3c96aa1617b9ac0893ad6a328dd9"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "961c4acea5c628036b6c5e33f4bcd6f59e55e1ce0e0270aae5f55cee35bf7260",
       "specNumber": "1.11",
-      "specPath": "plan > 1. requirements"
+      "specPath": "plan > 1. requirements",
+      "appliedHash": "961c4acea5c628036b6c5e33f4bcd6f59e55e1ce0e0270aae5f55cee35bf7260"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "77a05cf642f5fac1bcc7e98e1b78921d8a60a1659e79318fffcf9083ed745822",
       "specNumber": "1.12",
-      "specPath": "plan > 1. requirements"
+      "specPath": "plan > 1. requirements",
+      "appliedHash": "77a05cf642f5fac1bcc7e98e1b78921d8a60a1659e79318fffcf9083ed745822"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "eb149f5aa9537985d9af7fc59cf48476cfac422c96ba7013c872191f05e2cfda",
       "specNumber": "1.13",
-      "specPath": "plan > 1. requirements"
+      "specPath": "plan > 1. requirements",
+      "appliedHash": "eb149f5aa9537985d9af7fc59cf48476cfac422c96ba7013c872191f05e2cfda"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "60e9a8d2b5880218794ccbe8befe7ea03baca386b2b4a57ab767dcdd257bbaa3",
       "specNumber": "1.14",
-      "specPath": "plan > 1. requirements"
+      "specPath": "plan > 1. requirements",
+      "appliedHash": "60e9a8d2b5880218794ccbe8befe7ea03baca386b2b4a57ab767dcdd257bbaa3"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "834de75a7601805ea7102958022d8e28887217b308d498e9ec3316d1cd6bef58",
       "specNumber": "1.15",
-      "specPath": "plan > 1. requirements"
+      "specPath": "plan > 1. requirements",
+      "appliedHash": "834de75a7601805ea7102958022d8e28887217b308d498e9ec3316d1cd6bef58"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "d9dda478c30f4be3034157c7bc102bb806c843d211d0c0dc15e454ebb64c7d85",
       "specNumber": "1.16",
-      "specPath": "plan > 1. requirements"
+      "specPath": "plan > 1. requirements",
+      "appliedHash": "d9dda478c30f4be3034157c7bc102bb806c843d211d0c0dc15e454ebb64c7d85"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "85228c6cf415b9c4029c2e3a5131247761d66facd77dc1fd2fb3a3eac8fc4af3",
       "specNumber": "1.17",
-      "specPath": "plan > 1. requirements"
+      "specPath": "plan > 1. requirements",
+      "appliedHash": "85228c6cf415b9c4029c2e3a5131247761d66facd77dc1fd2fb3a3eac8fc4af3"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "837e7592fc064893f8578bfa96ca2f8b01332a5d10c43b9e26feb5082d54e40b",
       "specNumber": "1.18",
-      "specPath": "plan > 1. requirements"
+      "specPath": "plan > 1. requirements",
+      "appliedHash": "837e7592fc064893f8578bfa96ca2f8b01332a5d10c43b9e26feb5082d54e40b"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "3cf20a806e38dd75fddc6fb19b6acfa515925005c5413df39d818b14525febcf",
       "specNumber": "1.19",
-      "specPath": "plan > 1. requirements"
+      "specPath": "plan > 1. requirements",
+      "appliedHash": "3cf20a806e38dd75fddc6fb19b6acfa515925005c5413df39d818b14525febcf"
+    },
+    {
+      "specFile": "specs/cli/plan/plan.md",
+      "specHash": "8bee6f328634bbf6f1cf78c279bac88a17b92e928a5c524afd2616300b679afb",
+      "specNumber": "1.20",
+      "specPath": "plan > 1. requirements",
+      "appliedHash": "8bee6f328634bbf6f1cf78c279bac88a17b92e928a5c524afd2616300b679afb"
+    },
+    {
+      "specFile": "specs/cli/plan/plan.md",
+      "specHash": "f32dbe9d910f926b8b6468de13290171991860dd61a3e8827bba0d606ee31829",
+      "specNumber": "1.21",
+      "specPath": "plan > 1. requirements",
+      "appliedHash": "f32dbe9d910f926b8b6468de13290171991860dd61a3e8827bba0d606ee31829"
+    },
+    {
+      "specFile": "specs/cli/plan/plan.md",
+      "specHash": "e47a40168bd510c770a8fd30ded6257437c4df16abad270d3b49f58a2dac597d",
+      "specNumber": "1.22",
+      "specPath": "plan > 1. requirements",
+      "appliedHash": "e47a40168bd510c770a8fd30ded6257437c4df16abad270d3b49f58a2dac597d"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd",
       "specNumber": "2",
-      "specPath": "plan"
+      "specPath": "plan",
+      "appliedHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "53582ffa2f6e30f03e4e4b9c12f2744f652eb21cca3e1cd87af2dd3898c71a84",
       "specNumber": "2.1",
-      "specPath": "plan > 2. evals"
+      "specPath": "plan > 2. evals",
+      "appliedHash": "53582ffa2f6e30f03e4e4b9c12f2744f652eb21cca3e1cd87af2dd3898c71a84"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "c9dfd0bb29d5c732cdc935f869d34e616da0020f1606aaf9e0de77ad1b1a5902",
       "specNumber": "2.2",
-      "specPath": "plan > 2. evals"
+      "specPath": "plan > 2. evals",
+      "appliedHash": "c9dfd0bb29d5c732cdc935f869d34e616da0020f1606aaf9e0de77ad1b1a5902"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "b07da8d71311885b6c2499fcb9138239e90126eb12f901e1e2262a8bd8bfd7f3",
       "specNumber": "2.3",
-      "specPath": "plan > 2. evals"
+      "specPath": "plan > 2. evals",
+      "appliedHash": "b07da8d71311885b6c2499fcb9138239e90126eb12f901e1e2262a8bd8bfd7f3"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "dab3a3ad6b9e6c903e0f30eb66c40a5c74bdb6bc6b28ccd89df170feebee9a19",
       "specNumber": "2.4",
-      "specPath": "plan > 2. evals"
+      "specPath": "plan > 2. evals",
+      "appliedHash": "dab3a3ad6b9e6c903e0f30eb66c40a5c74bdb6bc6b28ccd89df170feebee9a19"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "2375e8177700fabe942467d02a31412b22cf6ec73048f0d1f3b3b62915bddaee",
       "specNumber": "2.5",
-      "specPath": "plan > 2. evals"
+      "specPath": "plan > 2. evals",
+      "appliedHash": "2375e8177700fabe942467d02a31412b22cf6ec73048f0d1f3b3b62915bddaee"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "67c7e6982c14b9db79e30b1d334ca14c28cd26a6088ba443e07694713e8e7988",
       "specNumber": "2.6",
-      "specPath": "plan > 2. evals"
+      "specPath": "plan > 2. evals",
+      "appliedHash": "67c7e6982c14b9db79e30b1d334ca14c28cd26a6088ba443e07694713e8e7988"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "f8269cb6e0c5603390d47056195b511655a77aeeb9f8c2f342b96fe7a522c798",
       "specNumber": "2.7",
-      "specPath": "plan > 2. evals"
+      "specPath": "plan > 2. evals",
+      "appliedHash": "f8269cb6e0c5603390d47056195b511655a77aeeb9f8c2f342b96fe7a522c798"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "f2b0c860cf8c09cff52bd83ebf36bb10a8c1c0354d5d097d59da5b017294e227",
       "specNumber": "2.8",
-      "specPath": "plan > 2. evals"
+      "specPath": "plan > 2. evals",
+      "appliedHash": "f2b0c860cf8c09cff52bd83ebf36bb10a8c1c0354d5d097d59da5b017294e227"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "5cacdda1ac6157202e11bdea791015091a5fc3430a45caf057ff88ce2db6a657",
       "specNumber": "2.9",
-      "specPath": "plan > 2. evals"
+      "specPath": "plan > 2. evals",
+      "appliedHash": "5cacdda1ac6157202e11bdea791015091a5fc3430a45caf057ff88ce2db6a657"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "8e51f1aaa99254a09349c77b9adb4ea59542f839a4e5761f178b3793349f4433",
       "specNumber": "2.10",
-      "specPath": "plan > 2. evals"
+      "specPath": "plan > 2. evals",
+      "appliedHash": "8e51f1aaa99254a09349c77b9adb4ea59542f839a4e5761f178b3793349f4433"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "7508aa101d0b1b78cceb7724d3cc620cd63782a0d97fa77fc6bddfe7cfb3e5de",
       "specNumber": "2.11",
-      "specPath": "plan > 2. evals"
+      "specPath": "plan > 2. evals",
+      "appliedHash": "7508aa101d0b1b78cceb7724d3cc620cd63782a0d97fa77fc6bddfe7cfb3e5de"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "4816db6282fbc1f377a0dd341026c4431c9132f89eea088b91b9559c1165ec4b",
       "specNumber": "2.12",
-      "specPath": "plan > 2. evals"
+      "specPath": "plan > 2. evals",
+      "appliedHash": "4816db6282fbc1f377a0dd341026c4431c9132f89eea088b91b9559c1165ec4b"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "54dc24c6fd0b52dd312082a6a428dd3f9636fe07480d389c26f706fdf120ed32",
       "specNumber": "2.13",
-      "specPath": "plan > 2. evals"
+      "specPath": "plan > 2. evals",
+      "appliedHash": "54dc24c6fd0b52dd312082a6a428dd3f9636fe07480d389c26f706fdf120ed32"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "0c3ffaab8b71529ed44154f243c5b7f56c446b251325be5e411ad722aec9d97f",
       "specNumber": "2.14",
-      "specPath": "plan > 2. evals"
+      "specPath": "plan > 2. evals",
+      "appliedHash": "0c3ffaab8b71529ed44154f243c5b7f56c446b251325be5e411ad722aec9d97f"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "51987eaf4e5c497f5b3ed8d08ea39df65122da3a52320e83e90048945ef76265",
       "specNumber": "2.15",
-      "specPath": "plan > 2. evals"
+      "specPath": "plan > 2. evals",
+      "appliedHash": "51987eaf4e5c497f5b3ed8d08ea39df65122da3a52320e83e90048945ef76265"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "2f7026a718dd0225630e941d5e9a63aa5faf247f5bae926b8703ed7aafa92633",
       "specNumber": "2.16",
-      "specPath": "plan > 2. evals"
+      "specPath": "plan > 2. evals",
+      "appliedHash": "2f7026a718dd0225630e941d5e9a63aa5faf247f5bae926b8703ed7aafa92633"
+    },
+    {
+      "specFile": "specs/cli/plan/plan.md",
+      "specHash": "36f3c939d96c39e4c474394907ed8622873b895a8acc044ee6a977284ce5ed6c",
+      "specNumber": "2.17",
+      "specPath": "plan > 2. evals",
+      "appliedHash": "36f3c939d96c39e4c474394907ed8622873b895a8acc044ee6a977284ce5ed6c"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "55653d00bb12c795dbf17ea543cb79277db6445b38f4a85c19748b3325f646af",
       "specNumber": "3",
-      "specPath": "plan"
+      "specPath": "plan",
+      "appliedHash": "55653d00bb12c795dbf17ea543cb79277db6445b38f4a85c19748b3325f646af"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "85b3ce9c4d0f40cc54f50a777b33f018db71fc4a350dd78c54b5a78fc9fc2ff1",
       "specNumber": "3.1",
-      "specPath": "plan > 3. options"
+      "specPath": "plan > 3. options",
+      "appliedHash": "85b3ce9c4d0f40cc54f50a777b33f018db71fc4a350dd78c54b5a78fc9fc2ff1"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "212dff3d79ac841581a0a9f04a928c6fca19aaf0bcf7f9be93cd1f2eef6fc27b",
       "specNumber": "3.1.1",
-      "specPath": "plan > 3. options > 3.1"
+      "specPath": "plan > 3. options > 3.1",
+      "appliedHash": "212dff3d79ac841581a0a9f04a928c6fca19aaf0bcf7f9be93cd1f2eef6fc27b"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "d2a076c45688d3c0e920f4987fc82a83576db740afe149f1cc0c39c93a2e907a",
       "specNumber": "3.2",
-      "specPath": "plan > 3. options"
+      "specPath": "plan > 3. options",
+      "appliedHash": "d2a076c45688d3c0e920f4987fc82a83576db740afe149f1cc0c39c93a2e907a"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "dee94b5d7d33f537d691182a1c86873322904d57184756cb9b55d5b58c88b090",
       "specNumber": "3.2.1",
-      "specPath": "plan > 3. options > 3.2"
+      "specPath": "plan > 3. options > 3.2",
+      "appliedHash": "dee94b5d7d33f537d691182a1c86873322904d57184756cb9b55d5b58c88b090"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "9c7f50602d172cd556754c59523ec89d4f30d0944ac0f9ce9b0b067f52311a72",
       "specNumber": "3.3",
-      "specPath": "plan > 3. options"
+      "specPath": "plan > 3. options",
+      "appliedHash": "9c7f50602d172cd556754c59523ec89d4f30d0944ac0f9ce9b0b067f52311a72"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
       "specHash": "2973a5a6d18ecae898c6acc39aa12fe80a88a7031d49aa140a199443e2d5a006",
       "specNumber": "3.3.1",
-      "specPath": "plan > 3. options > 3.3"
+      "specPath": "plan > 3. options > 3.3",
+      "appliedHash": "2973a5a6d18ecae898c6acc39aa12fe80a88a7031d49aa140a199443e2d5a006"
     },
     {
       "specFile": "specs/cli/scaffold/feature/feature.md",
       "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
       "specNumber": "1",
-      "specPath": "feature"
+      "specPath": "feature",
+      "appliedHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7"
     },
     {
       "specFile": "specs/cli/scaffold/feature/feature.md",
       "specHash": "2e9d28ebfb443b8c918d7cc02287dc8dd65384d4f989673277b497a796053794",
       "specNumber": "1.1",
-      "specPath": "feature > 1. requirements"
+      "specPath": "feature > 1. requirements",
+      "appliedHash": "2e9d28ebfb443b8c918d7cc02287dc8dd65384d4f989673277b497a796053794"
     },
     {
       "specFile": "specs/cli/scaffold/feature/feature.md",
       "specHash": "1c309857a418b4109d5543743ca96c00bc69f8233a46ee4fb84caba6e83cdb40",
       "specNumber": "1.2",
-      "specPath": "feature > 1. requirements"
+      "specPath": "feature > 1. requirements",
+      "appliedHash": "1c309857a418b4109d5543743ca96c00bc69f8233a46ee4fb84caba6e83cdb40"
     },
     {
       "specFile": "specs/cli/scaffold/feature/feature.md",
       "specHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd",
       "specNumber": "2",
-      "specPath": "feature"
+      "specPath": "feature",
+      "appliedHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd"
     },
     {
       "specFile": "specs/cli/scaffold/feature/feature.md",
       "specHash": "aacca8fbd2418884bdfa588066f15b2be40920c3091cfac00c3bdf5b4e50cf4b",
       "specNumber": "2.1",
-      "specPath": "feature > 2. evals"
+      "specPath": "feature > 2. evals",
+      "appliedHash": "aacca8fbd2418884bdfa588066f15b2be40920c3091cfac00c3bdf5b4e50cf4b"
     },
     {
       "specFile": "specs/cli/state/add/add.md",
       "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
       "specNumber": "1",
-      "specPath": "add"
+      "specPath": "add",
+      "appliedHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7"
     },
     {
       "specFile": "specs/cli/state/add/add.md",
-      "specHash": "a003f29c64fa655048fda4cf35b4ad811c8ba0e9dde9b9abef8847b8f66057f1",
+      "specHash": "c3beca5d1d10d49ab27802cca3a48f9028da04363e355880a78fbe540094462f",
       "specNumber": "1.1",
-      "specPath": "add > 1. requirements"
+      "specPath": "add > 1. requirements",
+      "appliedHash": "c3beca5d1d10d49ab27802cca3a48f9028da04363e355880a78fbe540094462f"
     },
     {
       "specFile": "specs/cli/state/add/add.md",
       "specHash": "42b7b6a4f8c11d82670fc7ba003d691c987bdf64d936054019413f6aabda1de9",
       "specNumber": "1.2",
-      "specPath": "add > 1. requirements"
+      "specPath": "add > 1. requirements",
+      "appliedHash": "42b7b6a4f8c11d82670fc7ba003d691c987bdf64d936054019413f6aabda1de9"
     },
     {
       "specFile": "specs/cli/state/add/add.md",
       "specHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd",
       "specNumber": "2",
-      "specPath": "add"
+      "specPath": "add",
+      "appliedHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd"
     },
     {
       "specFile": "specs/cli/state/add/add.md",
       "specHash": "205d36859a14a00ea58043acc39fc0bb6530d331f716db821df579a1c2ad4113",
       "specNumber": "2.1",
-      "specPath": "add > 2. evals"
+      "specPath": "add > 2. evals",
+      "appliedHash": "205d36859a14a00ea58043acc39fc0bb6530d331f716db821df579a1c2ad4113"
     },
     {
       "specFile": "specs/cli/state/add/add.md",
       "specHash": "47cf1b2bc5d70221969f7d3ce5dcb239958687e834d7691fef0dda90660c9f38",
       "specNumber": "2.2",
-      "specPath": "add > 2. evals"
+      "specPath": "add > 2. evals",
+      "appliedHash": "47cf1b2bc5d70221969f7d3ce5dcb239958687e834d7691fef0dda90660c9f38"
     },
     {
       "specFile": "specs/cli/state/add/add.md",
       "specHash": "4bf3e82082e4cce1c74603e0c5ae5733a1a08a4989cf26f743b43289f9417994",
       "specNumber": "2.3",
-      "specPath": "add > 2. evals"
+      "specPath": "add > 2. evals",
+      "appliedHash": "4bf3e82082e4cce1c74603e0c5ae5733a1a08a4989cf26f743b43289f9417994"
+    },
+    {
+      "specFile": "specs/cli/state/add/add.md",
+      "specHash": "6f042e1f5bd510111b5d48ea29ef32cfdd4adaee0a8a850043e9e8fed835c01c",
+      "specNumber": "2.4",
+      "specPath": "add > 2. evals",
+      "appliedHash": "6f042e1f5bd510111b5d48ea29ef32cfdd4adaee0a8a850043e9e8fed835c01c"
     },
     {
       "specFile": "specs/cli/state/add/add.md",
       "specHash": "55653d00bb12c795dbf17ea543cb79277db6445b38f4a85c19748b3325f646af",
       "specNumber": "3",
-      "specPath": "add"
+      "specPath": "add",
+      "appliedHash": "55653d00bb12c795dbf17ea543cb79277db6445b38f4a85c19748b3325f646af"
     },
     {
       "specFile": "specs/cli/state/add/add.md",
       "specHash": "f0e43c19010030dee2d7eb90e2c209c5dfd2d2ef9a20c868e954a2418202ec3e",
       "specNumber": "3.1",
-      "specPath": "add > 3. options"
+      "specPath": "add > 3. options",
+      "appliedHash": "f0e43c19010030dee2d7eb90e2c209c5dfd2d2ef9a20c868e954a2418202ec3e"
     },
     {
       "specFile": "specs/cli/state/add/add.md",
       "specHash": "c215132f00f2e2ce5148134dab334024f8a0cbb143ce2689ce1727bd4ec91a02",
       "specNumber": "3.1.1",
-      "specPath": "add > 3. options > 3.1"
+      "specPath": "add > 3. options > 3.1",
+      "appliedHash": "c215132f00f2e2ce5148134dab334024f8a0cbb143ce2689ce1727bd4ec91a02"
+    },
+    {
+      "specFile": "specs/cli/state/add/add.md",
+      "specHash": "aac4b0e9557fcc6cdaa2905be413e438bfccf6f3ecfb599492f856c07a1d18e6",
+      "specNumber": "3.2",
+      "specPath": "add > 3. options",
+      "appliedHash": "aac4b0e9557fcc6cdaa2905be413e438bfccf6f3ecfb599492f856c07a1d18e6"
+    },
+    {
+      "specFile": "specs/cli/state/add/add.md",
+      "specHash": "28d0308ccd01b7ea0f2041dbea0148f0da4a8b224ee0fa1c4bf5c16e5b304f23",
+      "specNumber": "3.2.1",
+      "specPath": "add > 3. options > 3.2",
+      "appliedHash": "28d0308ccd01b7ea0f2041dbea0148f0da4a8b224ee0fa1c4bf5c16e5b304f23"
     },
     {
       "specFile": "specs/cli/state/ls/ls.md",
       "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
       "specNumber": "1",
-      "specPath": "ls"
+      "specPath": "ls",
+      "appliedHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7"
     },
     {
       "specFile": "specs/cli/state/ls/ls.md",
       "specHash": "42ae8578811002321bf899fe488e9ad3b06b85ff4ef87a9da2d2abd4e769b635",
       "specNumber": "1.1",
-      "specPath": "ls > 1. requirements"
+      "specPath": "ls > 1. requirements",
+      "appliedHash": "42ae8578811002321bf899fe488e9ad3b06b85ff4ef87a9da2d2abd4e769b635"
     },
     {
       "specFile": "specs/cli/state/ls/ls.md",
-      "specHash": "bebef7f12a7cbd8f26f3d6a367820401eb38929176d7d64061f283cc45eff109",
+      "specHash": "4b597749da95f625e8ae64301c7d428a236464b197a8646d29fcb7758c9f1b1c",
       "specNumber": "1.2",
-      "specPath": "ls > 1. requirements"
+      "specPath": "ls > 1. requirements",
+      "appliedHash": "4b597749da95f625e8ae64301c7d428a236464b197a8646d29fcb7758c9f1b1c"
     },
     {
       "specFile": "specs/cli/state/ls/ls.md",
       "specHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd",
       "specNumber": "2",
-      "specPath": "ls"
+      "specPath": "ls",
+      "appliedHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd"
     },
     {
       "specFile": "specs/cli/state/ls/ls.md",
       "specHash": "f62bd7a6071187fabfe8b9db6f02a99f5f291ce7898201232cddc18d9adfe6e6",
       "specNumber": "2.1",
-      "specPath": "ls > 2. evals"
+      "specPath": "ls > 2. evals",
+      "appliedHash": "f62bd7a6071187fabfe8b9db6f02a99f5f291ce7898201232cddc18d9adfe6e6"
     },
     {
       "specFile": "specs/cli/state/ls/ls.md",
-      "specHash": "8456e2f6419bb2b92ab336dd3f0f82f18dc9f84357bd32c214166a488880f627",
+      "specHash": "1e21eb1001143396fd0ff50af682c980934bc0d6bb17bdd0b40289489eb9cb0f",
       "specNumber": "2.2",
-      "specPath": "ls > 2. evals"
+      "specPath": "ls > 2. evals",
+      "appliedHash": "1e21eb1001143396fd0ff50af682c980934bc0d6bb17bdd0b40289489eb9cb0f"
     },
     {
       "specFile": "specs/cli/state/ls/ls.md",
       "specHash": "55653d00bb12c795dbf17ea543cb79277db6445b38f4a85c19748b3325f646af",
       "specNumber": "3",
-      "specPath": "ls"
+      "specPath": "ls",
+      "appliedHash": "55653d00bb12c795dbf17ea543cb79277db6445b38f4a85c19748b3325f646af"
     },
     {
       "specFile": "specs/cli/state/ls/ls.md",
       "specHash": "a200250b9df7e6a5a78d467564619a2cad9996557393af0ecd0a3ad2ec1a9b48",
       "specNumber": "3.1",
-      "specPath": "ls > 3. options"
+      "specPath": "ls > 3. options",
+      "appliedHash": "a200250b9df7e6a5a78d467564619a2cad9996557393af0ecd0a3ad2ec1a9b48"
     },
     {
       "specFile": "specs/cli/state/ls/ls.md",
-      "specHash": "80c7e3a8d9073b6192b72d6cafa5d455c4b6c7dee53acb633a2440a15e3c20d7",
+      "specHash": "ba0acffd37163af00552516d6aa1d6ec6f9ffc463b6e708150af7c4ea8b69932",
       "specNumber": "3.1.1",
-      "specPath": "ls > 3. options > 3.1"
+      "specPath": "ls > 3. options > 3.1",
+      "appliedHash": "ba0acffd37163af00552516d6aa1d6ec6f9ffc463b6e708150af7c4ea8b69932"
     },
     {
       "specFile": "specs/cli/state/rm/rm.md",
       "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
       "specNumber": "1",
-      "specPath": "rm"
+      "specPath": "rm",
+      "appliedHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7"
     },
     {
       "specFile": "specs/cli/state/rm/rm.md",
       "specHash": "1ba7fb42e96b2a12e5d3e4258aec0b912fbd7f87bd6445fc9454e9193d1443f0",
       "specNumber": "1.1",
-      "specPath": "rm > 1. requirements"
+      "specPath": "rm > 1. requirements",
+      "appliedHash": "1ba7fb42e96b2a12e5d3e4258aec0b912fbd7f87bd6445fc9454e9193d1443f0"
     },
     {
       "specFile": "specs/cli/state/rm/rm.md",
       "specHash": "42b7b6a4f8c11d82670fc7ba003d691c987bdf64d936054019413f6aabda1de9",
       "specNumber": "1.2",
-      "specPath": "rm > 1. requirements"
+      "specPath": "rm > 1. requirements",
+      "appliedHash": "42b7b6a4f8c11d82670fc7ba003d691c987bdf64d936054019413f6aabda1de9"
     },
     {
       "specFile": "specs/cli/state/rm/rm.md",
       "specHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd",
       "specNumber": "2",
-      "specPath": "rm"
+      "specPath": "rm",
+      "appliedHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd"
     },
     {
       "specFile": "specs/cli/state/rm/rm.md",
       "specHash": "224e28f027b7c1ed69cf61833fc58ccb5f590e1558ec3f45dcf810877a8cf24b",
       "specNumber": "2.1",
-      "specPath": "rm > 2. evals"
+      "specPath": "rm > 2. evals",
+      "appliedHash": "224e28f027b7c1ed69cf61833fc58ccb5f590e1558ec3f45dcf810877a8cf24b"
     },
     {
       "specFile": "specs/cli/state/rm/rm.md",
       "specHash": "ec96d52472d4d9ff0eb4c12c0fdcc67afeddaabcdc826530e9bd4df851e032ac",
       "specNumber": "2.2",
-      "specPath": "rm > 2. evals"
+      "specPath": "rm > 2. evals",
+      "appliedHash": "ec96d52472d4d9ff0eb4c12c0fdcc67afeddaabcdc826530e9bd4df851e032ac"
     },
     {
       "specFile": "specs/cli/state/rm/rm.md",
       "specHash": "4bf3e82082e4cce1c74603e0c5ae5733a1a08a4989cf26f743b43289f9417994",
       "specNumber": "2.3",
-      "specPath": "rm > 2. evals"
+      "specPath": "rm > 2. evals",
+      "appliedHash": "4bf3e82082e4cce1c74603e0c5ae5733a1a08a4989cf26f743b43289f9417994"
     },
     {
       "specFile": "specs/cli/state/rm/rm.md",
       "specHash": "55653d00bb12c795dbf17ea543cb79277db6445b38f4a85c19748b3325f646af",
       "specNumber": "3",
-      "specPath": "rm"
+      "specPath": "rm",
+      "appliedHash": "55653d00bb12c795dbf17ea543cb79277db6445b38f4a85c19748b3325f646af"
     },
     {
       "specFile": "specs/cli/state/rm/rm.md",
       "specHash": "f0e43c19010030dee2d7eb90e2c209c5dfd2d2ef9a20c868e954a2418202ec3e",
       "specNumber": "3.1",
-      "specPath": "rm > 3. options"
+      "specPath": "rm > 3. options",
+      "appliedHash": "f0e43c19010030dee2d7eb90e2c209c5dfd2d2ef9a20c868e954a2418202ec3e"
     },
     {
       "specFile": "specs/cli/state/rm/rm.md",
       "specHash": "c215132f00f2e2ce5148134dab334024f8a0cbb143ce2689ce1727bd4ec91a02",
       "specNumber": "3.1.1",
-      "specPath": "rm > 3. options > 3.1"
+      "specPath": "rm > 3. options > 3.1",
+      "appliedHash": "c215132f00f2e2ce5148134dab334024f8a0cbb143ce2689ce1727bd4ec91a02"
     },
     {
       "specFile": "specs/cli/state/state.md",
       "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
       "specNumber": "1",
-      "specPath": "state"
+      "specPath": "state",
+      "appliedHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7"
     },
     {
       "specFile": "specs/cli/state/state.md",
       "specHash": "379574f1fb3ef808531f9cb145dfc211b1f72833e6298943d1fb132cd4edec51",
       "specNumber": "1.1",
-      "specPath": "state > 1. requirements"
+      "specPath": "state > 1. requirements",
+      "appliedHash": "379574f1fb3ef808531f9cb145dfc211b1f72833e6298943d1fb132cd4edec51"
     },
     {
       "specFile": "specs/cli/state/state.md",
       "specHash": "3be860efcfc0a6bb0dc64818a62e3275dfa0cbe6448564a1791857d19616d76d",
       "specNumber": "1.2",
-      "specPath": "state > 1. requirements"
+      "specPath": "state > 1. requirements",
+      "appliedHash": "3be860efcfc0a6bb0dc64818a62e3275dfa0cbe6448564a1791857d19616d76d"
     },
     {
       "specFile": "specs/cli/state/state.md",
       "specHash": "f70f8e003c72b4dac19c4214bbc99f41f36821218ad9d92744fb74a16bb87409",
       "specNumber": "1.3",
-      "specPath": "state > 1. requirements"
+      "specPath": "state > 1. requirements",
+      "appliedHash": "f70f8e003c72b4dac19c4214bbc99f41f36821218ad9d92744fb74a16bb87409"
     },
     {
       "specFile": "specs/cli/state/state.md",
       "specHash": "5f8f3f046990c77b3e5cec3913632704d1467c8d337fa097e8caf67f9be78f9e",
       "specNumber": "1.4",
-      "specPath": "state > 1. requirements"
+      "specPath": "state > 1. requirements",
+      "appliedHash": "5f8f3f046990c77b3e5cec3913632704d1467c8d337fa097e8caf67f9be78f9e"
     },
     {
       "specFile": "specs/cli/state/state.md",
       "specHash": "6622d7725463cbd38bbec80e6aa9ecc489db0e4177cc5e9e1cb5df19cf06ca7a",
       "specNumber": "1.5",
-      "specPath": "state > 1. requirements"
+      "specPath": "state > 1. requirements",
+      "appliedHash": "6622d7725463cbd38bbec80e6aa9ecc489db0e4177cc5e9e1cb5df19cf06ca7a"
+    },
+    {
+      "specFile": "specs/cli/state/state.md",
+      "specHash": "6c71976ab19d78706186077cee0f55699431307206d13bdd1e701e5dac5da4e9",
+      "specNumber": "1.6",
+      "specPath": "state > 1. requirements",
+      "appliedHash": "6c71976ab19d78706186077cee0f55699431307206d13bdd1e701e5dac5da4e9"
+    },
+    {
+      "specFile": "specs/cli/state/state.md",
+      "specHash": "0c21a11ee1cb904a71f7977047d3aecc258177477e2e7edc98d24a938f4a6825",
+      "specNumber": "1.7",
+      "specPath": "state > 1. requirements",
+      "appliedHash": "0c21a11ee1cb904a71f7977047d3aecc258177477e2e7edc98d24a938f4a6825"
     },
     {
       "specFile": "specs/cli/test/test.md",
       "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
       "specNumber": "1",
-      "specPath": "test"
+      "specPath": "test",
+      "appliedHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7"
     },
     {
       "specFile": "specs/cli/test/test.md",
       "specHash": "b720ef4339f17ac236929bd316689ddd7f59c95ff45c5a60c54e9f6a87e15682",
       "specNumber": "1.1",
-      "specPath": "test > 1. requirements"
+      "specPath": "test > 1. requirements",
+      "appliedHash": "b720ef4339f17ac236929bd316689ddd7f59c95ff45c5a60c54e9f6a87e15682"
     },
     {
       "specFile": "specs/cli/test/test.md",
       "specHash": "51cc3fb6baf212e1006eeac4721f8c6b9f282aa97ff2235493ffa5e9d472b1c7",
       "specNumber": "1.2",
-      "specPath": "test > 1. requirements"
+      "specPath": "test > 1. requirements",
+      "appliedHash": "51cc3fb6baf212e1006eeac4721f8c6b9f282aa97ff2235493ffa5e9d472b1c7"
     },
     {
       "specFile": "specs/cli/test/test.md",
       "specHash": "143aa58384f6f54862b8de2e69bc11f952b98cb9ab33615f61553216da320a16",
       "specNumber": "1.3",
-      "specPath": "test > 1. requirements"
+      "specPath": "test > 1. requirements",
+      "appliedHash": "143aa58384f6f54862b8de2e69bc11f952b98cb9ab33615f61553216da320a16"
     },
     {
       "specFile": "specs/cli/test/test.md",
       "specHash": "8509bf5c9b604f30a63de0317722414924205ad54a0afd60daedcb288425453c",
       "specNumber": "1.3.1",
-      "specPath": "test > 1. requirements > 1.3"
+      "specPath": "test > 1. requirements > 1.3",
+      "appliedHash": "8509bf5c9b604f30a63de0317722414924205ad54a0afd60daedcb288425453c"
     },
     {
       "specFile": "specs/cli/test/test.md",
       "specHash": "625d348710d48b1bc220c7f81ef0aa5470b961d6dc0b1dd5c9d2d376369801e4",
       "specNumber": "1.3.2",
-      "specPath": "test > 1. requirements > 1.3"
+      "specPath": "test > 1. requirements > 1.3",
+      "appliedHash": "625d348710d48b1bc220c7f81ef0aa5470b961d6dc0b1dd5c9d2d376369801e4"
     },
     {
       "specFile": "specs/cli/test/test.md",
       "specHash": "928bfe54fd87970f7870e24ecbd4551202a0c0cda84bc8f5023aef7f5665eab1",
       "specNumber": "1.3.3",
-      "specPath": "test > 1. requirements > 1.3"
+      "specPath": "test > 1. requirements > 1.3",
+      "appliedHash": "928bfe54fd87970f7870e24ecbd4551202a0c0cda84bc8f5023aef7f5665eab1"
     },
     {
       "specFile": "specs/cli/test/test.md",
       "specHash": "ade76e1babc9d1a554f6d5bbc956f55db5276de9ce7a5fa392e5a590801fbad2",
       "specNumber": "1.3.5",
-      "specPath": "test > 1. requirements > 1.3"
+      "specPath": "test > 1. requirements > 1.3",
+      "appliedHash": "ade76e1babc9d1a554f6d5bbc956f55db5276de9ce7a5fa392e5a590801fbad2"
     },
     {
       "specFile": "specs/cli/test/test.md",
       "specHash": "4dfc16e8160095ca01e97cbd2e3718e32d375529aaef8f99251f7f843127df3f",
       "specNumber": "1.4",
-      "specPath": "test > 1. requirements"
+      "specPath": "test > 1. requirements",
+      "appliedHash": "4dfc16e8160095ca01e97cbd2e3718e32d375529aaef8f99251f7f843127df3f"
+    },
+    {
+      "specFile": "specs/cli/test/test.md",
+      "specHash": "41403d267488ab2e119f74c41e1dee8a4843831d3b11c5e2b14cbbe40659fa35",
+      "specNumber": "1.5",
+      "specPath": "test > 1. requirements",
+      "appliedHash": "41403d267488ab2e119f74c41e1dee8a4843831d3b11c5e2b14cbbe40659fa35"
+    },
+    {
+      "specFile": "specs/cli/test/test.md",
+      "specHash": "27a02497bf16e07a70e96c40ea505916564be62ac686548d2b9c1907031f613b",
+      "specNumber": "1.6",
+      "specPath": "test > 1. requirements",
+      "appliedHash": "27a02497bf16e07a70e96c40ea505916564be62ac686548d2b9c1907031f613b"
+    },
+    {
+      "specFile": "specs/cli/test/test.md",
+      "specHash": "e65886db7bc112ce80099e24603c3e3a882343ce3353e99e6586bbccc183db64",
+      "specNumber": "1.7",
+      "specPath": "test > 1. requirements",
+      "appliedHash": "e65886db7bc112ce80099e24603c3e3a882343ce3353e99e6586bbccc183db64"
     },
     {
       "specFile": "specs/cli/test/test.md",
       "specHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd",
       "specNumber": "2",
-      "specPath": "test"
+      "specPath": "test",
+      "appliedHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd"
     },
     {
       "specFile": "specs/cli/test/test.md",
       "specHash": "3e46e07ea7518e2775247266a0125beb777e6558900f95e7a804eb58af36572a",
       "specNumber": "2.1",
-      "specPath": "test > 2. evals"
+      "specPath": "test > 2. evals",
+      "appliedHash": "3e46e07ea7518e2775247266a0125beb777e6558900f95e7a804eb58af36572a"
+    },
+    {
+      "specFile": "specs/cli/test/test.md",
+      "specHash": "6a2756d6d5fd217bf6ddce0eb067b66ff4d4bd38dea42a3c6cee9dfb5c4a23c4",
+      "specNumber": "2.2",
+      "specPath": "test > 2. evals",
+      "appliedHash": "6a2756d6d5fd217bf6ddce0eb067b66ff4d4bd38dea42a3c6cee9dfb5c4a23c4"
     },
     {
       "specFile": "specs/cli/test/test.md",
       "specHash": "55653d00bb12c795dbf17ea543cb79277db6445b38f4a85c19748b3325f646af",
       "specNumber": "3",
-      "specPath": "test"
+      "specPath": "test",
+      "appliedHash": "55653d00bb12c795dbf17ea543cb79277db6445b38f4a85c19748b3325f646af"
     },
     {
       "specFile": "specs/cli/test/test.md",
       "specHash": "f0334ca13e06ea64a4f2a9f2c9b34e23b6446646bd024d2892ecb98f4db93daa",
       "specNumber": "3.1",
-      "specPath": "test > 3. options"
+      "specPath": "test > 3. options",
+      "appliedHash": "f0334ca13e06ea64a4f2a9f2c9b34e23b6446646bd024d2892ecb98f4db93daa"
     },
     {
       "specFile": "specs/cli/test/test.md",
       "specHash": "34774e061489d9e836039fb9a76bb1ecba47845e07e98b20f0895d5b864bfa0f",
       "specNumber": "3.2",
-      "specPath": "test > 3. options"
+      "specPath": "test > 3. options",
+      "appliedHash": "34774e061489d9e836039fb9a76bb1ecba47845e07e98b20f0895d5b864bfa0f"
     },
     {
       "specFile": "specs/cli/test/test.md",
       "specHash": "656d30604e9fc85a024a31267de0742712ed09ed70de7a86c7f9acfd53fcbf1b",
       "specNumber": "3.5",
-      "specPath": "test > 3. options"
+      "specPath": "test > 3. options",
+      "appliedHash": "656d30604e9fc85a024a31267de0742712ed09ed70de7a86c7f9acfd53fcbf1b"
     },
     {
       "specFile": "specs/cli/test/test.md",
       "specHash": "ac715f13789b08ad9867c4ec164ca7293b84dbf74e37f59fe310952e824ad325",
       "specNumber": "3.6",
-      "specPath": "test > 3. options"
+      "specPath": "test > 3. options",
+      "appliedHash": "ac715f13789b08ad9867c4ec164ca7293b84dbf74e37f59fe310952e824ad325"
+    },
+    {
+      "specFile": "specs/cli/version/version.md",
+      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
+      "specNumber": "1",
+      "specPath": "version",
+      "appliedHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7"
+    },
+    {
+      "specFile": "specs/cli/version/version.md",
+      "specHash": "d6daccb115a5072bafe6f217ce4423bdc4a75a5f668d31cd5dd21334f8fe2604",
+      "specNumber": "1.1",
+      "specPath": "version > 1. requirements",
+      "appliedHash": "d6daccb115a5072bafe6f217ce4423bdc4a75a5f668d31cd5dd21334f8fe2604"
+    },
+    {
+      "specFile": "specs/cli/version/version.md",
+      "specHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd",
+      "specNumber": "2",
+      "specPath": "version",
+      "appliedHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd"
+    },
+    {
+      "specFile": "specs/cli/version/version.md",
+      "specHash": "e8676678c562e9903d6bc00d01f7756b42a3a7a16257e213729a793ebd473019",
+      "specNumber": "2.1",
+      "specPath": "version > 2. evals",
+      "appliedHash": "e8676678c562e9903d6bc00d01f7756b42a3a7a16257e213729a793ebd473019"
+    },
+    {
+      "specFile": "specs/cli/version/version.md",
+      "specHash": "55653d00bb12c795dbf17ea543cb79277db6445b38f4a85c19748b3325f646af",
+      "specNumber": "3",
+      "specPath": "version",
+      "appliedHash": "55653d00bb12c795dbf17ea543cb79277db6445b38f4a85c19748b3325f646af"
+    },
+    {
+      "specFile": "specs/cli/version/version.md",
+      "specHash": "1d5ba0d3b45d216100878c5f1c8cba32edcc0cde4e505a39a560c1f4a36ca8d6",
+      "specNumber": "3.1",
+      "specPath": "version > 3. options",
+      "appliedHash": "1d5ba0d3b45d216100878c5f1c8cba32edcc0cde4e505a39a560c1f4a36ca8d6"
     },
     {
       "specFile": "specs/config/config.md",
       "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
       "specNumber": "1",
-      "specPath": "config"
+      "specPath": "config",
+      "appliedHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7"
     },
     {
       "specFile": "specs/config/config.md",
       "specHash": "6cedd67b8c15611f0c14193060a2b6f8074ab678e9d96255c2710f624d7f0e94",
       "specNumber": "1.1",
-      "specPath": "config > 1. requirements"
+      "specPath": "config > 1. requirements",
+      "appliedHash": "6cedd67b8c15611f0c14193060a2b6f8074ab678e9d96255c2710f624d7f0e94"
     },
     {
       "specFile": "specs/config/config.md",
       "specHash": "33fa7732280d5f5f70315f61cae4d1e939e9b1c8a48411a082267621e5d950c6",
       "specNumber": "1.2",
-      "specPath": "config > 1. requirements"
+      "specPath": "config > 1. requirements",
+      "appliedHash": "33fa7732280d5f5f70315f61cae4d1e939e9b1c8a48411a082267621e5d950c6"
     },
     {
       "specFile": "specs/config/config.md",
       "specHash": "117dcd38f0fe30eed2a98ebb2a3e6345ec126d00f047c611b03859fc8a0c7ae2",
       "specNumber": "1.3",
-      "specPath": "config > 1. requirements"
+      "specPath": "config > 1. requirements",
+      "appliedHash": "117dcd38f0fe30eed2a98ebb2a3e6345ec126d00f047c611b03859fc8a0c7ae2"
     },
     {
       "specFile": "specs/config/config.md",
       "specHash": "8a3a96067537c71f2cbed3ed66c1b63a9c8fad105d1250cbe4573ca8a3097fd9",
       "specNumber": "1.4",
-      "specPath": "config > 1. requirements"
+      "specPath": "config > 1. requirements",
+      "appliedHash": "8a3a96067537c71f2cbed3ed66c1b63a9c8fad105d1250cbe4573ca8a3097fd9"
     },
     {
       "specFile": "specs/config/config.md",
       "specHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd",
       "specNumber": "2",
-      "specPath": "config"
+      "specPath": "config",
+      "appliedHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd"
     },
     {
       "specFile": "specs/config/config.md",
       "specHash": "b2a0438d58b8877c76bde385f31aad9d41e13a91ad9c34fcc69ce003adf864f7",
       "specNumber": "2.1",
-      "specPath": "config > 2. evals"
+      "specPath": "config > 2. evals",
+      "appliedHash": "b2a0438d58b8877c76bde385f31aad9d41e13a91ad9c34fcc69ce003adf864f7"
     },
     {
       "specFile": "specs/config/config.md",
       "specHash": "55653d00bb12c795dbf17ea543cb79277db6445b38f4a85c19748b3325f646af",
       "specNumber": "3",
-      "specPath": "config"
+      "specPath": "config",
+      "appliedHash": "55653d00bb12c795dbf17ea543cb79277db6445b38f4a85c19748b3325f646af"
     },
     {
       "specFile": "specs/config/config.md",
       "specHash": "6c07fa148eb3c7d1320deaf513e4f935f1c83bc6572ae3c58d7d801784b40ea0",
       "specNumber": "3.1",
-      "specPath": "config > 3. options"
+      "specPath": "config > 3. options",
+      "appliedHash": "6c07fa148eb3c7d1320deaf513e4f935f1c83bc6572ae3c58d7d801784b40ea0"
     },
     {
       "specFile": "specs/config/config.md",
       "specHash": "4bea812a7e181b0e03ca2a988c1ef25080b57497c728dc5764c2573d33908ce0",
       "specNumber": "3.2",
-      "specPath": "config > 3. options"
+      "specPath": "config > 3. options",
+      "appliedHash": "4bea812a7e181b0e03ca2a988c1ef25080b57497c728dc5764c2573d33908ce0"
     },
     {
       "specFile": "specs/config/config.md",
       "specHash": "7e96c871de6754a9a9718dad81ab69e2a7ba0c252be0c4f8be4a8e08b94e636b",
       "specNumber": "3.3",
-      "specPath": "config > 3. options"
-    },
-    {
-      "specFile": "specs/e2e.md",
-      "specHash": "a47e2592db0a699cd9df7cc5d92b1b247db3e9cd45ac00f25eb541ee6ca23489",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/e2e.md",
-      "specHash": "ae7e203f53246480c16f89a820f1bbe932e925b3d445f0369da7b2f28118e871",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/e2e.md",
-      "specHash": "83bf43812c47f2094d4059bdb1ce1214491d8a58e8f1b60fc260c3d41ceae028",
-      "specNumber": "1.2"
-    },
-    {
-      "specFile": "specs/e2e.md",
-      "specHash": "4a14ef6ce64070fc90299622523e55f950a4e8bcb20e6fe22299c7b2ac710b64",
-      "specNumber": "1.3"
-    },
-    {
-      "specFile": "specs/e2e.md",
-      "specHash": "11e9d2c7225537d6e0efbeecb87e2473f0e522743e8f99e539ddf296eef5b67f",
-      "specNumber": "1.4"
-    },
-    {
-      "specFile": "specs/e2e.md",
-      "specHash": "f5a59f8568650b19862ffaac4286b19ca9996b97adcdb81ded246a82088d4b21",
-      "specNumber": "1.5"
-    },
-    {
-      "specFile": "specs/e2e.md",
-      "specHash": "16ab907460805f820edff226e83236a21ff0dcf445934f19d11deee88d19d060",
-      "specNumber": "1.6"
-    },
-    {
-      "specFile": "specs/e2e.md",
-      "specHash": "4f23e6416cea6d39bbf81c9552e0053ce8d9363b1a14f9798e4a21cbfa0ed461",
-      "specNumber": "1.7"
-    },
-    {
-      "specFile": "specs/e2e.md",
-      "specHash": "0f4b0efaaefde39b45f62cd6824dc365ce5d9aed55c95859bb56a20bbd507beb",
-      "specNumber": "1.8"
-    },
-    {
-      "specFile": "specs/e2e.md",
-      "specHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd",
-      "specNumber": "2"
-    },
-    {
-      "specFile": "specs/e2e.md",
-      "specHash": "3a8ab602f71b7cbb8cadc95e2857db877c354dd01f547192ee42263a5d8ec96e",
-      "specNumber": "2.1"
-    },
-    {
-      "specFile": "specs/e2e.md",
-      "specHash": "8abf1cb8fa568f68a8dfd7b0025d0d35ac2c06857b36962ebcd765de0ab9615c",
-      "specNumber": "2.2"
-    },
-    {
-      "specFile": "specs/evals.md",
-      "specHash": "a47e2592db0a699cd9df7cc5d92b1b247db3e9cd45ac00f25eb541ee6ca23489",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/evals.md",
-      "specHash": "ae7e203f53246480c16f89a820f1bbe932e925b3d445f0369da7b2f28118e871",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/evals.md",
-      "specHash": "83bf43812c47f2094d4059bdb1ce1214491d8a58e8f1b60fc260c3d41ceae028",
-      "specNumber": "1.2"
-    },
-    {
-      "specFile": "specs/evals.md",
-      "specHash": "4a14ef6ce64070fc90299622523e55f950a4e8bcb20e6fe22299c7b2ac710b64",
-      "specNumber": "1.3"
-    },
-    {
-      "specFile": "specs/evals.md",
-      "specHash": "74b30422c6336d300c4feadb67fa1c2cdf703d12a143fbbcfddeab3583d09fc3",
-      "specNumber": "1.4"
-    },
-    {
-      "specFile": "specs/evals.md",
-      "specHash": "0499a4d29bffe6aa2fe1d700caba603181e1b70d8b1819a7b14618b8a9f236fa",
-      "specNumber": "1.5"
-    },
-    {
-      "specFile": "specs/evals.md",
-      "specHash": "ab7a12069893aee3e5720d1ddb788b313acb5c2be41e4797236010ba70d9f322",
-      "specNumber": "1.6"
-    },
-    {
-      "specFile": "specs/evals.md",
-      "specHash": "4f23e6416cea6d39bbf81c9552e0053ce8d9363b1a14f9798e4a21cbfa0ed461",
-      "specNumber": "1.7"
-    },
-    {
-      "specFile": "specs/evals.md",
-      "specHash": "0f4b0efaaefde39b45f62cd6824dc365ce5d9aed55c95859bb56a20bbd507beb",
-      "specNumber": "1.8"
-    },
-    {
-      "specFile": "specs/evals.md",
-      "specHash": "bcf646dfcec639628555d9f0b977bfdf13db50c47916c5f63fb668441ca3897a",
-      "specNumber": "1.9"
-    },
-    {
-      "specFile": "specs/evals.md",
-      "specHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd",
-      "specNumber": "2"
-    },
-    {
-      "specFile": "specs/evals.md",
-      "specHash": "3a8ab602f71b7cbb8cadc95e2857db877c354dd01f547192ee42263a5d8ec96e",
-      "specNumber": "2.1"
-    },
-    {
-      "specFile": "specs/evals.md",
-      "specHash": "8abf1cb8fa568f68a8dfd7b0025d0d35ac2c06857b36962ebcd765de0ab9615c",
-      "specNumber": "2.2"
-    },
-    {
-      "specFile": "specs/features/gg/generate.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/features/gg/generate.md",
-      "specHash": "377eddb70a5ae070be11de499554566d133296f9e7f595f00670ab7e0e06af08",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/features/gg/lint.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/features/gg/lint.md",
-      "specHash": "92d0ee033ed5e257d3a4195917f5aa544b4a2ff518562322979e488cab664309",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/features/gg/lint.md",
-      "specHash": "864cafd76ff13b57076f32ce2f4e0b1708934240bc8ed038a8f4fcf9b30ddb83",
-      "specNumber": "1.2"
-    },
-    {
-      "specFile": "specs/features/gg/lint.md",
-      "specHash": "12f39e12061998c29c61e69d538cb63c15d226ef9f9c77124a3175365a6e9145",
-      "specNumber": "1.3"
-    },
-    {
-      "specFile": "specs/features/gg/lint.md",
-      "specHash": "086db14e165d9009872817a5e9110c27f6425296298a965841ea44e4291415d2",
-      "specNumber": "1.4"
-    },
-    {
-      "specFile": "specs/features/gg/lint.md",
-      "specHash": "3adea45a45a64474fc196cde721ec002ff0040a6a2e96c11e2e07ecdaf4a80f8",
-      "specNumber": "1.5"
-    },
-    {
-      "specFile": "specs/features/gg/lint.md",
-      "specHash": "19ceb1ffdee0240fce9222573c0edb9ccac321e8bc74165b42f274653ed0994a",
-      "specNumber": "1.6"
-    },
-    {
-      "specFile": "specs/features/gg/lint.md",
-      "specHash": "9a292d2b2509189e9df8f55ed91a2056f3007b1db83837fd272d7152772c8070",
-      "specNumber": "2"
-    },
-    {
-      "specFile": "specs/features/gg/lint.md",
-      "specHash": "74bdd59907ce98fbfa6ef1485883047d23af5f3eec3e7f4051328e05492553f9",
-      "specNumber": "2.1"
-    },
-    {
-      "specFile": "specs/features/gg/lint.md",
-      "specHash": "bee7573e39d47531c0afc61cbdcbf60d165e58daa87c2134aab8cd72afc426eb",
-      "specNumber": "2.2"
-    },
-    {
-      "specFile": "specs/features/gg/skill.md",
-      "specHash": "90644af94bb2bd4c4ac9eeb7a8dcca6feb94a5a714e67d2444700529f3468630",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/features/gg/state.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/features/gg/state.md",
-      "specHash": "379574f1fb3ef808531f9cb145dfc211b1f72833e6298943d1fb132cd4edec51",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/features/gg/state.md",
-      "specHash": "3be860efcfc0a6bb0dc64818a62e3275dfa0cbe6448564a1791857d19616d76d",
-      "specNumber": "1.2"
-    },
-    {
-      "specFile": "specs/features/gg/state.md",
-      "specHash": "cce2a467ac747edb87853fe17cbacf90d7825f00125fa6ccf988ca73671cef94",
-      "specNumber": "2"
-    },
-    {
-      "specFile": "specs/features/gg/state.md",
-      "specHash": "54d73856e1e88870952348746a6bf0dcdf0468f68da78ed553790cd4c8eee296",
-      "specNumber": "2.1"
-    },
-    {
-      "specFile": "specs/features/gg/state.md",
-      "specHash": "c3fd61094eb91632c8d4a1d25add92e241dfdc4177a0c9c884db306898a9f3a7",
-      "specNumber": "3"
-    },
-    {
-      "specFile": "specs/features/gg/state.md",
-      "specHash": "a5b92e906549c72201d661009f3378862e967e4d599701df8defda61123e36cc",
-      "specNumber": "3.1"
-    },
-    {
-      "specFile": "specs/features/gg/state.md",
-      "specHash": "72d3aab65d49f4da59b09c9e7d4eea2d7a2b0e5c61943dd90e3bba035d7cd0a8",
-      "specNumber": "3.1.1"
-    },
-    {
-      "specFile": "specs/features/gg/state.md",
-      "specHash": "5eaddcb1c6b372c0a6b666641651a56e11a82eae68645f55d9db60ca55088433",
-      "specNumber": "3.2"
-    },
-    {
-      "specFile": "specs/features/gg/state.md",
-      "specHash": "31117cd72e59d0c8369ae450d4494756603550f8a264b1984a911ac3ba10f15e",
-      "specNumber": "3.2.1"
-    },
-    {
-      "specFile": "specs/features/gg/state.md",
-      "specHash": "040fb48a3d78a6a26c3bf0a196eb8d9426c3307dd5fbc59bba70d181862e7039",
-      "specNumber": "3.2.1"
-    },
-    {
-      "specFile": "specs/features/gg/state.md",
-      "specHash": "7f14b3786b23c5bf62a9e9ee4fe9c6cf9a7f2299fa9167cf5a82008217e2afff",
-      "specNumber": "3.2.1"
-    },
-    {
-      "specFile": "specs/features/gg/state.md",
-      "specHash": "51ed87606580b08c65fa624af07d035c472080c192a46194017c2f42018a43ee",
-      "specNumber": "3.3"
-    },
-    {
-      "specFile": "specs/features/gg/state.md",
-      "specHash": "ec3afbe9519a33613c6c49712a0b3a11f8b03c68990b6ebc406d3f830a99e2d4",
-      "specNumber": "3.3.2"
-    },
-    {
-      "specFile": "specs/features/gg/state.md",
-      "specHash": "cd0bfb524a68ca63fed3a20ab4f4bea1233d601cf3298ee8df636b7b16f541e0",
-      "specNumber": "3.3.3"
-    },
-    {
-      "specFile": "specs/generate/generate.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/generate/generate.md",
-      "specHash": "2f98c7ec88368035abd3827cc370e916c24a86286a86c69136a77b87387d141a",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/generate/generate.md",
-      "specHash": "774a79f04410fc7d55ad56382b3594b926ab844016e70325d389fa214e7af298",
-      "specNumber": "1.2"
-    },
-    {
-      "specFile": "specs/generate/generate.md",
-      "specHash": "de6bd5188fac498d3da0cd494138af8b57846fd0048614c0091e3e38ce19489e",
-      "specNumber": "1.2.1"
-    },
-    {
-      "specFile": "specs/generate/generate.md",
-      "specHash": "5ce8583166541818103915f457fc7d549f5747aad51d4aa56128a6fcf5de43fd",
-      "specNumber": "1.2.2"
-    },
-    {
-      "specFile": "specs/generate/generate.md",
-      "specHash": "27e6899c8f88eb2efeb118bc9a02f7d33347115ff7dbcfcf359040db7da5a834",
-      "specNumber": "1.2.3"
-    },
-    {
-      "specFile": "specs/generate/generate.md",
-      "specHash": "3a80f2ac14e3ad6077ff2e94b7d6936aa56587c861493479035b60ef07765886",
-      "specNumber": "1.2.4"
-    },
-    {
-      "specFile": "specs/generate/generate.md",
-      "specHash": "dbcf49f020c81ad5d92735e8de572c5c67682647d28e050a94231ea0ca119cd6",
-      "specNumber": "1.2.5"
-    },
-    {
-      "specFile": "specs/generate/generate.md",
-      "specHash": "5787d101395b9f57fa31afd02236ccdada242f780650fb42cbdc4d3baf040f6d",
-      "specNumber": "1.3"
-    },
-    {
-      "specFile": "specs/generate/generate.md",
-      "specHash": "f09a2606f84dc7a3ef51d131f44c15b5172ee2a1f70bab694d4020cb662c9724",
-      "specNumber": "1.4"
-    },
-    {
-      "specFile": "specs/generate/generate.md",
-      "specHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd",
-      "specNumber": "2"
-    },
-    {
-      "specFile": "specs/generate/generate.md",
-      "specHash": "530cc55b1590c9a693c4e97f97bf7b244c8db220b946aa7bf615d211603bf73f",
-      "specNumber": "2.1"
-    },
-    {
-      "specFile": "specs/generate/generate.md",
-      "specHash": "55653d00bb12c795dbf17ea543cb79277db6445b38f4a85c19748b3325f646af",
-      "specNumber": "3"
-    },
-    {
-      "specFile": "specs/generate/generate.md",
-      "specHash": "50ce37bb3648eb6f541b5746ac5a0020b748e2508d2cc0a2c297d20cc2dea57f",
-      "specNumber": "3.1"
-    },
-    {
-      "specFile": "specs/generate/generate.md",
-      "specHash": "c0624544a7e13df99cf28aa5f8eb00863c0368508e67f18f4cd33b9c79a69c0b",
-      "specNumber": "3.2"
-    },
-    {
-      "specFile": "specs/generate/generate.md",
-      "specHash": "2dc72839dcf9a2144db96d5fa9fe6a6fab7a3ecf2fcdbf5b2cf1dd182310f72d",
-      "specNumber": "3.2.1"
-    },
-    {
-      "specFile": "specs/gg/apply.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/gg/apply.md",
-      "specHash": "374a0012aa323df8824ec8e7b570ecb78995088dd12e54ca8e336b2df261295b",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/gg/apply.md",
-      "specHash": "3dcb703ea9e78d7122d1101f70071bda6183e46f80fa75ede8ae955d19537343",
-      "specNumber": "1.2"
-    },
-    {
-      "specFile": "specs/gg/apply.md",
-      "specHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd",
-      "specNumber": "2"
-    },
-    {
-      "specFile": "specs/gg/apply.md",
-      "specHash": "ff957a40655aaa72654bb4dbf37ca2a920bedf400ac568200983d3ff398e7350",
-      "specNumber": "2.1"
-    },
-    {
-      "specFile": "specs/gg/auth.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/gg/auth.md",
-      "specHash": "c22d64895ff20788d91ba54d10291c95963e87bc785f52c98f3f37908d34fd81",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/gg/auth.md",
-      "specHash": "9bc743cfe249a920745b328097e114a8bb35082446e7f6b89c92a4605167eb8c",
-      "specNumber": "1.2"
-    },
-    {
-      "specFile": "specs/gg/auth.md",
-      "specHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd",
-      "specNumber": "2"
-    },
-    {
-      "specFile": "specs/gg/auth.md",
-      "specHash": "a4c3da59234cb61a1f5d8be2856dc98806fbde0051396fb6f6f9f9c1ddff4e5c",
-      "specNumber": "2.1"
-    },
-    {
-      "specFile": "specs/gg/generate.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/gg/generate.md",
-      "specHash": "2f98c7ec88368035abd3827cc370e916c24a86286a86c69136a77b87387d141a",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/gg/generate.md",
-      "specHash": "774a79f04410fc7d55ad56382b3594b926ab844016e70325d389fa214e7af298",
-      "specNumber": "1.2"
-    },
-    {
-      "specFile": "specs/gg/generate.md",
-      "specHash": "312701306506c7518bb396864a984e69eb10024eb1edd7f97a2a5c8c1ba53fd2",
-      "specNumber": "2"
-    },
-    {
-      "specFile": "specs/gg/generate.md",
-      "specHash": "13b125d230691d92862402e440639d364e1883c0ed4b1d4e6ba2e0c6c556d08c",
-      "specNumber": "2.1"
-    },
-    {
-      "specFile": "specs/gg/generate.md",
-      "specHash": "34389d8dd82bd4b63b322697663d9f1b1ea1e8a4fd4f34b2f9fc5341cd835d85",
-      "specNumber": "2.2"
-    },
-    {
-      "specFile": "specs/gg/generate.md",
-      "specHash": "c43d1b58c7514c3f66a26ea594de138b3c860cbd6c00fcfd114ea408baa09c5f",
-      "specNumber": "2.2.1"
-    },
-    {
-      "specFile": "specs/gg/generate.md",
-      "specHash": "99186b8011e2a5e5bd388433a971fe72f649597f80384266600cf99e207f0a3d",
-      "specNumber": "3"
-    },
-    {
-      "specFile": "specs/gg/generate.md",
-      "specHash": "48922cd8dccaef1be3a8c2b29c33f4da3a9f81fd7e863ee2dda31fefb7b0b680",
-      "specNumber": "3.1"
-    },
-    {
-      "specFile": "specs/gg/generate.md",
-      "specHash": "dabbdb1662419695f30f2227dc7018e9a276b3cdafb7eed3fdbf062fda8587aa",
-      "specNumber": "4"
-    },
-    {
-      "specFile": "specs/gg/generate.md",
-      "specHash": "fa1efac1fcef3050b228bbb00bd7625ed005ef1c76d8cbf790aeb35941679ba8",
-      "specNumber": "4.1"
-    },
-    {
-      "specFile": "specs/gg/generate.md",
-      "specHash": "fb04c3ace245b90f241d06a022bc50c117c6b5c3a6917ec22aa0ebd151c5e04c",
-      "specNumber": "4.2"
-    },
-    {
-      "specFile": "specs/gg/generate.md",
-      "specHash": "dcfcae271480f54f5ff27e1a27d32b850d306835c6abda568927df8b66ccc2ec",
-      "specNumber": "4.3"
-    },
-    {
-      "specFile": "specs/gg/generate.md",
-      "specHash": "c0005fb7463fc9d4108d789aad420448f236d4f0a8c5cb3fc869552d2f6318c3",
-      "specNumber": "4.4"
-    },
-    {
-      "specFile": "specs/gg/generate.md",
-      "specHash": "d9036f3bff2c81d2e33249382d71f880bc222b44ecabde8befa6e88265f414f0",
-      "specNumber": "4.5"
-    },
-    {
-      "specFile": "specs/gg/generate.md",
-      "specHash": "94241454caa1ec3ff3726947db65e5dac1b1f4cc4be1e3943cc835081c3d9713",
-      "specNumber": "5"
-    },
-    {
-      "specFile": "specs/gg/generate.md",
-      "specHash": "ae7fd07bc3ec7adeb355b7a314676c89bf56d3c1321c4d0eb795ea6b5ca90fcb",
-      "specNumber": "5.1"
-    },
-    {
-      "specFile": "specs/gg/generate/generate.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/gg/generate/generate.md",
-      "specHash": "2f98c7ec88368035abd3827cc370e916c24a86286a86c69136a77b87387d141a",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/gg/generate/generate.md",
-      "specHash": "774a79f04410fc7d55ad56382b3594b926ab844016e70325d389fa214e7af298",
-      "specNumber": "1.2"
-    },
-    {
-      "specFile": "specs/gg/generate/generate.md",
-      "specHash": "de6bd5188fac498d3da0cd494138af8b57846fd0048614c0091e3e38ce19489e",
-      "specNumber": "1.2.1"
-    },
-    {
-      "specFile": "specs/gg/generate/generate.md",
-      "specHash": "5ce8583166541818103915f457fc7d549f5747aad51d4aa56128a6fcf5de43fd",
-      "specNumber": "1.2.2"
-    },
-    {
-      "specFile": "specs/gg/generate/generate.md",
-      "specHash": "27e6899c8f88eb2efeb118bc9a02f7d33347115ff7dbcfcf359040db7da5a834",
-      "specNumber": "1.2.3"
-    },
-    {
-      "specFile": "specs/gg/generate/generate.md",
-      "specHash": "3a80f2ac14e3ad6077ff2e94b7d6936aa56587c861493479035b60ef07765886",
-      "specNumber": "1.2.4"
-    },
-    {
-      "specFile": "specs/gg/generate/generate.md",
-      "specHash": "dbcf49f020c81ad5d92735e8de572c5c67682647d28e050a94231ea0ca119cd6",
-      "specNumber": "1.2.5"
-    },
-    {
-      "specFile": "specs/gg/generate/generate.md",
-      "specHash": "5787d101395b9f57fa31afd02236ccdada242f780650fb42cbdc4d3baf040f6d",
-      "specNumber": "1.3"
-    },
-    {
-      "specFile": "specs/gg/generate/generate.md",
-      "specHash": "f09a2606f84dc7a3ef51d131f44c15b5172ee2a1f70bab694d4020cb662c9724",
-      "specNumber": "1.4"
-    },
-    {
-      "specFile": "specs/gg/generate/generate.md",
-      "specHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd",
-      "specNumber": "2"
-    },
-    {
-      "specFile": "specs/gg/generate/generate.md",
-      "specHash": "530cc55b1590c9a693c4e97f97bf7b244c8db220b946aa7bf615d211603bf73f",
-      "specNumber": "2.1"
-    },
-    {
-      "specFile": "specs/gg/generate/generate.md",
-      "specHash": "55653d00bb12c795dbf17ea543cb79277db6445b38f4a85c19748b3325f646af",
-      "specNumber": "3"
-    },
-    {
-      "specFile": "specs/gg/generate/generate.md",
-      "specHash": "50ce37bb3648eb6f541b5746ac5a0020b748e2508d2cc0a2c297d20cc2dea57f",
-      "specNumber": "3.1"
-    },
-    {
-      "specFile": "specs/gg/generate/generate.md",
-      "specHash": "c0624544a7e13df99cf28aa5f8eb00863c0368508e67f18f4cd33b9c79a69c0b",
-      "specNumber": "3.2"
-    },
-    {
-      "specFile": "specs/gg/generate/generate.md",
-      "specHash": "2dc72839dcf9a2144db96d5fa9fe6a6fab7a3ecf2fcdbf5b2cf1dd182310f72d",
-      "specNumber": "3.2.1"
-    },
-    {
-      "specFile": "specs/gg/init.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/gg/init.md",
-      "specHash": "6e051b6b6c449466a457880848f30fd2459726280a9d0afd0c0b5d667992739f",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/gg/init.md",
-      "specHash": "1929b098997a021ad74d8a4a1c2adf2324bb7819ae2dc2addf8da684f24f955b",
-      "specNumber": "1.2"
-    },
-    {
-      "specFile": "specs/gg/init/init.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/gg/init/init.md",
-      "specHash": "808cbce334e63a99d7140261921dc764f23d098f254373912f08cc925791e00d",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/gg/init/init.md",
-      "specHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd",
-      "specNumber": "2"
-    },
-    {
-      "specFile": "specs/gg/init/init.md",
-      "specHash": "7c58a8a13ad9205bd28c922f1a5e799d3fe14386218bd84c302e4f7dd4ed3c21",
-      "specNumber": "2.1"
-    },
-    {
-      "specFile": "specs/gg/lint.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/gg/lint.md",
-      "specHash": "92d0ee033ed5e257d3a4195917f5aa544b4a2ff518562322979e488cab664309",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/gg/lint.md",
-      "specHash": "864cafd76ff13b57076f32ce2f4e0b1708934240bc8ed038a8f4fcf9b30ddb83",
-      "specNumber": "1.2"
-    },
-    {
-      "specFile": "specs/gg/lint.md",
-      "specHash": "12f39e12061998c29c61e69d538cb63c15d226ef9f9c77124a3175365a6e9145",
-      "specNumber": "1.3"
-    },
-    {
-      "specFile": "specs/gg/lint.md",
-      "specHash": "086db14e165d9009872817a5e9110c27f6425296298a965841ea44e4291415d2",
-      "specNumber": "1.4"
-    },
-    {
-      "specFile": "specs/gg/lint.md",
-      "specHash": "3adea45a45a64474fc196cde721ec002ff0040a6a2e96c11e2e07ecdaf4a80f8",
-      "specNumber": "1.5"
-    },
-    {
-      "specFile": "specs/gg/lint.md",
-      "specHash": "19ceb1ffdee0240fce9222573c0edb9ccac321e8bc74165b42f274653ed0994a",
-      "specNumber": "1.6"
-    },
-    {
-      "specFile": "specs/gg/lint.md",
-      "specHash": "3a4893b739d5348c21905829efd3044b50ac6c9ef7da1cc7995e0fc5425de742",
-      "specNumber": "1.7"
-    },
-    {
-      "specFile": "specs/gg/lint.md",
-      "specHash": "a741ac9a11d733feb1c4d00f239fd01d1e752a984ece44108e56572f4db8181f",
-      "specNumber": "1.8"
-    },
-    {
-      "specFile": "specs/gg/lint.md",
-      "specHash": "9a292d2b2509189e9df8f55ed91a2056f3007b1db83837fd272d7152772c8070",
-      "specNumber": "2"
-    },
-    {
-      "specFile": "specs/gg/lint.md",
-      "specHash": "74bdd59907ce98fbfa6ef1485883047d23af5f3eec3e7f4051328e05492553f9",
-      "specNumber": "2.1"
-    },
-    {
-      "specFile": "specs/gg/lint.md",
-      "specHash": "bee7573e39d47531c0afc61cbdcbf60d165e58daa87c2134aab8cd72afc426eb",
-      "specNumber": "2.2"
-    },
-    {
-      "specFile": "specs/gg/lint.md",
-      "specHash": "a0c718cd254481ad07e1cd146bc2ef2add83d1d4148f17e60f7787905855a9f3",
-      "specNumber": "3"
-    },
-    {
-      "specFile": "specs/gg/lint.md",
-      "specHash": "bee9f5b82801ef89b898ed5172fd5e04da550389742a6808848c9aa9493befed",
-      "specNumber": "3.1"
-    },
-    {
-      "specFile": "specs/gg/lint.md",
-      "specHash": "d2a076c45688d3c0e920f4987fc82a83576db740afe149f1cc0c39c93a2e907a",
-      "specNumber": "3.2"
-    },
-    {
-      "specFile": "specs/gg/lint.md",
-      "specHash": "dee94b5d7d33f537d691182a1c86873322904d57184756cb9b55d5b58c88b090",
-      "specNumber": "3.2.1"
-    },
-    {
-      "specFile": "specs/gg/lint.md",
-      "specHash": "9c7f50602d172cd556754c59523ec89d4f30d0944ac0f9ce9b0b067f52311a72",
-      "specNumber": "3.3"
-    },
-    {
-      "specFile": "specs/gg/lint.md",
-      "specHash": "7439c939ea2b1321b15dfdc4c9a0d004feba019c6b6a6934ea50e623d588b0d0",
-      "specNumber": "3.3.1"
-    },
-    {
-      "specFile": "specs/gg/lint.md",
-      "specHash": "b013e96988af447659ccdb1b24c3080de3bb6d80131f108ff2864aaafec78e45",
-      "specNumber": "4"
-    },
-    {
-      "specFile": "specs/gg/lint.md",
-      "specHash": "52258f284cd4670cb88e5fb8eb964695c6e43f6e96beb181a919d72952051578",
-      "specNumber": "4.1"
-    },
-    {
-      "specFile": "specs/gg/lint.md",
-      "specHash": "fa76f421df7cc736470748a51e476aa2fa5b8d8f4cca15721c4d7cd22a669f9b",
-      "specNumber": "4.2"
-    },
-    {
-      "specFile": "specs/gg/lint.md",
-      "specHash": "6d560b82ab02880613c4ec68a6dc81a46d89681dd4ba2d8f940fc20e7e754ab4",
-      "specNumber": "4.3"
-    },
-    {
-      "specFile": "specs/gg/lint.md",
-      "specHash": "4c95fa21a2658bba4cf1f1aa30eb51eb0fa5a67b38c2716452dcaae282898def",
-      "specNumber": "4.4"
-    },
-    {
-      "specFile": "specs/gg/lint.md",
-      "specHash": "db969e578ce71da1f33e1bddef466c51ab4d05aaa08fa9bf4e65059684a15934",
-      "specNumber": "4.5"
-    },
-    {
-      "specFile": "specs/gg/lint.md",
-      "specHash": "b5f679368f90720b89e1ee8ccf028614635264725bbb9f152323e3ebc93256c0",
-      "specNumber": "4.6"
-    },
-    {
-      "specFile": "specs/gg/lint.md",
-      "specHash": "910ba3123ab15beb496bbcd7d214ba0e04494e18e91857a5048b32dbad8164e3",
-      "specNumber": "4.7"
-    },
-    {
-      "specFile": "specs/gg/lint.md",
-      "specHash": "fab7f84a15a7b93072104273a1f55fe3b46f536aefda749b83f9c9adca2d6c11",
-      "specNumber": "4.8"
-    },
-    {
-      "specFile": "specs/gg/lint.md",
-      "specHash": "b302aaf50ba46498b439aef7881c693dbc1f1e4e1c42575526bf810d64240aa3",
-      "specNumber": "4.9"
-    },
-    {
-      "specFile": "specs/gg/lint.md",
-      "specHash": "d4e6a56d57217c9379a48bbae13205f451fb43187e3fe9ebccf4ba3c5df1057e",
-      "specNumber": "4.10"
-    },
-    {
-      "specFile": "specs/gg/lint/lint.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/gg/lint/lint.md",
-      "specHash": "92d0ee033ed5e257d3a4195917f5aa544b4a2ff518562322979e488cab664309",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/gg/lint/lint.md",
-      "specHash": "864cafd76ff13b57076f32ce2f4e0b1708934240bc8ed038a8f4fcf9b30ddb83",
-      "specNumber": "1.2"
-    },
-    {
-      "specFile": "specs/gg/lint/lint.md",
-      "specHash": "12f39e12061998c29c61e69d538cb63c15d226ef9f9c77124a3175365a6e9145",
-      "specNumber": "1.3"
-    },
-    {
-      "specFile": "specs/gg/lint/lint.md",
-      "specHash": "086db14e165d9009872817a5e9110c27f6425296298a965841ea44e4291415d2",
-      "specNumber": "1.4"
-    },
-    {
-      "specFile": "specs/gg/lint/lint.md",
-      "specHash": "3adea45a45a64474fc196cde721ec002ff0040a6a2e96c11e2e07ecdaf4a80f8",
-      "specNumber": "1.5"
-    },
-    {
-      "specFile": "specs/gg/lint/lint.md",
-      "specHash": "19ceb1ffdee0240fce9222573c0edb9ccac321e8bc74165b42f274653ed0994a",
-      "specNumber": "1.6"
-    },
-    {
-      "specFile": "specs/gg/lint/lint.md",
-      "specHash": "3a4893b739d5348c21905829efd3044b50ac6c9ef7da1cc7995e0fc5425de742",
-      "specNumber": "1.7"
-    },
-    {
-      "specFile": "specs/gg/lint/lint.md",
-      "specHash": "a741ac9a11d733feb1c4d00f239fd01d1e752a984ece44108e56572f4db8181f",
-      "specNumber": "1.8"
-    },
-    {
-      "specFile": "specs/gg/lint/lint.md",
-      "specHash": "9a292d2b2509189e9df8f55ed91a2056f3007b1db83837fd272d7152772c8070",
-      "specNumber": "2"
-    },
-    {
-      "specFile": "specs/gg/lint/lint.md",
-      "specHash": "74bdd59907ce98fbfa6ef1485883047d23af5f3eec3e7f4051328e05492553f9",
-      "specNumber": "2.1"
-    },
-    {
-      "specFile": "specs/gg/lint/lint.md",
-      "specHash": "bee7573e39d47531c0afc61cbdcbf60d165e58daa87c2134aab8cd72afc426eb",
-      "specNumber": "2.2"
-    },
-    {
-      "specFile": "specs/gg/lint/lint.md",
-      "specHash": "a0c718cd254481ad07e1cd146bc2ef2add83d1d4148f17e60f7787905855a9f3",
-      "specNumber": "3"
-    },
-    {
-      "specFile": "specs/gg/lint/lint.md",
-      "specHash": "bee9f5b82801ef89b898ed5172fd5e04da550389742a6808848c9aa9493befed",
-      "specNumber": "3.1"
-    },
-    {
-      "specFile": "specs/gg/lint/lint.md",
-      "specHash": "d2a076c45688d3c0e920f4987fc82a83576db740afe149f1cc0c39c93a2e907a",
-      "specNumber": "3.2"
-    },
-    {
-      "specFile": "specs/gg/lint/lint.md",
-      "specHash": "dee94b5d7d33f537d691182a1c86873322904d57184756cb9b55d5b58c88b090",
-      "specNumber": "3.2.1"
-    },
-    {
-      "specFile": "specs/gg/lint/lint.md",
-      "specHash": "9c7f50602d172cd556754c59523ec89d4f30d0944ac0f9ce9b0b067f52311a72",
-      "specNumber": "3.3"
-    },
-    {
-      "specFile": "specs/gg/lint/lint.md",
-      "specHash": "7439c939ea2b1321b15dfdc4c9a0d004feba019c6b6a6934ea50e623d588b0d0",
-      "specNumber": "3.3.1"
-    },
-    {
-      "specFile": "specs/gg/lint/lint.md",
-      "specHash": "b013e96988af447659ccdb1b24c3080de3bb6d80131f108ff2864aaafec78e45",
-      "specNumber": "4"
-    },
-    {
-      "specFile": "specs/gg/lint/lint.md",
-      "specHash": "52258f284cd4670cb88e5fb8eb964695c6e43f6e96beb181a919d72952051578",
-      "specNumber": "4.1"
-    },
-    {
-      "specFile": "specs/gg/lint/lint.md",
-      "specHash": "fa76f421df7cc736470748a51e476aa2fa5b8d8f4cca15721c4d7cd22a669f9b",
-      "specNumber": "4.2"
-    },
-    {
-      "specFile": "specs/gg/lint/lint.md",
-      "specHash": "6d560b82ab02880613c4ec68a6dc81a46d89681dd4ba2d8f940fc20e7e754ab4",
-      "specNumber": "4.3"
-    },
-    {
-      "specFile": "specs/gg/lint/lint.md",
-      "specHash": "4c95fa21a2658bba4cf1f1aa30eb51eb0fa5a67b38c2716452dcaae282898def",
-      "specNumber": "4.4"
-    },
-    {
-      "specFile": "specs/gg/lint/lint.md",
-      "specHash": "db969e578ce71da1f33e1bddef466c51ab4d05aaa08fa9bf4e65059684a15934",
-      "specNumber": "4.5"
-    },
-    {
-      "specFile": "specs/gg/lint/lint.md",
-      "specHash": "b5f679368f90720b89e1ee8ccf028614635264725bbb9f152323e3ebc93256c0",
-      "specNumber": "4.6"
-    },
-    {
-      "specFile": "specs/gg/lint/lint.md",
-      "specHash": "910ba3123ab15beb496bbcd7d214ba0e04494e18e91857a5048b32dbad8164e3",
-      "specNumber": "4.7"
-    },
-    {
-      "specFile": "specs/gg/lint/lint.md",
-      "specHash": "fab7f84a15a7b93072104273a1f55fe3b46f536aefda749b83f9c9adca2d6c11",
-      "specNumber": "4.8"
-    },
-    {
-      "specFile": "specs/gg/lint/lint.md",
-      "specHash": "b302aaf50ba46498b439aef7881c693dbc1f1e4e1c42575526bf810d64240aa3",
-      "specNumber": "4.9"
-    },
-    {
-      "specFile": "specs/gg/lint/lint.md",
-      "specHash": "d4e6a56d57217c9379a48bbae13205f451fb43187e3fe9ebccf4ba3c5df1057e",
-      "specNumber": "4.10"
-    },
-    {
-      "specFile": "specs/gg/scaffold.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/gg/scaffold.md",
-      "specHash": "9bae7cbc5211b44b04b94819da9b7b083129c2b52bef3bfe474cb42486a5f732",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/gg/scaffold/feature/feature.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/gg/scaffold/feature/feature.md",
-      "specHash": "830be21dea77444f1692ef5e36c5b14d35af9edb5925403ef179f3a4e4e18817",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/gg/scaffold/feature/feature.md",
-      "specHash": "1c309857a418b4109d5543743ca96c00bc69f8233a46ee4fb84caba6e83cdb40",
-      "specNumber": "1.2"
-    },
-    {
-      "specFile": "specs/gg/scaffold/feature/feature.md",
-      "specHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd",
-      "specNumber": "2"
-    },
-    {
-      "specFile": "specs/gg/scaffold/feature/feature.md",
-      "specHash": "eafc0590ea18706993de0da91035461fe20641bf9b004cae464dc4316d56793d",
-      "specNumber": "2.1"
-    },
-    {
-      "specFile": "specs/gg/skill.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/gg/skill.md",
-      "specHash": "90644af94bb2bd4c4ac9eeb7a8dcca6feb94a5a714e67d2444700529f3468630",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/gg/state.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/gg/state.md",
-      "specHash": "379574f1fb3ef808531f9cb145dfc211b1f72833e6298943d1fb132cd4edec51",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/gg/state.md",
-      "specHash": "3be860efcfc0a6bb0dc64818a62e3275dfa0cbe6448564a1791857d19616d76d",
-      "specNumber": "1.2"
-    },
-    {
-      "specFile": "specs/gg/state.md",
-      "specHash": "cce2a467ac747edb87853fe17cbacf90d7825f00125fa6ccf988ca73671cef94",
-      "specNumber": "2"
-    },
-    {
-      "specFile": "specs/gg/state.md",
-      "specHash": "54d73856e1e88870952348746a6bf0dcdf0468f68da78ed553790cd4c8eee296",
-      "specNumber": "2.1"
-    },
-    {
-      "specFile": "specs/gg/state.md",
-      "specHash": "c3fd61094eb91632c8d4a1d25add92e241dfdc4177a0c9c884db306898a9f3a7",
-      "specNumber": "3"
-    },
-    {
-      "specFile": "specs/gg/state.md",
-      "specHash": "a5b92e906549c72201d661009f3378862e967e4d599701df8defda61123e36cc",
-      "specNumber": "3.1"
-    },
-    {
-      "specFile": "specs/gg/state.md",
-      "specHash": "72d3aab65d49f4da59b09c9e7d4eea2d7a2b0e5c61943dd90e3bba035d7cd0a8",
-      "specNumber": "3.1.1"
-    },
-    {
-      "specFile": "specs/gg/state.md",
-      "specHash": "5eaddcb1c6b372c0a6b666641651a56e11a82eae68645f55d9db60ca55088433",
-      "specNumber": "3.2"
-    },
-    {
-      "specFile": "specs/gg/state.md",
-      "specHash": "51ed87606580b08c65fa624af07d035c472080c192a46194017c2f42018a43ee",
-      "specNumber": "3.3"
-    },
-    {
-      "specFile": "specs/gg/state.md",
-      "specHash": "20c1066482df4ba740c4668bea678a6653cc89f1a1c5defd3ba1c17f5f5e181d",
-      "specNumber": "3.3.1"
-    },
-    {
-      "specFile": "specs/gg/state.md",
-      "specHash": "ec3afbe9519a33613c6c49712a0b3a11f8b03c68990b6ebc406d3f830a99e2d4",
-      "specNumber": "3.3.2"
-    },
-    {
-      "specFile": "specs/gg/state.md",
-      "specHash": "cd0bfb524a68ca63fed3a20ab4f4bea1233d601cf3298ee8df636b7b16f541e0",
-      "specNumber": "3.3.3"
-    },
-    {
-      "specFile": "specs/gg/test/test.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/gg/test/test.md",
-      "specHash": "5b57e938068433fe130ad9fc0b2747c9e2633f20fc879a9f57131b068294a44a",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/gg/test/test.md",
-      "specHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd",
-      "specNumber": "2"
-    },
-    {
-      "specFile": "specs/gg/test/test.md",
-      "specHash": "75ee5eabb85bc7bec81e4f6ce73117ab743ffe09431dfed951f20e1fb6efc18e",
-      "specNumber": "2.1"
-    },
-    {
-      "specFile": "specs/gg/test/test.md",
-      "specHash": "55653d00bb12c795dbf17ea543cb79277db6445b38f4a85c19748b3325f646af",
-      "specNumber": "3"
-    },
-    {
-      "specFile": "specs/gg/test/test.md",
-      "specHash": "8d9d77418bea87be29f13f9c3817e15e56d663a8189e2711ad694c3939439cc9",
-      "specNumber": "3.1"
-    },
-    {
-      "specFile": "specs/gg/test/test.md",
-      "specHash": "8f5166826e41f0f384d1c6fc738ee4e2d38ceb84bf8bf08eacdb5d23512d1aa2",
-      "specNumber": "3.2"
-    },
-    {
-      "specFile": "specs/gg/test/test.md",
-      "specHash": "b759f5d487709b8fc3f23c839fb468b8946f649587dc3ad4d3e1c1c2b615756b",
-      "specNumber": "3.3"
+      "specPath": "config > 3. options",
+      "appliedHash": "7e96c871de6754a9a9718dad81ab69e2a7ba0c252be0c4f8be4a8e08b94e636b"
     },
     {
       "specFile": "specs/herdr-integration/herdr-integration.md",
       "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
       "specNumber": "1",
-      "specPath": "herdr-integration"
+      "specPath": "herdr-integration",
+      "appliedHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7"
     },
     {
       "specFile": "specs/herdr-integration/herdr-integration.md",
       "specHash": "65abc91cd2febba6ab93852c411dec203ba410b52839353a8ad4a00ef535b910",
       "specNumber": "1.1",
-      "specPath": "herdr-integration > 1. requirements"
+      "specPath": "herdr-integration > 1. requirements",
+      "appliedHash": "65abc91cd2febba6ab93852c411dec203ba410b52839353a8ad4a00ef535b910"
     },
     {
       "specFile": "specs/herdr-integration/herdr-integration.md",
       "specHash": "063491738d88f893d3b6aa28d24fec40ff2bdac57e08e4da933f6a7705d2d30c",
       "specNumber": "1.2",
-      "specPath": "herdr-integration > 1. requirements"
+      "specPath": "herdr-integration > 1. requirements",
+      "appliedHash": "063491738d88f893d3b6aa28d24fec40ff2bdac57e08e4da933f6a7705d2d30c"
     },
     {
       "specFile": "specs/herdr-integration/herdr-integration.md",
       "specHash": "7bd6fa756931c82e836c416c9cb44d00d588c45c7a4f51e0c71296629ad3426d",
       "specNumber": "1.3",
-      "specPath": "herdr-integration > 1. requirements"
+      "specPath": "herdr-integration > 1. requirements",
+      "appliedHash": "7bd6fa756931c82e836c416c9cb44d00d588c45c7a4f51e0c71296629ad3426d"
     },
     {
       "specFile": "specs/herdr-integration/herdr-integration.md",
       "specHash": "0767b9afcc9d73c0ed3a7e5ef002773a99e54e0f9b1aa44c6f7dd029b216e165",
       "specNumber": "1.4",
-      "specPath": "herdr-integration > 1. requirements"
+      "specPath": "herdr-integration > 1. requirements",
+      "appliedHash": "0767b9afcc9d73c0ed3a7e5ef002773a99e54e0f9b1aa44c6f7dd029b216e165"
     },
     {
       "specFile": "specs/herdr-integration/herdr-integration.md",
       "specHash": "132898234c434769e6a90ddf478e3d6776efdb0645498ea076e5f38ea3394058",
       "specNumber": "1.5",
-      "specPath": "herdr-integration > 1. requirements"
+      "specPath": "herdr-integration > 1. requirements",
+      "appliedHash": "132898234c434769e6a90ddf478e3d6776efdb0645498ea076e5f38ea3394058"
+    },
+    {
+      "specFile": "specs/herdr-integration/herdr-integration.md",
+      "specHash": "c7dfb4fbc7caaa02f514e1273fca6eec1146cf029a17fbf7880f2b81b3d2d9df",
+      "specNumber": "1.6",
+      "specPath": "herdr-integration > 1. requirements",
+      "appliedHash": "c7dfb4fbc7caaa02f514e1273fca6eec1146cf029a17fbf7880f2b81b3d2d9df"
+    },
+    {
+      "specFile": "specs/herdr-integration/herdr-integration.md",
+      "specHash": "ec429234a772c56b58dbd183c3678274524fc5fe9d1e226e0bdf01f0dfb2dea6",
+      "specNumber": "1.7",
+      "specPath": "herdr-integration > 1. requirements",
+      "appliedHash": "ec429234a772c56b58dbd183c3678274524fc5fe9d1e226e0bdf01f0dfb2dea6"
+    },
+    {
+      "specFile": "specs/herdr-integration/herdr-integration.md",
+      "specHash": "e007d8fb1a04861227e1fb23ae97327ed2edf9aafd8a71c8441ed1a7e6d51121",
+      "specNumber": "1.8",
+      "specPath": "herdr-integration > 1. requirements",
+      "appliedHash": "e007d8fb1a04861227e1fb23ae97327ed2edf9aafd8a71c8441ed1a7e6d51121"
     },
     {
       "specFile": "specs/herdr-integration/herdr-integration.md",
       "specHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd",
       "specNumber": "2",
-      "specPath": "herdr-integration"
+      "specPath": "herdr-integration",
+      "appliedHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd"
     },
     {
       "specFile": "specs/herdr-integration/herdr-integration.md",
       "specHash": "63ffdf440933cf47840f376f9e0b0846ebc430c679e67291a046502d1297a8f0",
       "specNumber": "2.1",
-      "specPath": "herdr-integration > 2. evals"
+      "specPath": "herdr-integration > 2. evals",
+      "appliedHash": "63ffdf440933cf47840f376f9e0b0846ebc430c679e67291a046502d1297a8f0"
     },
     {
       "specFile": "specs/herdr-integration/herdr-integration.md",
-      "specHash": "9e28d175319cb78ce67af64232d2f0367297829ee7f666a0b9353c1f12ba2703",
+      "specHash": "8ccfd561228a3edb4c94bd08794a1f5f316a43a97ce17f9876c8ea4cc7320801",
       "specNumber": "2.2",
-      "specPath": "herdr-integration > 2. evals"
+      "specPath": "herdr-integration > 2. evals",
+      "appliedHash": "8ccfd561228a3edb4c94bd08794a1f5f316a43a97ce17f9876c8ea4cc7320801"
     },
     {
-      "specFile": "specs/init/init.md",
+      "specFile": "specs/herdr-integration/herdr-integration.md",
+      "specHash": "b2c597905c786dbb58dce5ab81144bdac194c3377ce244cfddeb77c75284e76b",
+      "specNumber": "2.3",
+      "specPath": "herdr-integration > 2. evals",
+      "appliedHash": "b2c597905c786dbb58dce5ab81144bdac194c3377ce244cfddeb77c75284e76b"
+    },
+    {
+      "specFile": "specs/herdr-integration/herdr-integration.md",
+      "specHash": "40e96509129d09508d1ccc72067b73984533d268b892c82a55743a9be69ed3fa",
+      "specNumber": "2.4",
+      "specPath": "herdr-integration > 2. evals",
+      "appliedHash": "40e96509129d09508d1ccc72067b73984533d268b892c82a55743a9be69ed3fa"
+    },
+    {
+      "specFile": "specs/herdr-integration/herdr-integration.md",
+      "specHash": "d42d1b66435447cd02e4d51cbd5ccb13c3f7f92be9c28a2222dfcce2c63b9cb6",
+      "specNumber": "2.5",
+      "specPath": "herdr-integration > 2. evals",
+      "appliedHash": "d42d1b66435447cd02e4d51cbd5ccb13c3f7f92be9c28a2222dfcce2c63b9cb6"
+    },
+    {
+      "specFile": "specs/release/release.md",
       "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
+      "specNumber": "1",
+      "specPath": "release",
+      "appliedHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7"
     },
     {
-      "specFile": "specs/init/init.md",
-      "specHash": "808cbce334e63a99d7140261921dc764f23d098f254373912f08cc925791e00d",
-      "specNumber": "1.1"
+      "specFile": "specs/release/release.md",
+      "specHash": "c85ed2d5293e5106020fb481970b7a7eee738b16f154595398b4280ab4381092",
+      "specNumber": "1.1",
+      "specPath": "release > 1. requirements",
+      "appliedHash": "c85ed2d5293e5106020fb481970b7a7eee738b16f154595398b4280ab4381092"
     },
     {
-      "specFile": "specs/init/init.md",
-      "specHash": "e9632fce014ed22a19b8a32d20bf42191761c2fb2e700db96d6b6306ec01d214",
-      "specNumber": "1.2"
+      "specFile": "specs/release/release.md",
+      "specHash": "918559a46c331131c0dcd156c928cd4443ab28726d89b608a91847efd12fe2c4",
+      "specNumber": "1.1.1",
+      "specPath": "release > 1. requirements > 1.1",
+      "appliedHash": "918559a46c331131c0dcd156c928cd4443ab28726d89b608a91847efd12fe2c4"
     },
     {
-      "specFile": "specs/init/init.md",
-      "specHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd",
-      "specNumber": "2"
+      "specFile": "specs/release/release.md",
+      "specHash": "1a29ae29d13ed1140f8fd2f84be867da06276b6ed13b6efc96261c10c5a73395",
+      "specNumber": "1.1.2",
+      "specPath": "release > 1. requirements > 1.1",
+      "appliedHash": "1a29ae29d13ed1140f8fd2f84be867da06276b6ed13b6efc96261c10c5a73395"
     },
     {
-      "specFile": "specs/init/init.md",
-      "specHash": "7c58a8a13ad9205bd28c922f1a5e799d3fe14386218bd84c302e4f7dd4ed3c21",
-      "specNumber": "2.1"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "2f40780d29352dd4bf58a4cbe2be87e95fc18fe01b6ae7d94bb61e99cfe4a77e",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "864cafd76ff13b57076f32ce2f4e0b1708934240bc8ed038a8f4fcf9b30ddb83",
-      "specNumber": "1.2"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "12f39e12061998c29c61e69d538cb63c15d226ef9f9c77124a3175365a6e9145",
-      "specNumber": "1.3"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "086db14e165d9009872817a5e9110c27f6425296298a965841ea44e4291415d2",
-      "specNumber": "1.4"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "3adea45a45a64474fc196cde721ec002ff0040a6a2e96c11e2e07ecdaf4a80f8",
-      "specNumber": "1.5"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "19ceb1ffdee0240fce9222573c0edb9ccac321e8bc74165b42f274653ed0994a",
-      "specNumber": "1.6"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "3a4893b739d5348c21905829efd3044b50ac6c9ef7da1cc7995e0fc5425de742",
-      "specNumber": "1.7"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "a741ac9a11d733feb1c4d00f239fd01d1e752a984ece44108e56572f4db8181f",
-      "specNumber": "1.8"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "68e7c86eadaf7f8a630d1e2cdf918d5b876518923b5843c429412d87f5276851",
-      "specNumber": "1.9"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "bf85b9eda69f95afdbb131c7e6449d3fdaee27748925d17e474b33d39ab1b1ce",
-      "specNumber": "1.9.1"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "2c113b2eca7b839b98a9f1f9dab7fed68e184123aaafc40471ee5aaedc4f4ec9",
-      "specNumber": "1.9.2"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "5ddebe38089298b40b9284fd1b3ae25cb9060cd97bc155f5316e342cade16ab4",
-      "specNumber": "1.9.3"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "8f7b3e6c47f427351a4a0383e9a37c81d056c0f5369b89b84158c72109c02fed",
-      "specNumber": "1.9.4"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "d5fad48eec3fab8e5c110e26d6fbbc41b09c02682dbc69e878c864c993f83aef",
-      "specNumber": "1.9.5"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "713baebd12015f955576190b303a1befefa264fe5b5009909a57dea096bbf717",
-      "specNumber": "1.9.6"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "9a80851fb5d9a5bfd4046275cbc69ab0aa2e3e67bf4c096ec37c3288f8a97a4c",
-      "specNumber": "1.9.7"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "3526150496c9d5b880235ce6431da8ffca97fc3790339af5348ab8165e81c0fa",
-      "specNumber": "1.9.8"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "9d011011f0bf4d2ede0e59c1d02a050a3ebbdcaceb1c984efec57fdfeb384d13",
-      "specNumber": "1.9.9"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "14a721f31d87b99535ab983d899610f7f01605c4aafea51902b4361cbd465142",
-      "specNumber": "1.9.10"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "9c650292a9300c49274a1bbf5b28c2789e1e3c96aa1617b9ac0893ad6a328dd9",
-      "specNumber": "1.10"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "13a40bafeaed202e7883b04ce781b0d0a5507a49271d9303e4d6f08a886c4256",
-      "specNumber": "1.11"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "77a05cf642f5fac1bcc7e98e1b78921d8a60a1659e79318fffcf9083ed745822",
-      "specNumber": "1.12"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd",
-      "specNumber": "2"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "575675bd26d9943ac3c81e082ebd80dbe9f5552481dd199c346645ddadb8fa93",
-      "specNumber": "2.1"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "2ae6064626be492e0c43bfcba6c6be120e61bd7cea30b2ad6a92c22b83686475",
-      "specNumber": "2.2"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "b07da8d71311885b6c2499fcb9138239e90126eb12f901e1e2262a8bd8bfd7f3",
-      "specNumber": "2.3"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "f2083490eef30b50c00409c0e6cfd12388504d125b84a45cf9561c94a117d819",
-      "specNumber": "2.4"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "2375e8177700fabe942467d02a31412b22cf6ec73048f0d1f3b3b62915bddaee",
-      "specNumber": "2.5"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "67c7e6982c14b9db79e30b1d334ca14c28cd26a6088ba443e07694713e8e7988",
-      "specNumber": "2.6"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "f8269cb6e0c5603390d47056195b511655a77aeeb9f8c2f342b96fe7a522c798",
-      "specNumber": "2.7"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "98bd53df63c2f447ff94d3b2648d5e2f4fce16b6c109274abd6b190a14033304",
-      "specNumber": "2.8"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "5cacdda1ac6157202e11bdea791015091a5fc3430a45caf057ff88ce2db6a657",
-      "specNumber": "2.9"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "8e51f1aaa99254a09349c77b9adb4ea59542f839a4e5761f178b3793349f4433",
-      "specNumber": "2.10"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "0f5838a21177f64456a0f1be4586b96e018f8ee113c93c92f9c0df1a40072f6e",
-      "specNumber": "2.11"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "87e680762ffae50fa8b787f31d91db35392a2c19fc0797676c06bb7bc8a523ba",
-      "specNumber": "2.12"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "54dc24c6fd0b52dd312082a6a428dd3f9636fe07480d389c26f706fdf120ed32",
-      "specNumber": "2.13"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "55653d00bb12c795dbf17ea543cb79277db6445b38f4a85c19748b3325f646af",
-      "specNumber": "3"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "bee9f5b82801ef89b898ed5172fd5e04da550389742a6808848c9aa9493befed",
-      "specNumber": "3.1"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "d2a076c45688d3c0e920f4987fc82a83576db740afe149f1cc0c39c93a2e907a",
-      "specNumber": "3.2"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "dee94b5d7d33f537d691182a1c86873322904d57184756cb9b55d5b58c88b090",
-      "specNumber": "3.2.1"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "9c7f50602d172cd556754c59523ec89d4f30d0944ac0f9ce9b0b067f52311a72",
-      "specNumber": "3.3"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "7439c939ea2b1321b15dfdc4c9a0d004feba019c6b6a6934ea50e623d588b0d0",
-      "specNumber": "3.3.1"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "b013e96988af447659ccdb1b24c3080de3bb6d80131f108ff2864aaafec78e45",
-      "specNumber": "4"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "69d6fc5c169f7dbf9521f3cba96ae7deead9b2a594d07f4a1e99e9b479dce0b8",
-      "specNumber": "4.1"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "fa76f421df7cc736470748a51e476aa2fa5b8d8f4cca15721c4d7cd22a669f9b",
-      "specNumber": "4.2"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "6d560b82ab02880613c4ec68a6dc81a46d89681dd4ba2d8f940fc20e7e754ab4",
-      "specNumber": "4.3"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "4c95fa21a2658bba4cf1f1aa30eb51eb0fa5a67b38c2716452dcaae282898def",
-      "specNumber": "4.4"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "db969e578ce71da1f33e1bddef466c51ab4d05aaa08fa9bf4e65059684a15934",
-      "specNumber": "4.5"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "b5f679368f90720b89e1ee8ccf028614635264725bbb9f152323e3ebc93256c0",
-      "specNumber": "4.6"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "910ba3123ab15beb496bbcd7d214ba0e04494e18e91857a5048b32dbad8164e3",
-      "specNumber": "4.7"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "fab7f84a15a7b93072104273a1f55fe3b46f536aefda749b83f9c9adca2d6c11",
-      "specNumber": "4.8"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "b302aaf50ba46498b439aef7881c693dbc1f1e4e1c42575526bf810d64240aa3",
-      "specNumber": "4.9"
-    },
-    {
-      "specFile": "specs/lint/lint.md",
-      "specHash": "d4e6a56d57217c9379a48bbae13205f451fb43187e3fe9ebccf4ba3c5df1057e",
-      "specNumber": "4.10"
-    },
-    {
-      "specFile": "specs/make.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/make.md",
-      "specHash": "d2515cc5c0ba3bf8a61de64a80e3cdaa1173896715eab47ade25155f8f03d020",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/make.md",
-      "specHash": "6d9c8b34e527b539640514388d7093545f8c165a50e1c7d2856d9aea4cc7390c",
-      "specNumber": "1.2"
-    },
-    {
-      "specFile": "specs/make/build.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/make/build.md",
-      "specHash": "d2515cc5c0ba3bf8a61de64a80e3cdaa1173896715eab47ade25155f8f03d020",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/make/test.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/make/test.md",
-      "specHash": "db37d3386b1df6d6f7bc5d97e49ff5422ddefd797a060b9ea77a5422a95de751",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "df4c495ce609f50f1d45331977be7ddba60775bfa7a393686932c336f371ef9f",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "11da32f3d872f8fee1750e01c32b814c314e71ae0b985171c0f0df48658fde8e",
-      "specNumber": "1.2"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "12f39e12061998c29c61e69d538cb63c15d226ef9f9c77124a3175365a6e9145",
-      "specNumber": "1.3"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "086db14e165d9009872817a5e9110c27f6425296298a965841ea44e4291415d2",
-      "specNumber": "1.4"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "3adea45a45a64474fc196cde721ec002ff0040a6a2e96c11e2e07ecdaf4a80f8",
-      "specNumber": "1.5"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "3905d321a927c8f55261223a32cac38407c54f7510c9419be9a89094ffbd610a",
-      "specNumber": "1.6"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "3a4893b739d5348c21905829efd3044b50ac6c9ef7da1cc7995e0fc5425de742",
-      "specNumber": "1.7"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "4964cbd8d2ab2e95b973bafd3ddba19faedfd88edb7bb22da2b226fd2d4ba728",
-      "specNumber": "1.8"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "0e60c2489deeb95e87c6b16d57047dffc96703645599743d4db2120bc51deabb",
-      "specNumber": "1.9"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "3dee889b453da55d90f71e47c98607192420a123192cdcef3360a4b75bae495a",
-      "specNumber": "1.9.1"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "2c113b2eca7b839b98a9f1f9dab7fed68e184123aaafc40471ee5aaedc4f4ec9",
-      "specNumber": "1.9.2"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "5ddebe38089298b40b9284fd1b3ae25cb9060cd97bc155f5316e342cade16ab4",
-      "specNumber": "1.9.3"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "8f7b3e6c47f427351a4a0383e9a37c81d056c0f5369b89b84158c72109c02fed",
-      "specNumber": "1.9.4"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "d5fad48eec3fab8e5c110e26d6fbbc41b09c02682dbc69e878c864c993f83aef",
-      "specNumber": "1.9.5"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "713baebd12015f955576190b303a1befefa264fe5b5009909a57dea096bbf717",
-      "specNumber": "1.9.6"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "01eb860dbaa6981d7e0f85d363eda4e49c740e784db23c31acc42f8a49391274",
-      "specNumber": "1.9.7"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "3526150496c9d5b880235ce6431da8ffca97fc3790339af5348ab8165e81c0fa",
-      "specNumber": "1.9.8"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "9d011011f0bf4d2ede0e59c1d02a050a3ebbdcaceb1c984efec57fdfeb384d13",
-      "specNumber": "1.9.9"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "1bf77cdd6cfd67d3769d25a9cf8fbd9b04887170c57c9ad3c77fd77d2e05c8c9",
-      "specNumber": "1.9.10"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "9c650292a9300c49274a1bbf5b28c2789e1e3c96aa1617b9ac0893ad6a328dd9",
-      "specNumber": "1.10"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "961c4acea5c628036b6c5e33f4bcd6f59e55e1ce0e0270aae5f55cee35bf7260",
-      "specNumber": "1.11"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "77a05cf642f5fac1bcc7e98e1b78921d8a60a1659e79318fffcf9083ed745822",
-      "specNumber": "1.12"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "eb149f5aa9537985d9af7fc59cf48476cfac422c96ba7013c872191f05e2cfda",
-      "specNumber": "1.13"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "60e9a8d2b5880218794ccbe8befe7ea03baca386b2b4a57ab767dcdd257bbaa3",
-      "specNumber": "1.14"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "834de75a7601805ea7102958022d8e28887217b308d498e9ec3316d1cd6bef58",
-      "specNumber": "1.15"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "d9dda478c30f4be3034157c7bc102bb806c843d211d0c0dc15e454ebb64c7d85",
-      "specNumber": "1.16"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "85228c6cf415b9c4029c2e3a5131247761d66facd77dc1fd2fb3a3eac8fc4af3",
-      "specNumber": "1.17"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "837e7592fc064893f8578bfa96ca2f8b01332a5d10c43b9e26feb5082d54e40b",
-      "specNumber": "1.18"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "3cf20a806e38dd75fddc6fb19b6acfa515925005c5413df39d818b14525febcf",
-      "specNumber": "1.19"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd",
-      "specNumber": "2"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "53582ffa2f6e30f03e4e4b9c12f2744f652eb21cca3e1cd87af2dd3898c71a84",
-      "specNumber": "2.1"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "c9dfd0bb29d5c732cdc935f869d34e616da0020f1606aaf9e0de77ad1b1a5902",
-      "specNumber": "2.2"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "b07da8d71311885b6c2499fcb9138239e90126eb12f901e1e2262a8bd8bfd7f3",
-      "specNumber": "2.3"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "dab3a3ad6b9e6c903e0f30eb66c40a5c74bdb6bc6b28ccd89df170feebee9a19",
-      "specNumber": "2.4"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "2375e8177700fabe942467d02a31412b22cf6ec73048f0d1f3b3b62915bddaee",
-      "specNumber": "2.5"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "67c7e6982c14b9db79e30b1d334ca14c28cd26a6088ba443e07694713e8e7988",
-      "specNumber": "2.6"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "f8269cb6e0c5603390d47056195b511655a77aeeb9f8c2f342b96fe7a522c798",
-      "specNumber": "2.7"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "f2b0c860cf8c09cff52bd83ebf36bb10a8c1c0354d5d097d59da5b017294e227",
-      "specNumber": "2.8"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "5cacdda1ac6157202e11bdea791015091a5fc3430a45caf057ff88ce2db6a657",
-      "specNumber": "2.9"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "8e51f1aaa99254a09349c77b9adb4ea59542f839a4e5761f178b3793349f4433",
-      "specNumber": "2.10"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "7508aa101d0b1b78cceb7724d3cc620cd63782a0d97fa77fc6bddfe7cfb3e5de",
-      "specNumber": "2.11"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "4816db6282fbc1f377a0dd341026c4431c9132f89eea088b91b9559c1165ec4b",
-      "specNumber": "2.12"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "54dc24c6fd0b52dd312082a6a428dd3f9636fe07480d389c26f706fdf120ed32",
-      "specNumber": "2.13"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "0c3ffaab8b71529ed44154f243c5b7f56c446b251325be5e411ad722aec9d97f",
-      "specNumber": "2.14"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "51987eaf4e5c497f5b3ed8d08ea39df65122da3a52320e83e90048945ef76265",
-      "specNumber": "2.15"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "2f7026a718dd0225630e941d5e9a63aa5faf247f5bae926b8703ed7aafa92633",
-      "specNumber": "2.16"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "55653d00bb12c795dbf17ea543cb79277db6445b38f4a85c19748b3325f646af",
-      "specNumber": "3"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "bee9f5b82801ef89b898ed5172fd5e04da550389742a6808848c9aa9493befed",
-      "specNumber": "3.1"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "d2a076c45688d3c0e920f4987fc82a83576db740afe149f1cc0c39c93a2e907a",
-      "specNumber": "3.2"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "dee94b5d7d33f537d691182a1c86873322904d57184756cb9b55d5b58c88b090",
-      "specNumber": "3.2.1"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "9c7f50602d172cd556754c59523ec89d4f30d0944ac0f9ce9b0b067f52311a72",
-      "specNumber": "3.3"
-    },
-    {
-      "specFile": "specs/plan/plan.md",
-      "specHash": "2973a5a6d18ecae898c6acc39aa12fe80a88a7031d49aa140a199443e2d5a006",
-      "specNumber": "3.3.1"
-    },
-    {
-      "specFile": "specs/scaffold/feature/feature.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/scaffold/feature/feature.md",
-      "specHash": "2e9d28ebfb443b8c918d7cc02287dc8dd65384d4f989673277b497a796053794",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/scaffold/feature/feature.md",
-      "specHash": "1c309857a418b4109d5543743ca96c00bc69f8233a46ee4fb84caba6e83cdb40",
-      "specNumber": "1.2"
-    },
-    {
-      "specFile": "specs/scaffold/feature/feature.md",
-      "specHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd",
-      "specNumber": "2"
-    },
-    {
-      "specFile": "specs/scaffold/feature/feature.md",
-      "specHash": "aacca8fbd2418884bdfa588066f15b2be40920c3091cfac00c3bdf5b4e50cf4b",
-      "specNumber": "2.1"
+      "specFile": "specs/release/release.md",
+      "specHash": "3cb608e13de0e42e43adfe8cb1d54c04292136380d38fff2363bea799f31df2d",
+      "specNumber": "1.2",
+      "specPath": "release > 1. requirements",
+      "appliedHash": "3cb608e13de0e42e43adfe8cb1d54c04292136380d38fff2363bea799f31df2d"
     },
     {
       "specFile": "specs/specs.md",
       "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
       "specNumber": "1",
-      "specPath": "specs"
+      "specPath": "specs",
+      "appliedHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7"
     },
     {
       "specFile": "specs/specs.md",
       "specHash": "2a8aa5cc0f5798d910c727e8e885e9348193662dd9f56f1287f49ed9d2850002",
       "specNumber": "1.1",
-      "specPath": "specs > 1. requirements"
+      "specPath": "specs > 1. requirements",
+      "appliedHash": "2a8aa5cc0f5798d910c727e8e885e9348193662dd9f56f1287f49ed9d2850002"
     },
     {
       "specFile": "specs/specs.md",
       "specHash": "3de971020f2c5231f635aba51f60154ae39ae8f1a4841a789ce054fbe388867f",
       "specNumber": "1.2",
-      "specPath": "specs > 1. requirements"
+      "specPath": "specs > 1. requirements",
+      "appliedHash": "3de971020f2c5231f635aba51f60154ae39ae8f1a4841a789ce054fbe388867f"
     },
     {
       "specFile": "specs/specs.md",
       "specHash": "6d58babc77dbd11468de176c93ada6b3efee486ff4dd9a368da89c650950e7cf",
       "specNumber": "1.3",
-      "specPath": "specs > 1. requirements"
+      "specPath": "specs > 1. requirements",
+      "appliedHash": "6d58babc77dbd11468de176c93ada6b3efee486ff4dd9a368da89c650950e7cf"
     },
     {
       "specFile": "specs/specs.md",
       "specHash": "aa5bd766dbeea411e1c70dbaf2b777ce9157a39520b18b71c5be5fee6fff8ca6",
       "specNumber": "1.4",
-      "specPath": "specs > 1. requirements"
+      "specPath": "specs > 1. requirements",
+      "appliedHash": "aa5bd766dbeea411e1c70dbaf2b777ce9157a39520b18b71c5be5fee6fff8ca6"
     },
     {
       "specFile": "specs/specs.md",
       "specHash": "c5d0a7ec61f464423c9b8b83f560d9c37279a736c1d64d356807389adc66aa86",
       "specNumber": "1.5",
-      "specPath": "specs > 1. requirements"
+      "specPath": "specs > 1. requirements",
+      "appliedHash": "c5d0a7ec61f464423c9b8b83f560d9c37279a736c1d64d356807389adc66aa86"
     },
     {
       "specFile": "specs/specs.md",
       "specHash": "2c2cce848f67b70469a2a115103442cfba0e911e4e6eb93fae9090a2ca8ba1ad",
       "specNumber": "1.6",
-      "specPath": "specs > 1. requirements"
+      "specPath": "specs > 1. requirements",
+      "appliedHash": "2c2cce848f67b70469a2a115103442cfba0e911e4e6eb93fae9090a2ca8ba1ad"
     },
     {
       "specFile": "specs/specs.md",
       "specHash": "4e2bd16710ca47666748c37b3d6c961de3cd891665157c8cfbffa3881de352be",
       "specNumber": "1.7",
-      "specPath": "specs > 1. requirements"
+      "specPath": "specs > 1. requirements",
+      "appliedHash": "4e2bd16710ca47666748c37b3d6c961de3cd891665157c8cfbffa3881de352be"
     },
     {
       "specFile": "specs/specs.md",
       "specHash": "462263c9ab9a08646ab50d1f6f32176d3174734eeaf3206ddf21637da5536788",
       "specNumber": "1.8",
-      "specPath": "specs > 1. requirements"
+      "specPath": "specs > 1. requirements",
+      "appliedHash": "462263c9ab9a08646ab50d1f6f32176d3174734eeaf3206ddf21637da5536788"
     },
     {
       "specFile": "specs/specs.md",
       "specHash": "885a5d124e2d6982388be0fbecef88aa04bf16eb07e47a53668bdad182c57374",
       "specNumber": "1.9",
-      "specPath": "specs > 1. requirements"
+      "specPath": "specs > 1. requirements",
+      "appliedHash": "885a5d124e2d6982388be0fbecef88aa04bf16eb07e47a53668bdad182c57374"
     },
     {
       "specFile": "specs/specs.md",
       "specHash": "7b04a1fe29bfeb3df87a6d4683412ba002408acb7893098d05bbc3cdf454a0bc",
       "specNumber": "1.10",
-      "specPath": "specs > 1. requirements"
-    },
-    {
-      "specFile": "specs/specs.md",
-      "specHash": "2ca2b654d696e51d53673ab71cde2a51e8ab96e5b1828ae1cdbbb76eeb756058",
-      "specNumber": "1.11"
-    },
-    {
-      "specFile": "specs/specs.md",
-      "specHash": "2eee072a63c9178c9249208934e44671e74cf3b329f8b6f7653e5a8e6955851d",
-      "specNumber": "1.12"
-    },
-    {
-      "specFile": "specs/specs.md",
-      "specHash": "cc75cc7ae657d533d59757979fac7ea9c21ba06293daf1462b5e239efa79e12a",
-      "specNumber": "1.13"
-    },
-    {
-      "specFile": "specs/specs.md",
-      "specHash": "021ea4d73bf61224b83dfa92cea741e63cca268b1b7a8b71050e0b5a2e16a8cb",
-      "specNumber": "1.14"
-    },
-    {
-      "specFile": "specs/specs.md",
-      "specHash": "b3adeade6658199b36f3e12b5fade207ad4ca3e1bbcabc1b97baa8206f03f611",
-      "specNumber": "1.15"
-    },
-    {
-      "specFile": "specs/specs.md",
-      "specHash": "ec9f744b28af9f996bc227f391f2daa37d39bbca9d3df6e70a59ee54356e48b4",
-      "specNumber": "1.16"
-    },
-    {
-      "specFile": "specs/specs.md",
-      "specHash": "163baa57a558eced59c969e7e679fda48576aa6970629d575e7ebcd935c5da62",
-      "specNumber": "1.17"
-    },
-    {
-      "specFile": "specs/specs.md",
-      "specHash": "a31f8d8d0812c321c738418bbf63ddbdc5b6d1a9c39272108d5ce66acf0f3e87",
-      "specNumber": "1.18"
-    },
-    {
-      "specFile": "specs/specs.md",
-      "specHash": "bc21b838dce6dc70ec6217936b30185ada4e350b4d20f9f8afc82897c4d5a2e6",
-      "specNumber": "1.19"
-    },
-    {
-      "specFile": "specs/specs.md",
-      "specHash": "b5f65b65256b49789eb0221d802b8be87f484ab69248b185c43272805fee8158",
-      "specNumber": "1.20"
-    },
-    {
-      "specFile": "specs/specs.md",
-      "specHash": "6d90bb5e0494287661016a9654b3d3f90f164bad27794ffb7a3dceff81cdc8a4",
-      "specNumber": "2"
-    },
-    {
-      "specFile": "specs/specs.md",
-      "specHash": "28453c31f4aacd83b26267528abe0226ca7d2f117384801c3b6e8f13d731e170",
-      "specNumber": "2.1"
-    },
-    {
-      "specFile": "specs/specs.md",
-      "specHash": "0d5bc332438adb24b82bae85f9e5b77ec4dbd1d8717c1d31a26745831b0dadda",
-      "specNumber": "2.1.1"
-    },
-    {
-      "specFile": "specs/specs.md",
-      "specHash": "358f1929ecb35fb0caaa50bc0761d109b627819fb524ffad09ea041dc7c66da7",
-      "specNumber": "2.1.2"
-    },
-    {
-      "specFile": "specs/specs.md",
-      "specHash": "413d93a684848582cd5f29e91d9028ac123261c1a511c8b97002cc3252b47d0c",
-      "specNumber": "2.1.3"
-    },
-    {
-      "specFile": "specs/specs.md",
-      "specHash": "82c401dda35e906d11367806d9f8aebfa7fdd7efdc24c4e014680da488bd90bc",
-      "specNumber": "2.1.4"
-    },
-    {
-      "specFile": "specs/specs.md",
-      "specHash": "c52ae402d32acdd1777f8e8e0e05d2a13e1300868dc3d79ae55777b74e02ef18",
-      "specNumber": "2.1.5"
-    },
-    {
-      "specFile": "specs/specs.md",
-      "specHash": "f6cb46aa7d801cd14bbc64a11043052527174d0a8f9d5e54f8c85fcd784e50d5",
-      "specNumber": "2.1.6"
-    },
-    {
-      "specFile": "specs/state/add/add.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/state/add/add.md",
-      "specHash": "a003f29c64fa655048fda4cf35b4ad811c8ba0e9dde9b9abef8847b8f66057f1",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/state/add/add.md",
-      "specHash": "42b7b6a4f8c11d82670fc7ba003d691c987bdf64d936054019413f6aabda1de9",
-      "specNumber": "1.2"
-    },
-    {
-      "specFile": "specs/state/add/add.md",
-      "specHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd",
-      "specNumber": "2"
-    },
-    {
-      "specFile": "specs/state/add/add.md",
-      "specHash": "205d36859a14a00ea58043acc39fc0bb6530d331f716db821df579a1c2ad4113",
-      "specNumber": "2.1"
-    },
-    {
-      "specFile": "specs/state/add/add.md",
-      "specHash": "47cf1b2bc5d70221969f7d3ce5dcb239958687e834d7691fef0dda90660c9f38",
-      "specNumber": "2.2"
-    },
-    {
-      "specFile": "specs/state/add/add.md",
-      "specHash": "4bf3e82082e4cce1c74603e0c5ae5733a1a08a4989cf26f743b43289f9417994",
-      "specNumber": "2.3"
-    },
-    {
-      "specFile": "specs/state/add/add.md",
-      "specHash": "55653d00bb12c795dbf17ea543cb79277db6445b38f4a85c19748b3325f646af",
-      "specNumber": "3"
-    },
-    {
-      "specFile": "specs/state/add/add.md",
-      "specHash": "f0e43c19010030dee2d7eb90e2c209c5dfd2d2ef9a20c868e954a2418202ec3e",
-      "specNumber": "3.1"
-    },
-    {
-      "specFile": "specs/state/add/add.md",
-      "specHash": "c215132f00f2e2ce5148134dab334024f8a0cbb143ce2689ce1727bd4ec91a02",
-      "specNumber": "3.1.1"
-    },
-    {
-      "specFile": "specs/state/ls/ls.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/state/ls/ls.md",
-      "specHash": "42ae8578811002321bf899fe488e9ad3b06b85ff4ef87a9da2d2abd4e769b635",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/state/ls/ls.md",
-      "specHash": "c61f6fe81f2fdb7c3f6c96c8fa6619424a9d30dea3450fe5c6310c1bfd15fd32",
-      "specNumber": "1.2"
-    },
-    {
-      "specFile": "specs/state/ls/ls.md",
-      "specHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd",
-      "specNumber": "2"
-    },
-    {
-      "specFile": "specs/state/ls/ls.md",
-      "specHash": "f62bd7a6071187fabfe8b9db6f02a99f5f291ce7898201232cddc18d9adfe6e6",
-      "specNumber": "2.1"
-    },
-    {
-      "specFile": "specs/state/ls/ls.md",
-      "specHash": "8456e2f6419bb2b92ab336dd3f0f82f18dc9f84357bd32c214166a488880f627",
-      "specNumber": "2.2"
-    },
-    {
-      "specFile": "specs/state/ls/ls.md",
-      "specHash": "55653d00bb12c795dbf17ea543cb79277db6445b38f4a85c19748b3325f646af",
-      "specNumber": "3"
-    },
-    {
-      "specFile": "specs/state/ls/ls.md",
-      "specHash": "a200250b9df7e6a5a78d467564619a2cad9996557393af0ecd0a3ad2ec1a9b48",
-      "specNumber": "3.1"
-    },
-    {
-      "specFile": "specs/state/ls/ls.md",
-      "specHash": "80c7e3a8d9073b6192b72d6cafa5d455c4b6c7dee53acb633a2440a15e3c20d7",
-      "specNumber": "3.1.1"
-    },
-    {
-      "specFile": "specs/state/rm/rm.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/state/rm/rm.md",
-      "specHash": "1ba7fb42e96b2a12e5d3e4258aec0b912fbd7f87bd6445fc9454e9193d1443f0",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/state/rm/rm.md",
-      "specHash": "42b7b6a4f8c11d82670fc7ba003d691c987bdf64d936054019413f6aabda1de9",
-      "specNumber": "1.2"
-    },
-    {
-      "specFile": "specs/state/rm/rm.md",
-      "specHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd",
-      "specNumber": "2"
-    },
-    {
-      "specFile": "specs/state/rm/rm.md",
-      "specHash": "224e28f027b7c1ed69cf61833fc58ccb5f590e1558ec3f45dcf810877a8cf24b",
-      "specNumber": "2.1"
-    },
-    {
-      "specFile": "specs/state/rm/rm.md",
-      "specHash": "ec96d52472d4d9ff0eb4c12c0fdcc67afeddaabcdc826530e9bd4df851e032ac",
-      "specNumber": "2.2"
-    },
-    {
-      "specFile": "specs/state/rm/rm.md",
-      "specHash": "4bf3e82082e4cce1c74603e0c5ae5733a1a08a4989cf26f743b43289f9417994",
-      "specNumber": "2.3"
-    },
-    {
-      "specFile": "specs/state/rm/rm.md",
-      "specHash": "55653d00bb12c795dbf17ea543cb79277db6445b38f4a85c19748b3325f646af",
-      "specNumber": "3"
-    },
-    {
-      "specFile": "specs/state/rm/rm.md",
-      "specHash": "f0e43c19010030dee2d7eb90e2c209c5dfd2d2ef9a20c868e954a2418202ec3e",
-      "specNumber": "3.1"
-    },
-    {
-      "specFile": "specs/state/rm/rm.md",
-      "specHash": "c215132f00f2e2ce5148134dab334024f8a0cbb143ce2689ce1727bd4ec91a02",
-      "specNumber": "3.1.1"
-    },
-    {
-      "specFile": "specs/state/state.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/state/state.md",
-      "specHash": "379574f1fb3ef808531f9cb145dfc211b1f72833e6298943d1fb132cd4edec51",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/state/state.md",
-      "specHash": "3be860efcfc0a6bb0dc64818a62e3275dfa0cbe6448564a1791857d19616d76d",
-      "specNumber": "1.2"
-    },
-    {
-      "specFile": "specs/state/state.md",
-      "specHash": "f70f8e003c72b4dac19c4214bbc99f41f36821218ad9d92744fb74a16bb87409",
-      "specNumber": "1.3"
-    },
-    {
-      "specFile": "specs/state/state.md",
-      "specHash": "5f8f3f046990c77b3e5cec3913632704d1467c8d337fa097e8caf67f9be78f9e",
-      "specNumber": "1.4"
-    },
-    {
-      "specFile": "specs/state/state.md",
-      "specHash": "6622d7725463cbd38bbec80e6aa9ecc489db0e4177cc5e9e1cb5df19cf06ca7a",
-      "specNumber": "1.5"
-    },
-    {
-      "specFile": "specs/test/test.md",
-      "specHash": "c0b2fde02ba2db631cdddc0cc4c25d763c8b01f34c8b723a46e1483ba44074c7",
-      "specNumber": "1"
-    },
-    {
-      "specFile": "specs/test/test.md",
-      "specHash": "b720ef4339f17ac236929bd316689ddd7f59c95ff45c5a60c54e9f6a87e15682",
-      "specNumber": "1.1"
-    },
-    {
-      "specFile": "specs/test/test.md",
-      "specHash": "51cc3fb6baf212e1006eeac4721f8c6b9f282aa97ff2235493ffa5e9d472b1c7",
-      "specNumber": "1.2"
-    },
-    {
-      "specFile": "specs/test/test.md",
-      "specHash": "8eaa8217242727977920993400f47bbb9f6ea5cba085e37666c3a9f69403fddd",
-      "specNumber": "2"
-    },
-    {
-      "specFile": "specs/test/test.md",
-      "specHash": "3e46e07ea7518e2775247266a0125beb777e6558900f95e7a804eb58af36572a",
-      "specNumber": "2.1"
-    },
-    {
-      "specFile": "specs/test/test.md",
-      "specHash": "55653d00bb12c795dbf17ea543cb79277db6445b38f4a85c19748b3325f646af",
-      "specNumber": "3"
-    },
-    {
-      "specFile": "specs/test/test.md",
-      "specHash": "f0334ca13e06ea64a4f2a9f2c9b34e23b6446646bd024d2892ecb98f4db93daa",
-      "specNumber": "3.1"
-    },
-    {
-      "specFile": "specs/test/test.md",
-      "specHash": "34774e061489d9e836039fb9a76bb1ecba47845e07e98b20f0895d5b864bfa0f",
-      "specNumber": "3.2"
-    },
-    {
-      "specFile": "specs/test/test.md",
-      "specHash": "00d1a85b4269f3175e6c0e80437c9a1f2781b7042f820bbe5c43c5c7d5c6a0b9",
-      "specNumber": "3.3"
+      "specPath": "specs > 1. requirements",
+      "appliedHash": "7b04a1fe29bfeb3df87a6d4683412ba002408acb7893098d05bbc3cdf454a0bc"
     }
   ]
 }

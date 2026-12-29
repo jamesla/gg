@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { sink, tempDir } from "../../tests/unit/helpers";
 import type { Ran, Run } from "./run";
-import { BddProgress, EvalsProgress, evalsResult, lineFeed, remove, report, type Spec, specOf, specUnitTests, test, unitResult } from "./test";
+import { BddProgress, EvalsProgress, evalsResult, lineFeed, remove, report, type Spec, specOf, specUnitTests, STUBBED_WARNING, test, unitResult, unmarked } from "./test";
 import { readFileSync } from "node:fs";
 
 const ok = (stdout: string, stderr = ""): Ran => ({ code: 0, stdout, stderr });
@@ -23,8 +23,8 @@ unit("unitResult counts bun test's passes and failures and names each failure", 
 
 unit("evalsResult reads the eval harness's table", () => {
   const stdout = "2.1 failed  before the table\nEVAL  RESULT  DESCRIPTION\n2.1   failed  verifies a\n2.2   passed  verifies b\n";
-  expect(evalsResult(ok(stdout))).toEqual({ suite: "evals", passed: 1, failed: 1, failures: ["2.1 verifies a"] });
-  expect(evalsResult(ok("no table"))).toEqual({ suite: "evals", passed: 0, failed: 0, failures: [] });
+  expect(evalsResult(ok(stdout))).toEqual({ suite: "evals", passed: 1, failed: 1, failures: ["2.1 verifies a"], stubbed: [] });
+  expect(evalsResult(ok("no table"))).toEqual({ suite: "evals", passed: 0, failed: 0, failures: [], stubbed: [] });
   const why = { code: 1, stdout: "EVAL  RESULT  DESCRIPTION\n2.1  failed  a\n2.2  failed  b\n2.3  failed  c", stderr: "2.1: it broke\nat x\n2.2: \n" };
   expect(evalsResult(why).failures).toEqual(["2.1 a\n    why: it broke", "2.2 b", "2.3 c"]);
 });
@@ -69,7 +69,7 @@ unit("BddProgress shows how many features run, then each feature as its scenario
   }
   followed.end();
   expect(said).toEqual(["running 2 features", "b.feature failed (1.5s)", "a.feature failed (1.5s)"]);
-  expect(followed.result).toEqual({ suite: "bdd", passed: 2, failed: 2, failures: ["b.feature: fails", "a.feature: undefined"] });
+  expect(followed.result).toEqual({ suite: "bdd", passed: 2, failed: 2, failures: ["b.feature: fails", "a.feature: undefined"], stubbed: [] });
 });
 
 unit("BddProgress shows a feature whose scenarios all pass as passed, and that no feature ran when cucumber never started", () => {
@@ -103,6 +103,42 @@ unit("EvalsProgress shows how many evals run, then each eval as its row comes", 
   ["EVAL  RESULT  DESCRIPTION", "1.1  passed  a"].forEach((line) => other.line(line));
   other.end();
   expect(unplanned).toEqual(["1.1 a passed (1.5s)", "running 1 evals"]);
+});
+
+// spec: cli-test-test-1.5, cli-test-test-1.6
+unit("an eval marked stubbed ends its description with # stubbed, which gg test leaves out", () => {
+  expect(unmarked("verifies a # stubbed")).toEqual({ description: "verifies a", stubbed: true });
+  expect(unmarked("verifies a")).toEqual({ description: "verifies a", stubbed: false });
+  const stdout = "EVAL  RESULT  DESCRIPTION\n1.1   passed  verifies a # stubbed\n2.1   failed  verifies b # stubbed\n2.2   passed  verifies c\n";
+  expect(evalsResult(ok(stdout))).toEqual({ suite: "evals", passed: 2, failed: 1, failures: ["2.1 verifies b"], stubbed: ["1.1 verifies a", "2.1 verifies b"] });
+  const said: string[] = [];
+  const followed = new EvalsProgress((text) => said.push(text), clock(2000));
+  ["1..1", "EVAL  RESULT  DESCRIPTION", "1.1   passed  verifies a # stubbed"].forEach((line) => followed.line(line));
+  expect(said).toEqual(["running 1 evals", "1.1 verifies a passed (2.0s)"]);
+});
+
+unit("BddProgress keeps the scenarios tagged @stubbed that ran", () => {
+  const followed = new BddProgress(() => {}, clock());
+  const lines = messages([
+    ["a.feature", "stubbed", "PASSED"],
+    ["a.feature", "real", "PASSED"],
+  ]).map((line) => line.replace('"name":"stubbed"', '"name":"stubbed","tags":[{"name":"@stubbed"}]'));
+  lines.forEach((line) => followed.message(line));
+  expect(followed.result.stubbed).toEqual(["a.feature: stubbed"]);
+});
+
+unit("report warns that the marked tests that ran may not be representative, listing each, before the summary", () => {
+  const shown = report([
+    { suite: "unit", passed: 1, failed: 0, failures: [] },
+    { suite: "bdd", passed: 2, failed: 0, failures: [], stubbed: ["a.feature: one"] },
+    { suite: "evals", passed: 1, failed: 1, failures: ["2.1 b"], stubbed: ["1.1 a"] },
+  ]);
+  expect(shown).toBe(
+    "\nsuite  result  passed  failed\nunit   passed  1       0\nbdd    passed  2       0\nevals  failed  1       1\n\n" +
+      "  # evals\n  - 2.1 b\n\n" +
+      `${STUBBED_WARNING}\n\n  # bdd\n  - a.feature: one\n\n  # evals\n  - 1.1 a\n\n` +
+      "Test: failure. 2 of 3 suites passed, 4 tests passed, 1 failed.\n",
+  );
 });
 
 unit("report shows the table, what failed in each suite, then the summary", () => {

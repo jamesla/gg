@@ -7,7 +7,7 @@ import type { Agent, Task } from "../agent/agent";
 import { GENERATE_PROTECTS } from "../hook/hook";
 import { add } from "../state/lock";
 import { instructions } from "../agent/agent";
-import { CARRY_ON, changedSpecs, endsGenerating, GENERATE_SKILL, generate, NO_SUMMARY, PROGRESS_ASK, PROGRESS_SECONDS, Report, showBlocks, showOverview, split, TESTS_TO_RUN, testsToRun } from "./generate";
+import { CARRY_ON, changedSpecs, endsGenerating, GENERATE_SKILL, generate, ITEMS_TO_REMOVE, itemsToRemove, NO_SUMMARY, PROGRESS_ASK, PROGRESS_SECONDS, Report, showBlocks, showOverview, split, TESTS_TO_RUN, testsToRun } from "./generate";
 
 const SUMMARY = "Generate: success. 1 specs generated.";
 
@@ -197,11 +197,23 @@ test("the agent is told to run every test with the full regression suite, else o
   expect(testsToRun({ full: false, changed: [] })).toContain("those git shows changed since the last commit");
 });
 
-test("generate, forced, runs only the tests of the specs that drifted, as given no scope", async () => {
+test("generate, given no scope, runs only the tests of the specs with planned or removed items, and has the removed items' code removed", async () => {
   const root = project();
+  writeFileSync(join(root, "specs/b.md"), "- 1 one\n");
+  writeFileSync(join(root, "tests/bdd/features/b.feature"), "Feature: b\n");
+  add(root, "specs/b.md", "1");
+  writeFileSync(join(root, "specs/b.md"), "");
   const agent = agentSaying([SUMMARY]);
   expect(await run(agent, root, { force: true })).toMatchObject({ code: 0 });
-  expect(agent.tasks[0]?.prompt).toEndWith("The changed specs:\n\n- specs/a.md");
+  expect(agent.tasks[0]?.prompt).toEndWith(`The changed specs:\n\n- specs/b.md${itemsToRemove([{ file: "specs/b.md", number: "1" }])}`);
+});
+
+// spec: cli-apply-apply-1.15
+test("the removed items are listed by their id, for the generate skill to remove their code", () => {
+  expect(itemsToRemove([])).toBe("");
+  const listed = itemsToRemove([{ file: "specs/cli/plan/plan.md", number: "1.6" }]);
+  expect(listed).toStartWith(`\n\n${ITEMS_TO_REMOVE}\n\n`);
+  expect(listed).toEndWith(":\n\n- cli-plan-plan-1.6 (specs/cli/plan/plan.md 1.6)");
 });
 
 test("generate, when it needs the summary line, fails when the agent ends without it", async () => {

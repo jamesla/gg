@@ -11,6 +11,15 @@ Feature: gg plan
     And a file "tests/bdd/features/a.feature" containing:
       """
       Feature: a
+
+        @a-1.1
+        Scenario: one thing
+
+        @a-1.2
+        Scenario: other
+
+        @a-1.3
+        Scenario: two things
       """
 
   @cli-plan-plan-1.1
@@ -143,6 +152,14 @@ Feature: gg plan
 
       Plan failed. Edit the rejected specs, then run gg plan again:
         - specs/a.md 1.1
+
+      $ gg state ls
+
+      specs/a.md:1.1  added
+      specs/a.md:1.2  planned
+      specs/a.md:1.3  planned
+
+      0 modified, 1 added, 2 planned, 0 removed, 0 applied
       """
 
   @cli-plan-plan-1.2
@@ -276,11 +293,11 @@ Feature: gg plan
     Then the exit code is 0
     And stdout, after the blank line it starts with, is:
       """
-      specs/a.md:1.1  unchanged
-      specs/a.md:1.2  unchanged
-      specs/a.md:1.3  unchanged
+      specs/a.md:1.1  planned
+      specs/a.md:1.2  planned
+      specs/a.md:1.3  planned
 
-      0 modified, 0 added, 3 unchanged
+      0 modified, 0 added, 3 planned, 0 removed, 0 applied
       """
 
   @cli-plan-plan-1.5
@@ -322,8 +339,8 @@ Feature: gg plan
     When I run "gg state ls"
     Then stdout mentions "specs/a.md:1.1  added"
 
-  @cli-plan-plan-1.6
-  Scenario: gg plan removes an item from the lockfile when its deletion is accepted
+  @cli-plan-plan-1.20
+  Scenario: gg plan leaves an item whose deletion is accepted in the lockfile, as removed
     Given a fake model whose plan output is:
       """
       [{"specFile": "specs/a.md", "specNumber": "1.3", "suggestedFix": ""}]
@@ -335,6 +352,9 @@ Feature: gg plan
     And the lockfile locks the items:
       | specs/a.md | 1.1 |
       | specs/a.md | 1.2 |
+      | specs/a.md | 1.3 |
+    When I run "gg state ls"
+    Then stdout mentions "specs/a.md:1.3  removed"
 
   @cli-plan-plan-1.16
   Scenario: gg plan removes an item from the lockfile when its deletion is rejected, leaving it drifted
@@ -418,7 +438,11 @@ Feature: gg plan
     Then the exit code is 0
     And stdout, after the blank line it starts with, is:
       """
-      0 modified, 0 added, 3 unchanged
+      specs/a.md:1.1  planned
+      specs/a.md:1.2  planned
+      specs/a.md:1.3  planned
+
+      0 modified, 0 added, 3 planned, 0 removed, 0 applied
       """
 
   @cli-plan-plan-1.8
@@ -506,6 +530,14 @@ Feature: gg plan
 
       Plan failed. Edit the rejected specs, then run gg plan again:
         - specs/a.md 2.3
+
+      $ gg state ls
+
+      specs/a.md:1.1  planned
+      specs/a.md:1.2  planned
+      specs/a.md:2.3  added
+
+      0 modified, 1 added, 2 planned, 0 removed, 0 applied
       """
 
   @cli-plan-plan-1.10
@@ -523,6 +555,14 @@ Feature: gg plan
       No fixes suggested. Specs pass plan.
 
       Lint: 0 changed, 0 rejected, 0 previously passing (ignored).
+
+      $ gg state ls
+
+      specs/a.md:1.1  planned
+      specs/a.md:1.2  planned
+      specs/a.md:1.3  planned
+
+      0 modified, 0 added, 3 planned, 0 removed, 0 applied
       """
 
   @cli-plan-plan-1.10
@@ -549,6 +589,14 @@ Feature: gg plan
       No fixes suggested. Specs pass plan.
 
       Lint: 0 changed, 0 rejected, 2 previously passing (ignored).
+
+      $ gg state ls
+
+      specs/a.md:1.1  planned
+      specs/a.md:1.2  planned
+      specs/a.md:1.3  planned
+
+      0 modified, 0 added, 3 planned, 0 removed, 0 applied
       """
 
   @cli-plan-plan-1.10
@@ -606,6 +654,14 @@ Feature: gg plan
       No fixes suggested. Specs pass plan.
 
       Lint: 0 changed, 0 rejected, 0 previously passing (ignored).
+
+      $ gg state ls
+
+      specs/a.md:1.1  planned
+      specs/a.md:1.2  planned
+      specs/a.md:1.3  planned
+
+      0 modified, 0 added, 3 planned, 0 removed, 0 applied
       """
 
   @cli-plan-plan-3.1 @cli-plan-plan-3.1.1
@@ -631,6 +687,14 @@ Feature: gg plan
         - 1.3 two things
 
       Lint: 0 changed, 0 rejected, 0 previously passing (ignored).
+
+      $ gg state ls
+
+      specs/a.md:1.1  added
+      specs/a.md:1.2  planned
+      specs/a.md:1.3  added
+
+      0 modified, 2 added, 1 planned, 0 removed, 0 applied
       """
     And stderr mentions "run `gg plan --fix` to fix them"
     And the file "specs/a.md" contains:
@@ -704,6 +768,14 @@ Feature: gg plan
       No fixes suggested. Specs pass plan.
 
       Lint: 0 changed, 0 rejected, 0 previously passing (ignored).
+
+      $ gg state ls
+
+      specs/a.md:1.1  planned
+      specs/a.md:1.2  planned
+      specs/a.md:1.3  planned
+
+      0 modified, 0 added, 3 planned, 0 removed, 0 applied
       """
     And the running log on stderr is:
       """
@@ -729,6 +801,14 @@ Feature: gg plan
       No fixes suggested. Specs pass plan.
 
       Lint: 0 changed, 0 rejected, 0 previously passing (ignored).
+
+      $ gg state ls
+
+      specs/a.md:1.1  planned
+      specs/a.md:1.2  planned
+      specs/a.md:1.3  planned
+
+      0 modified, 0 added, 3 planned, 0 removed, 0 applied
       """
 
   @cli-plan-plan-1.9 @cli-plan-plan-1.9.1
@@ -1045,6 +1125,15 @@ Feature: gg plan
       No fixes suggested. Specs pass plan.
 
       Lint: 0 changed, 0 rejected, 0 previously passing (ignored).
+
+      $ gg state ls
+
+      specs/a.md:1.1    planned
+      specs/a.md:1.2    planned
+      specs/a.md:1.3    planned
+      specs/b/b.md:1.1  planned
+
+      0 modified, 0 added, 4 planned, 0 removed, 0 applied
       """
 
   @cli-plan-plan-1.13
@@ -1078,6 +1167,15 @@ Feature: gg plan
     And the file "tests/bdd/features/a.feature" contains:
       """
       Feature: a
+
+        @a-1.1
+        Scenario: one thing
+
+        @a-1.2
+        Scenario: other
+
+        @a-1.3
+        Scenario: two things
       """
 
   @cli-plan-plan-1.13
@@ -1134,6 +1232,15 @@ Feature: gg plan
       I wrote the bdd.
 
       Lint: 0 changed, 0 rejected, 0 previously passing (ignored).
+
+      $ gg state ls
+
+      specs/a.md:1.1    planned
+      specs/a.md:1.2    planned
+      specs/a.md:1.3    planned
+      specs/b/b.md:1.1  planned
+
+      0 modified, 0 added, 4 planned, 0 removed, 0 applied
       """
     And the running log on stderr is:
       """
@@ -1214,7 +1321,9 @@ Feature: gg plan
       """
     When I run "gg plan"
     Then the exit code is 0
-    And the model was asked 1 time
+    And the model was asked 2 times
+    And the model was asked, in its request 2, to follow the skill "bdd" for the scenarios of:
+      | specs/state/ls/ls.md | 1.1 | added |
 
   @cli-plan-plan-1.14
   Scenario: the bdd skill names each bdd after the spec it covers and tags each scenario with its item
@@ -1239,8 +1348,10 @@ Feature: gg plan
     Then the exit code is 0
     And stderr is empty
     And I was prompted with "Accept? (y/n/a)" 1 time
-    And the model was asked 2 times
+    And the model was asked 3 times
     And the model was asked, in its request 2, to follow the skill "plan" with its file "schema.json"
+    And the model was asked, in its request 3, to follow the skill "bdd" for the scenarios of:
+      | specs/a.md | 1.1 | modified |
     And the file "specs/a.md" contains:
       """
       # a
@@ -1249,7 +1360,7 @@ Feature: gg plan
       """
     And stdout mentions "Lint: 1 changed, 0 rejected, 1 previously passing (ignored)."
     When I run "gg state ls"
-    Then stdout mentions "0 modified, 0 added, 1 unchanged"
+    Then stdout mentions "0 modified, 0 added, 1 planned, 0 removed, 0 applied"
 
   @cli-plan-plan-1.15
   Scenario: gg plan does not plan again when no fix made an item drift
@@ -1260,7 +1371,7 @@ Feature: gg plan
     And stderr is empty
     And the model was asked 1 time
     When I run "gg state ls"
-    Then stdout mentions "0 modified, 0 added, 3 unchanged"
+    Then stdout mentions "0 modified, 0 added, 3 planned, 0 removed, 0 applied"
 
   @cli-plan-plan-1.15
   Scenario: gg plan repeats until gg state ls lists no added or modified items other than those with a rejected change
@@ -1280,11 +1391,13 @@ Feature: gg plan
     Then the exit code is 1
     And stderr is empty
     And I was prompted with "Accept? (y/n/a)" 2 times
-    And the model was asked 2 times
+    And the model was asked 3 times
+    And the model was asked, in its request 3, to follow the skill "bdd" for the scenarios of:
+      | specs/a.md | 1.1 | modified |
     And stdout mentions "Lint: 1 changed, 1 rejected, 1 previously passing (ignored)."
     When I run "gg state ls"
     Then stdout mentions "specs/a.md:1.3  added"
-    And stdout mentions "0 modified, 1 added, 1 unchanged"
+    And stdout mentions "0 modified, 1 added, 1 planned, 0 removed, 0 applied"
 
   @cli-plan-plan-2.1
   Scenario: the evals have an eval planning a spec file with no issues
@@ -1483,12 +1596,27 @@ Feature: gg plan
 
       Plan failed. Edit the rejected specs, then run gg plan again:
         - specs/greet.md 1.2
+
+      $ gg state ls
+
+      specs/greet.md:1.1  planned
+      specs/greet.md:1.2  added
+
+      0 modified, 1 added, 3 planned, 0 removed, 0 applied
       """
     And the eval harness accepts as gg plan output:
       """
       No fixes suggested. Specs pass plan.
 
       Lint: 0 changed, 0 rejected, 3 previously passing (ignored).
+
+      $ gg state ls
+
+      specs/greet.md:1    planned
+      specs/greet.md:1.1  planned
+      specs/greet.md:2.1  planned
+
+      0 modified, 0 added, 3 planned, 0 removed, 0 applied
       """
 
   @cli-plan-plan-2.11
@@ -1497,13 +1625,16 @@ Feature: gg plan
 
     Examples:
       | output                                                                                                    |
-      | \nNo fixes suggested. Specs pass plan.\n\nLint: 1 changed, 0 rejected, 3 previously passing (ignored).    |
-      | \nNo fixes suggested.\n\nLint: 0 changed, 0 rejected, 3 previously passing (ignored).                     |
-      | \nNo fixes suggested. Specs pass plan.\n\nLint: 0 changed, 0 rejected, 3 previously passing (ignored).\nmore |
-      | []\n\nNo fixes suggested. Specs pass plan.\n\nLint: 0 changed, 0 rejected, 3 previously passing (ignored). |
-      | \ngg will suggest the following fixes.\n\nLint: 0 changed, 0 rejected, 0 previously passing (ignored).    |
-      | \nNo fixes suggested. Specs pass plan.\n\nLint: 0 changed, 0 rejected, 3 previously passing (ignored).\n\nPlan failed. Edit the rejected specs, then run gg plan again:\n  - specs/greet.md 1.2 |
-      | \ngg will suggest the following fixes.\nFix actions are indicated with the following symbols:\n  ~ replace\n  - delete\n\n  # specs/greet.md 1.2 will be deleted\n\nAccept? (y/n/a) \nLint: 0 changed, 1 rejected, 0 previously passing (ignored). |
+      | \nNo fixes suggested. Specs pass plan.\n\nLint: 1 changed, 0 rejected, 3 previously passing (ignored).\n\n$ gg state ls\n\n0 modified, 0 added, 3 planned, 0 removed, 0 applied |
+      | \nNo fixes suggested.\n\nLint: 0 changed, 0 rejected, 3 previously passing (ignored).\n\n$ gg state ls\n\n0 modified, 0 added, 3 planned, 0 removed, 0 applied |
+      | \nNo fixes suggested. Specs pass plan.\n\nLint: 0 changed, 0 rejected, 3 previously passing (ignored).\n\n$ gg state ls\n\n0 modified, 0 added, 3 planned, 0 removed, 0 applied\nmore |
+      | []\n\nNo fixes suggested. Specs pass plan.\n\nLint: 0 changed, 0 rejected, 3 previously passing (ignored).\n\n$ gg state ls\n\n0 modified, 0 added, 3 planned, 0 removed, 0 applied |
+      | \ngg will suggest the following fixes.\n\nLint: 0 changed, 0 rejected, 0 previously passing (ignored).\n\n$ gg state ls\n\n0 modified, 0 added, 3 planned, 0 removed, 0 applied |
+      | \nNo fixes suggested. Specs pass plan.\n\nLint: 0 changed, 0 rejected, 3 previously passing (ignored).\n\nPlan failed. Edit the rejected specs, then run gg plan again:\n  - specs/greet.md 1.2\n\n$ gg state ls\n\n0 modified, 0 added, 3 planned, 0 removed, 0 applied |
+      | \ngg will suggest the following fixes.\nFix actions are indicated with the following symbols:\n  ~ replace\n  - delete\n\n  # specs/greet.md 1.2 will be deleted\n\nAccept? (y/n/a) \nLint: 0 changed, 1 rejected, 0 previously passing (ignored).\n\n$ gg state ls\n\nspecs/greet.md:1.2  added\n\n0 modified, 1 added, 3 planned, 0 removed, 0 applied |
+      | \nNo fixes suggested. Specs pass plan.\n\nLint: 0 changed, 0 rejected, 3 previously passing (ignored). |
+      | \nNo fixes suggested. Specs pass plan.\n\nLint: 0 changed, 0 rejected, 3 previously passing (ignored).\n\n0 modified, 0 added, 3 planned, 0 removed, 0 applied |
+      | \nNo fixes suggested. Specs pass plan.\n\nLint: 0 changed, 0 rejected, 3 previously passing (ignored).\n\n$ gg state ls\n\nspecs/greet.md:1.2  added\n\n0 modified, 1 added, 3 planned, 0 removed, 0 applied |
 
   @cli-plan-plan-2.11
   Scenario: the eval of the output of gg plan passes with the gg under test
@@ -1598,7 +1729,7 @@ Feature: gg plan
     When I run "gg plan"
     Then the exit code is 0
     And the model was told "specs/a.md:1.1  added"
-    And the model was told "0 modified, 3 added, 0 unchanged"
+    And the model was told "0 modified, 3 added, 0 planned, 0 removed, 0 applied"
 
   @cli-plan-plan-1.16
   Scenario: a rejected change leaves its item drifted, as it was, for the user to edit by hand
@@ -1626,9 +1757,11 @@ Feature: gg plan
     When I run "gg state ls"
     Then stdout, after the blank line it starts with, is:
       """
+      specs/a.md:1.1  planned
+      specs/a.md:1.2  planned
       specs/a.md:1.3  added
 
-      0 modified, 1 added, 2 unchanged
+      0 modified, 1 added, 2 planned, 0 removed, 0 applied
       """
 
   @cli-plan-plan-1.17
@@ -1673,7 +1806,10 @@ Feature: gg plan
     When I run "gg state ls"
     Then stdout, after the blank line it starts with, is:
       """
-      0 modified, 0 added, 2 unchanged
+      specs/a.md:1.1  planned
+      specs/a.md:1.2  planned
+
+      0 modified, 0 added, 2 planned, 0 removed, 0 applied
       """
 
   @cli-plan-plan-1.18
@@ -1730,12 +1866,12 @@ Feature: gg plan
     When I run "gg state ls --all"
     Then stdout, after the blank line it starts with, is:
       """
-      specs/a.md:1    unchanged
-      specs/a.md:1.1  unchanged
-      specs/a.md:1.1  unchanged
-      specs/a.md:1.2  unchanged
+      specs/a.md:1    planned
+      specs/a.md:1.1  planned
+      specs/a.md:1.1  planned
+      specs/a.md:1.2  planned
 
-      0 modified, 0 added, 4 unchanged
+      0 modified, 0 added, 4 planned, 0 removed, 0 applied
       """
 
   @cli-plan-plan-1.19
@@ -1819,3 +1955,224 @@ Feature: gg plan
   @cli-plan-plan-2.16
   Scenario: the eval of accepting a deletion among repeated item numbers fails with a gg that does nothing
     Then the eval harness's eval "cli-plan-plan-2.16" fails with a gg that does nothing
+
+  @cli-plan-plan-1.20
+  Scenario: gg plan leaves in the lockfile, as removed, the items whose spec no longer exists
+    Given a file "specs/b.md" containing:
+      """
+      # b
+      - 1.1 bee
+      """
+    And a file "tests/bdd/features/b.feature" containing:
+      """
+      Feature: b
+      """
+    And a fake model whose plan output is:
+      """
+      []
+      """
+    When I run "gg state add specs/a.md 1.1"
+    And I run "gg state add specs/a.md 1.2"
+    And I run "gg state add specs/a.md 1.3"
+    And I run "gg state add specs/b.md 1.1"
+    And the file "specs/a.md" is changed to:
+      """
+      # a
+      - 1.1 one thing
+      - 1.2 other
+      """
+    And the file "specs/b.md" is deleted
+    And I run "gg plan"
+    Then the exit code is 0
+    And stderr is empty
+    And the lockfile locks the items:
+      | specs/a.md | 1.1 |
+      | specs/a.md | 1.2 |
+      | specs/a.md | 1.3 |
+      | specs/b.md | 1.1 |
+    When I run "gg state ls"
+    Then stdout, after the blank line it starts with, is:
+      """
+      specs/a.md:1.1  planned
+      specs/a.md:1.2  planned
+      specs/a.md:1.3  removed
+      specs/b.md:1.1  removed
+
+      0 modified, 0 added, 2 planned, 2 removed, 0 applied
+      """
+
+  @cli-plan-plan-1.20
+  Scenario: gg plan keeps in the lockfile the items whose spec still exists
+    Given a fake model whose plan output is:
+      """
+      []
+      """
+    When I run "gg state add specs/a.md 1.1"
+    And I run "gg plan"
+    Then the exit code is 0
+    And the lockfile locks the items:
+      | specs/a.md | 1.1 |
+      | specs/a.md | 1.2 |
+      | specs/a.md | 1.3 |
+
+  @cli-plan-plan-1.21
+  Scenario: gg plan ends its stdout with the output of gg state ls when the specs pass
+    Given a fake model whose plan output is:
+      """
+      []
+      """
+    When I run "gg plan"
+    Then the exit code is 0
+    And stdout ends with the output of "gg state ls"
+    And stdout mentions:
+      """
+      Lint: 0 changed, 0 rejected, 0 previously passing (ignored).
+
+      $ gg state ls
+
+      specs/a.md:1.1  planned
+      specs/a.md:1.2  planned
+      specs/a.md:1.3  planned
+
+      0 modified, 0 added, 3 planned, 0 removed, 0 applied
+      """
+
+  @cli-plan-plan-1.21
+  Scenario Outline: gg plan ends its stdout with the output of gg state ls when plan fails
+    Given a fake model whose plan output is:
+      """
+      [{"specFile": "specs/a.md", "specNumber": "1.3", "suggestedFix": ""}]
+      """
+    When I run "<command>" and press "n"
+    Then the exit code is 1
+    And stdout ends with the output of "gg state ls"
+    And stdout mentions:
+      """
+      $ gg state ls
+
+      specs/a.md:1.1  planned
+      specs/a.md:1.2  planned
+      specs/a.md:1.3  added
+
+      0 modified, 1 added, 2 planned, 0 removed, 0 applied
+      """
+
+    Examples:
+      | command       |
+      | gg plan --fix |
+      | gg plan       |
+
+  @cli-plan-plan-1.21
+  Scenario: gg plan --verbose ends its stdout with the output of gg state ls
+    Given a fake model whose plan output is:
+      """
+      []
+      """
+    When I run "gg plan --verbose"
+    Then the exit code is 0
+    And stdout ends with the output of "gg state ls"
+
+  @cli-plan-plan-1.22
+  Scenario: gg plan has the bdd skill update the scenarios of the modified items that pass plan
+    Given a fake model that replies in turn:
+      | []   |
+      | done |
+    When I run "gg state add specs/a.md 1.1"
+    And I run "gg state add specs/a.md 1.2"
+    And I run "gg state add specs/a.md 1.3"
+    And the file "specs/a.md" is changed to:
+      """
+      # a
+      - 1.1 one thing
+      - 1.2 another
+      - 1.3 two things
+      """
+    And I run "gg plan"
+    Then the exit code is 0
+    And stderr is empty
+    And the model was asked 2 times
+    And the model was asked, in its request 2, to follow the skill "bdd" for the scenarios of:
+      | specs/a.md | 1.2 | modified |
+
+  @cli-plan-plan-1.22
+  Scenario: gg plan has the bdd skill add scenarios for the added items that pass plan
+    Given a file "specs/a.md" containing:
+      """
+      # a
+      - 1.1 one thing
+      - 1.2 other
+      - 1.3 two things
+      - 1.4 more things
+      """
+    And a fake model that replies in turn:
+      | []   |
+      | done |
+    When I run "gg plan"
+    Then the exit code is 0
+    And stderr is empty
+    And the model was asked 2 times
+    And the model was asked, in its request 2, to follow the skill "bdd" for the scenarios of:
+      | specs/a.md | 1.4 | added |
+
+  @cli-plan-plan-1.22
+  Scenario: gg plan does not have the bdd skill add scenarios for added items the bdd already has scenarios for
+    Given a fake model whose plan output is:
+      """
+      []
+      """
+    When I run "gg plan"
+    Then the exit code is 0
+    And the model was asked 1 time
+
+  @cli-plan-plan-1.22
+  Scenario: gg plan does not have the bdd skill update the scenarios of an item whose change was rejected
+    Given a fake model whose plan output is:
+      """
+      [{"specFile": "specs/a.md", "specNumber": "1.2", "suggestedFix": "- 1.2 another"}]
+      """
+    When I run "gg state add specs/a.md 1.1"
+    And I run "gg state add specs/a.md 1.2"
+    And I run "gg state add specs/a.md 1.3"
+    And the file "specs/a.md" is changed to:
+      """
+      # a
+      - 1.1 one thing
+      - 1.2 other things
+      - 1.3 two things
+      """
+    And I run "gg plan --fix" and press "n"
+    Then the exit code is 1
+    And the model was asked 1 time
+    And the model was never asked to follow the skill "bdd"
+
+  @cli-plan-plan-1.22
+  Scenario: the bdd skill updates the scenarios of modified items and adds scenarios for added items
+    Then the skill "bdd" mentions "A modified item: rewrite the scenarios tagged with it so they match its text now"
+    And the skill "bdd" mentions "An added item: add scenarios tagged with it"
+    And the skill "bdd" mentions "Edit only the scenarios of the items listed; leave every other scenario as it is."
+
+  @cli-plan-plan-2.17
+  Scenario: the evals have an eval of plan output ending with the output of gg state ls
+    Then the eval harness has the eval "cli-plan-plan-2.17" "plan output ends with the output of `gg state ls`, on a clean plan and on one with a rejected change"
+    And the eval harness runs gg with the arguments "plan"
+    And the eval harness runs gg with the arguments "plan --fix"
+    And the eval harness runs gg with the arguments "state ls"
+
+  @cli-plan-plan-2.17
+  Scenario: the eval of plan output ending with the output of gg state ls passes with the gg under test
+    Given a fake model that replies in turn:
+      | []                                                                         |
+      | [{"specFile": "specs/greet.md", "specNumber": "1.2", "suggestedFix": ""}] |
+    Then the eval harness's eval "cli-plan-plan-2.17" passes with the gg under test and the fake model
+
+  @cli-plan-plan-2.17
+  Scenario: the eval of plan output ending with the output of gg state ls fails when plan rejects no change
+    Given a fake model whose plan output is:
+      """
+      []
+      """
+    Then the eval harness's eval "cli-plan-plan-2.17" fails with the gg under test and the fake model
+
+  @cli-plan-plan-2.17
+  Scenario: the eval of plan output ending with the output of gg state ls fails with a gg that does nothing
+    Then the eval harness's eval "cli-plan-plan-2.17" fails with a gg that does nothing

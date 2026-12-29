@@ -117,6 +117,21 @@ export interface Result {
   passed: number;
   failed: number;
   failures: string[];
+  /** The tests that ran that are marked stubbed: their result depends on how a stubbed endpoint would really behave. */
+  stubbed?: string[];
+}
+
+/** The tag of a bdd scenario marked stubbed. spec: cli-test-test-1.5 */
+export const STUBBED_TAG = "@stubbed";
+/** What ends the description of an eval marked stubbed, in the eval harness's table. spec: cli-test-test-1.5 */
+export const STUBBED_EVAL = " # stubbed";
+/** The warning gg test shows above the marked tests that ran. spec: cli-test-test-1.6 */
+export const STUBBED_WARNING = "Warning: stubbed, may not be representative of the real endpoint.";
+
+/** The description of an eval, without its mark, and whether it is marked stubbed. */
+export function unmarked(description: string): { description: string; stubbed: boolean } {
+  const stubbed = description.endsWith(STUBBED_EVAL);
+  return { description: stubbed ? description.slice(0, -STUBBED_EVAL.length) : description, stubbed };
 }
 
 /** The time now, in milliseconds. */
@@ -177,9 +192,13 @@ function whyFailed(stderr: string, number: string): string | undefined {
  * each that failed with why it did, when the harness says.
  */
 export function evalsResult(ran: Ran): Result {
-  const result: Result = { suite: "evals", passed: 0, failed: 0, failures: [] };
+  const result: Result = { suite: "evals", passed: 0, failed: 0, failures: [], stubbed: [] };
   const [, table = ""] = ran.stdout.split(/^EVAL +RESULT +DESCRIPTION$/m);
-  for (const [, number = "", outcome, description] of table.matchAll(/^(\S+) +(passed|failed) +(.*)$/gm)) {
+  for (const [, number = "", outcome, marked = ""] of table.matchAll(/^(\S+) +(passed|failed) +(.*)$/gm)) {
+    const { description, stubbed } = unmarked(marked);
+    if (stubbed) {
+      result.stubbed?.push(`${number} ${description}`);
+    }
     if (outcome === "passed") {
       result.passed++;
     } else {
@@ -227,11 +246,11 @@ interface Feature {
  * hooks included, passed.
  */
 export class BddProgress {
-  readonly result: Result = { suite: "bdd", passed: 0, failed: 0, failures: [] };
+  readonly result: Result = { suite: "bdd", passed: 0, failed: 0, failures: [], stubbed: [] };
   private started = false;
-  private readonly pickles = new Map<string, { uri: string; name: string }>();
+  private readonly pickles = new Map<string, { uri: string; name: string; stubbed: boolean }>();
   private readonly testCases = new Map<string, string>();
-  private readonly running = new Map<string, { uri: string; name: string; failed: boolean }>();
+  private readonly running = new Map<string, { uri: string; name: string; stubbed: boolean; failed: boolean }>();
   private feature: Feature | undefined;
 
   constructor(
@@ -249,12 +268,14 @@ export class BddProgress {
     }
     const { pickle, testCase, testCaseStarted, testStepFinished, testCaseFinished, testRunFinished } = message;
     if (pickle) {
-      this.pickles.set(pickle.id as string, { uri: pickle.uri as string, name: pickle.name as string });
+      const tags = (pickle.tags as { name?: string }[] | undefined) ?? [];
+      const stubbed = tags.some((tag) => tag.name === STUBBED_TAG);
+      this.pickles.set(pickle.id as string, { uri: pickle.uri as string, name: pickle.name as string, stubbed });
     } else if (testCase) {
       this.testCases.set(testCase.id as string, testCase.pickleId as string);
     } else if (testCaseStarted) {
       this.start();
-      const scenario = this.pickles.get(this.testCases.get(testCaseStarted.testCaseId as string) ?? "") ?? { uri: "", name: "" };
+      const scenario = this.pickles.get(this.testCases.get(testCaseStarted.testCaseId as string) ?? "") ?? { uri: "", name: "", stubbed: false };
       if (this.feature?.uri !== scenario.uri) {
         this.endFeature();
         this.feature = { uri: scenario.uri, start: this.now(), failed: false };
@@ -291,6 +312,9 @@ export class BddProgress {
     this.running.delete(id);
     if (!scenario || finished.willBeRetried === true) {
       return;
+    }
+    if (scenario.stubbed) {
+      this.result.stubbed?.push(`${scenario.uri}: ${scenario.name}`);
     }
     if (scenario.failed) {
       this.result.failed++;
@@ -346,7 +370,7 @@ export class EvalsProgress {
       const row = /^(\S+) +(passed|failed) +(.*)$/.exec(line);
       if (row && this.table) {
         this.rows++;
-        this.say(`${row[1]} ${row[3]} ${row[2]} (${seconds(this.now, this.last)})`);
+        this.say(`${row[1]} ${unmarked(row[3] ?? "").description} ${row[2]} (${seconds(this.now, this.last)})`);
         this.last = this.now();
       }
     }
@@ -455,7 +479,9 @@ function columns(rows: string[][]): string {
 
 /**
  * What gg test shows once the suites have run: a table of the suites' results, what
- * failed in each suite that failed, then a summary.
+ * failed in each suite that failed, a warning listing the marked tests that ran, which may
+ * not be representative of the real endpoints they stub, then a summary.
+ * spec: cli-test-test-1.1, cli-test-test-1.6
  */
 export function report(results: Result[]): string {
   const rows = results.map((result) => [result.suite, passed(result) ? "passed" : "failed", `${result.passed}`, `${result.failed}`]);
@@ -463,11 +489,16 @@ export function report(results: Result[]): string {
   const sections = results
     .filter((result) => result.failures.length > 0)
     .map((result) => `  # ${result.suite}\n${result.failures.map((failure) => `  - ${failure}\n`).join("")}\n`);
+  const marked = results.filter((result) => (result.stubbed ?? []).length > 0);
+  const warning =
+    marked.length === 0
+      ? ""
+      : `${STUBBED_WARNING}\n\n${marked.map((result) => `  # ${result.suite}\n${(result.stubbed ?? []).map((test) => `  - ${test}\n`).join("")}\n`).join("")}`;
   const suites = results.filter(passed).length;
   const sum = (count: (result: Result) => number) => results.reduce((total, result) => total + count(result), 0);
   const outcome = suites === results.length ? "success" : "failure";
   const summary = `Test: ${outcome}. ${suites} of ${results.length} suites passed, ${sum((r) => r.passed)} tests passed, ${sum((r) => r.failed)} failed.\n`;
-  return `\n${table}\n${sections.join("")}${summary}`;
+  return `\n${table}\n${sections.join("")}${warning}${summary}`;
 }
 
 /**

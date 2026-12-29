@@ -8,7 +8,6 @@ creates a plan subcommand callable via `gg plan`
 - 1.3 applies accepted changes without claude
 - 1.4 updates the lockfile via `gg state add`/`gg state rm`
 - 1.5 adds an item to the lockfile when its replacement is accepted
-- 1.6 removes an item from the lockfile when its deletion is accepted
 - 1.7 adds every drifted item without a suggested change to the lockfile
 - 1.8 includes hook to prevent plan skill from editing ./specs, ./src or ./test
 - 1.9 the plan skill
@@ -32,6 +31,9 @@ creates a plan subcommand callable via `gg plan`
 - 1.17 names each rejected item when it exits
 - 1.18 exits zero only when `gg state ls` lists no added or modified items
 - 1.19 applies a change only to the item the skill identified, never to another item with the same number
+- 1.20 leaves items whose spec no longer exists in the lockfile as removed, for `gg apply` to clean up
+- 1.21 ends its stdout, on success or failure, with the output of `gg state ls`
+- 1.22 updates the bdd scenarios of modified items and adds scenarios for added items
 
 ## 2. evals
 - 2.1 can succesfully plan spec file with no issues
@@ -50,6 +52,7 @@ creates a plan subcommand callable via `gg plan`
 - 2.14 notifies herdr when working and when done
 - 2.15 rejecting a change makes plan exit non-zero and leaves that item listed by `gg state ls`
 - 2.16 accepting a deletion in a file with repeated item numbers leaves the other items locked
+- 2.17 plan output ends with the output of `gg state ls`, on a clean plan and on one with a rejected change
 
 ## 3. options
 - 3.1 (no flag)

@@ -64,12 +64,25 @@ export function program(command: string, args: string[], env: Record<string, str
   return { file: process.execPath, args: [...args.slice(0, where), "--preload", preload(), ...args.slice(where)], env: { ...env, BUN_BE_BUN: "1" } };
 }
 
+/** The variable that names the gg a plan skill runs, which gg sets for its agent. */
+export const GG_BIN = "GG_BIN";
+
+/**
+ * The environment a suite runs with: gg's own, `parent`, without the `GG_BIN` it inherited,
+ * so the bdds and evals run the gg built from the project, never one a gg running them names,
+ * then `env` over it. spec: cli-test-test-1.7
+ */
+export function suiteEnv(parent: Record<string, string | undefined>, env: Record<string, string>): Record<string, string | undefined> {
+  const { [GG_BIN]: _inherited, ...rest } = parent;
+  return { ...rest, ...env };
+}
+
 /** Runs `command` with `args` in `cwd`; a program that cannot be started exits with null. */
 export const run: Run = (command, args, cwd, onStdout, env = {}) =>
   new Promise((resolve) => {
     const ran: Ran = { code: null, stdout: "", stderr: "" };
     const started = program(command, args, env);
-    const child = spawn(started.file, started.args, { cwd, env: { ...process.env, ...started.env }, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(started.file, started.args, { cwd, env: suiteEnv(process.env, started.env), stdio: ["ignore", "pipe", "pipe"] });
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => {
       ran.stdout += chunk;

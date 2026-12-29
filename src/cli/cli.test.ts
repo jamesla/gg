@@ -98,14 +98,18 @@ test("apply plans with --fix and then generates, configured through the environm
   const ran = await gg(["apply"], root, { env, stdin: "" });
   expect(ran).toMatchObject({ exitCode: 0, stderr: "" });
   expect(ran.stdout).toEndWith(`Lint: 0 changed, 0 rejected, 0 previously passing (ignored).\n⏺ []\n\n${SUMMARY}\n`);
+  // The plan, then the bdd agent adding the scenarios of the added items (spec: cli-plan-plan-1.22), then generate.
   expect(tasks).toMatchObject([
+    { cwd: root, model: "fake/fake", agentDir: "/pi" },
     { cwd: root, model: "fake/fake", agentDir: "/pi" },
     { cwd: root, model: "fake/fake", agentDir: "/pi", progress: { every: 60_000 } },
   ]);
+  expect(tasks[1]!.prompt).toStartWith("# bdd\n");
   writeFileSync(join(root, "specs/a.md"), "- 1 one\n- 2 TWO\n- 3 three\n");
   const forced = await gg(["apply", "--force", "--verbose"], root, { stdin: "" });
-  expect(forced).toMatchObject({ exitCode: 0, stdout: `[]\n\nNo fixes suggested. Specs pass plan.\n\nLint: 0 changed, 0 rejected, 2 previously passing (ignored).\n⏺ []\n\n${SUMMARY}\n` });
-  expect(forced.stderr).toBe("thinking ...\nthinking ...\n");
+  expect(forced).toMatchObject({ exitCode: 0, stdout: `[]\n\nNo fixes suggested. Specs pass plan.\n[]\n\nLint: 0 changed, 0 rejected, 2 previously passing (ignored).\n⏺ []\n\n${SUMMARY}\n` });
+  // The plan, the bdd agent updating the scenarios of the modified item, then generate. spec: cli-plan-plan-1.22
+  expect(forced.stderr).toBe("thinking ...\nthinking ...\nthinking ...\n");
   said = "done";
   summarises = false;
 });
@@ -143,6 +147,8 @@ test("auth signs in with pi's credentials in the directory named in the environm
 
 test("init creates the specs and scaffold the document of a feature", async () => {
   const root = tempDir();
+  expect(await gg(["init"], root)).toEqual({ exitCode: 1, stdout: "", stderr: "gg: not a git repository: run `git init` first, then gg init\n" });
+  mkdirSync(join(root, ".git"));
   expect(await gg(["init"], root)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
   expect(readFileSync(join(root, SPECS_FILE), "utf8")).toBe(SPECS);
   expect(readFileSync(join(root, CONFIG_FILE), "utf8")).toBe(CONFIG);
@@ -172,9 +178,11 @@ test("plan runs the agent, configured through the environment, and reviews its f
   expect(listed.stdout).not.toContain("Accept?");
   const ran = await gg(["plan", "--fix"], root, { stdin: "y" });
   expect(ran).toMatchObject({ exitCode: 0, stderr: "" });
-  expect(ran.stdout).toEndWith("Lint: 1 changed, 0 rejected, 2 previously passing (ignored).\n");
+  expect(ran.stdout).toEndWith("Lint: 1 changed, 0 rejected, 2 previously passing (ignored).\n\n$ gg state ls\n\nspecs/a.md:1  planned\nspecs/a.md:2  planned\nspecs/a.md:3  planned\n\n0 modified, 0 added, 3 planned, 0 removed, 0 applied\n");
   expect(readFileSync(join(root, "specs/a.md"), "utf8")).toBe("- 1 ONE\n- 2 two\n- 3 three\n");
-  expect(tasks).toMatchObject([{ cwd: root, model: "fake/fake", agentDir: "/pi" }, { cwd: root, model: undefined, agentDir: undefined }]);
+  // The bdd agent adds the scenarios of the items that passed plan. spec: cli-plan-plan-1.22
+  expect(tasks).toMatchObject([{ cwd: root, model: "fake/fake", agentDir: "/pi" }, { cwd: root, model: undefined, agentDir: undefined }, { cwd: root, model: undefined, agentDir: undefined }]);
+  expect(tasks[2]!.prompt).toStartWith("# bdd\n");
   const verbose = await gg(["plan", "--fix", "--verbose"], root, { stdin: "n" });
   expect(verbose.stdout).toStartWith(`${said}\n`);
   expect(verbose.stderr).toBe("thinking ...\n");
@@ -184,10 +192,14 @@ test("plan runs the agent, configured through the environment, and reviews its f
 test("state add, rm and ls manage the lockfile", async () => {
   const root = specsProject();
   expect(await gg(["state", "add", "specs/a.md", "1"], root)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-  const drifted = "\nspecs/a.md:2  added\nspecs/a.md:3  added\n";
-  const summary = "\n0 modified, 2 added, 1 unchanged\n";
+  const drifted = "\nspecs/a.md:1  planned\nspecs/a.md:2  added\nspecs/a.md:3  added\n";
+  const summary = "\n0 modified, 2 added, 1 planned, 0 removed, 0 applied\n";
   expect(await gg(["state", "ls"], root)).toEqual({ exitCode: 0, stdout: `${drifted}${summary}`, stderr: "" });
-  const all = `${drifted}\nspecs/a.md:1  unchanged\n${summary}`;
+  expect(await gg(["state", "add", "specs/a.md", "1", "--applied"], root)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+  const listed = "\nspecs/a.md:2  added\nspecs/a.md:3  added\n";
+  const applied = "\n0 modified, 2 added, 0 planned, 0 removed, 1 applied\n";
+  expect(await gg(["state", "ls"], root)).toEqual({ exitCode: 0, stdout: `${listed}${applied}`, stderr: "" });
+  const all = `${listed}\nspecs/a.md:1  applied\n${applied}`;
   expect(await gg(["state", "ls", "--all"], root)).toEqual({ exitCode: 0, stdout: all, stderr: "" });
   expect(await gg(["state", "add", "specs/a.md", "4"], root)).toEqual({ exitCode: 1, stdout: "", stderr: "gg: specs/a.md 4 is not in the specs\n" });
   expect(await gg(["state", "rm", "specs/a.md", "1"], root)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
@@ -261,6 +273,7 @@ test("every command but init and help refuses to run outside a gg project", asyn
     expect(await gg(argv, outside, { stdin: "" })).toEqual({ exitCode: 1, stdout: "", stderr: refusal });
   }
   expect(readdirSync(outside)).toEqual([]);
+  mkdirSync(join(outside, ".git"));
   const help = await gg(["state", "ls", "--help"], outside);
   expect(help).toMatchObject({ exitCode: 0, stderr: "" });
   expect(help.stdout).toContain("Usage:");

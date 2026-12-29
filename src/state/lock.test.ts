@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { tempDir } from "../../tests/unit/helpers";
-import { add, drift, entries, FILE, hash, type Item, items, locked, order, read, reason, rm, save, ls, snapshot } from "./lock";
+import { add, drift, entries, FILE, hash, type Item, items, locked, order, read, reason, rm, save, ls, snapshot, removed, planned, states } from "./lock";
 
 /** A project directory whose specs hold the items of `content`. */
 function project(content: string): string {
@@ -144,25 +144,25 @@ test("rm removes an item from the lockfile", () => {
 
 test("ls lists each item of the specs as it is next to the lockfile", () => {
   const root = project("- 1 a\n- 2 b\n- 4 d\n- 5 e\n");
-  expect(ls(tempDir(), true)).toBe("\n0 modified, 0 added, 0 unchanged\n");
+  expect(ls(tempDir(), true)).toBe("\n0 modified, 0 added, 0 planned, 0 removed, 0 applied\n");
   const allAdded = `
 specs/a.md:1  added
 specs/a.md:2  added
 specs/a.md:4  added
 specs/a.md:5  added
 
-0 modified, 4 added, 0 unchanged
+0 modified, 4 added, 0 planned, 0 removed, 0 applied
 `;
   expect(ls(root, false)).toBe(allAdded);
   expect(ls(root, true)).toBe(allAdded);
-  save(root, snapshot(root));
-  expect(ls(root, false)).toBe("\n0 modified, 0 added, 4 unchanged\n");
+  save(root, snapshot(root).map((item) => ({ ...item, applied: item.hash })));
+  expect(ls(root, false)).toBe("\n0 modified, 0 added, 0 planned, 1 removed, 3 applied\n".replace("1 removed", "0 removed").replace("3 applied", "4 applied"));
   writeFileSync(join(root, "specs/a.md"), "- 1 a\n- 2 B\n- 3 c\n- 5 e\n");
-  const drifted = "\nspecs/a.md:2  modified\nspecs/a.md:3  added\n";
-  const unchanged = "\nspecs/a.md:1  unchanged\nspecs/a.md:5  unchanged\n";
-  const summary = "\n1 modified, 1 added, 2 unchanged\n";
+  const drifted = "\nspecs/a.md:2  modified\nspecs/a.md:3  added\nspecs/a.md:4  removed\n";
+  const applied = "\nspecs/a.md:1  applied\nspecs/a.md:5  applied\n";
+  const summary = "\n1 modified, 1 added, 0 planned, 1 removed, 2 applied\n";
   expect(ls(root, false)).toBe(`${drifted}${summary}`);
-  expect(ls(root, true)).toBe(`${drifted}${unchanged}${summary}`);
+  expect(ls(root, true)).toBe(`${drifted}${applied}${summary}`);
 });
 
 test("items are ordered by file, then by number, part by part", () => {
@@ -187,7 +187,7 @@ test("an item is identified by its file, the headings and parent items it sits u
   expect(entries(root)).toEqual([{ file: "specs/a.md", path: "coding", number: "1.2", hash: hash(["- 1.2 one thing"]) }]);
   expect(JSON.parse(read(join(root, FILE)) ?? "").specs[0].specPath).toBe("coding");
   expect(ls(root, false)).toContain("specs/a.md:1.2  added\n");
-  expect(ls(root, true)).toContain("specs/a.md:1.2  unchanged\n");
+  expect(ls(root, true)).toContain("specs/a.md:1.2  planned\n");
   expect(locked(root)).toBe(1);
 });
 
@@ -214,4 +214,42 @@ test("an entry a lockfile holds without a path stands for the items of its file 
   expect(locked(root)).toBe(1);
   expect(rm(root, "specs/a.md", "3")).toBeUndefined();
   expect(JSON.parse(read(join(root, FILE)) ?? "").specs.map((spec: { specPath: string }) => spec.specPath)).toEqual(["tech stack", "coding"]);
+});
+
+test("removed are the items the lockfile holds whose spec no longer exists", () => {
+  const root = project("- 1 one\n- 2 two\n");
+  add(root, "specs/a.md", "1");
+  add(root, "specs/a.md", "2");
+  expect(removed(root)).toEqual([]);
+  writeFileSync(join(root, "specs/a.md"), "- 1 ONE\n");
+  expect(numbers(removed(root))).toEqual(["2"]);
+});
+
+test("each item is added, modified, planned, applied or removed", () => {
+  const root = project("- 1 one\n- 2 two\n- 3 three\n- 4 four\n- 5 five\n");
+  add(root, "specs/a.md", "2");
+  add(root, "specs/a.md", "3");
+  add(root, "specs/a.md", "4", undefined, true);
+  add(root, "specs/a.md", "5", undefined, true);
+  writeFileSync(join(root, "specs/a.md"), "- 1 one\n- 2 TWO\n- 3 three\n- 4 four\n");
+  expect(states(root).map(({ item, state }) => `${item.number} ${state}`)).toEqual(["1 added", "2 modified", "3 planned", "4 applied", "5 removed"]);
+  expect(numbers(planned(root))).toEqual(["3"]);
+  expect(ls(root, false)).toBe("\nspecs/a.md:1  added\nspecs/a.md:2  modified\nspecs/a.md:3  planned\nspecs/a.md:5  removed\n\n1 modified, 1 added, 1 planned, 1 removed, 1 applied\n");
+  expect(ls(root, true)).toBe(
+    "\nspecs/a.md:1  added\nspecs/a.md:2  modified\nspecs/a.md:3  planned\nspecs/a.md:5  removed\n\nspecs/a.md:4  applied\n\n1 modified, 1 added, 1 planned, 1 removed, 1 applied\n",
+  );
+});
+
+test("an applied item that is edited becomes modified, and planned once it is added again; added as it is, it stays applied", () => {
+  const root = project("- 1 one\n");
+  add(root, "specs/a.md", "1", undefined, true);
+  expect(add(root, "specs/a.md", "1")).toBeUndefined();
+  expect(states(root)[0]?.state).toBe("applied");
+  writeFileSync(join(root, "specs/a.md"), "- 1 ONE\n");
+  expect(states(root)[0]?.state).toBe("modified");
+  add(root, "specs/a.md", "1");
+  expect(states(root)[0]?.state).toBe("planned");
+  expect(JSON.parse(readFileSync(join(root, FILE), "utf8")).specs[0].appliedHash).toBe(hash(["- 1 one"]));
+  add(root, "specs/a.md", "1", undefined, true);
+  expect(states(root)[0]?.state).toBe("applied");
 });

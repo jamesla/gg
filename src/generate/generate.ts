@@ -8,7 +8,8 @@ import { Log, type Write } from "../agent/log";
 import { EXIT_FAILURE, EXIT_OK } from "../cli/exit";
 import { GENERATE_PROTECTS } from "../hook/hook";
 import { uncovered } from "../bdd/bdd";
-import { drift } from "../state/lock";
+import { drift, planned, removed } from "../state/lock";
+import { idOf } from "../refs/refs";
 import type { Thinking } from "../config/config";
 
 /** The generate skill of this project, as gg was built: what `gg generate` runs. */
@@ -164,14 +165,33 @@ export class Report {
 export interface Scope {
   /** Runs every test, of every spec. */
   full: boolean;
-  /** The spec files that changed: drifted from the lockfile when gg started. */
+  /** The spec files that changed: those with planned or removed items. */
   changed: string[];
+  /** The removed items, whose code the generate skill removes. */
+  removed?: { file: string; number: string }[];
 }
 
 /** The heading of the part of the prompt that says which tests the generate skill runs. */
 export const TESTS_TO_RUN = "## Tests to run";
 
-/** The spec files of the drifted items, each once, in order. */
+/** The heading of the part of the prompt that lists the removed items whose code the generate skill removes. */
+export const ITEMS_TO_REMOVE = "## Items to remove";
+
+/**
+ * What the generate skill is told about the removed items: for each, by its id, to remove
+ * the src, unit tests and bdd scenarios that reference only it, and its reference from those
+ * that reference other items too. Nothing when no item was removed.
+ * spec: cli-apply-apply-1.15
+ */
+export function itemsToRemove(removed: { file: string; number: string }[]): string {
+  if (removed.length === 0) {
+    return "";
+  }
+  const listed = removed.map((item) => `- ${idOf(item)} (${item.file} ${item.number})`).join("\n");
+  return `\n\n${ITEMS_TO_REMOVE}\n\nThese items were removed from the specs. Remove the src, unit tests and bdd scenarios that reference only them, and remove their references from the code that also implements other items, so that no file references them:\n\n${listed}`;
+}
+
+/** The spec files of the items, each once, in order. spec: cli-apply-apply-1.11 */
 export function changedSpecs(items: { file: string }[]): string[] {
   return [...new Set(items.map((item) => item.file))].sort();
 }
@@ -187,7 +207,7 @@ export function testsToRun(scope: Scope): string {
   }
   const only = "Only the tests of the changed specs, not the full regression suite: their evals, their bdds and the unit tests of the src that implements them.";
   if (scope.changed.length === 0) {
-    return `${TESTS_TO_RUN}\n\n${only} No spec drifted from the lockfile, so the changed specs are those git shows changed since the last commit; when it shows none, run the full regression suite.`;
+    return `${TESTS_TO_RUN}\n\n${only} No spec has planned or removed items, so the changed specs are those git shows changed since the last commit; when it shows none, run the full regression suite.`;
   }
   return `${TESTS_TO_RUN}\n\n${only} The changed specs:\n\n${scope.changed.map((file) => `- ${file}`).join("\n")}`;
 }
@@ -236,12 +256,13 @@ export async function generate(agent: Agent, root: string, options: Options, out
     );
     return EXIT_FAILURE;
   }
+  const scope = options.scope ?? { full: false, changed: changedSpecs([...planned(root), ...removed(root)]), removed: removed(root) };
   const log = new Log(options.verbose, err);
   const report = new Report((text) => text !== "" && out(text));
   const progress = { every: (options.progressSeconds ?? PROGRESS_SECONDS) * 1000, ask: PROGRESS_ASK };
   const task = {
     cwd: root,
-    prompt: `${instructions(GENERATE_SKILL)}\n\n${testsToRun(options.scope ?? { full: false, changed: changedSpecs(items) })}`,
+    prompt: `${instructions(GENERATE_SKILL)}\n\n${testsToRun(scope)}${itemsToRemove(scope.removed ?? [])}`,
     model: options.model,
     thinking: options.thinking,
     agentDir: options.agentDir,

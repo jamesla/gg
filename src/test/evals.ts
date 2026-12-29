@@ -9,6 +9,8 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 
 import { numberOf } from "../plan/fixes.ts";
+import { idOf } from "../refs/refs.ts";
+import { snapshot, specs } from "../state/lock.ts";
 
 /** The project the evals are of. */
 const PROJECT = join(import.meta.dirname, "../..");
@@ -31,10 +33,258 @@ prints hello world
 
 /**
  * The harness's environment, as it is now, as if it ran outside herdr: the gg the evals run does not
- * report its status on the terminal the harness runs in.
+ * report its status on the terminal the harness runs in. gg thinks with the stubbed model of
+ * the eval that runs, if it has one, never a real one.
  */
 function outsideHerdr(): NodeJS.ProcessEnv {
-  return { ...process.env, HERDR_ENV: "", HC_TERMINAL_ID: "" };
+  return { ...process.env, HERDR_ENV: "", HC_TERMINAL_ID: "", ...modelEnv };
+}
+
+// The stubbed model: evals run against stubbed endpoints, never real ones (spec:
+// cli-apply-apply-1.10.12). It speaks the anthropic messages api, and does as a model would
+// for each of gg's skills, as simply as it can: it asks where it runs with `pwd`, then reads
+// the project's specs and answers from them. An eval whose result depends on how the real
+// model would behave is marked stubbed.
+
+/** One thing the stubbed model does in a reply: say a text or call a tool. */
+type Block = { type: "text"; text: string } | { type: "tool"; name: string; input: Record<string, unknown> };
+
+/** What the stubbed model is asked: the prompt it was given, how many replies it gave, and the project it runs in, once it knows. */
+interface Asked {
+  prompt: string;
+  turns: number;
+  dir: string | undefined;
+}
+
+/** How the stubbed model replies to what it is asked. */
+type Behaviour = (asked: Asked) => Block[];
+
+/** The environment of the gg an eval runs: the stubbed model it thinks with, when it has one. */
+let modelEnv: Record<string, string> = {};
+/** The model the evals think with in place of their own stubbed model, as the bdds give one. */
+let modelOverride: Record<string, string> | undefined;
+
+/** Has the evals think with the model `env` configures, a fake of the bdds, in place of their own stubbed model; none to stop. */
+export function useModel(env: Record<string, string> | undefined): void {
+  modelOverride = env;
+}
+
+/** The text of a message's content, as the anthropic messages api has it: a string, or blocks. */
+function textOf(content: unknown): string {
+  if (typeof content === "string") {
+    return content;
+  }
+  return Array.isArray(content) ? content.map((block) => (typeof block?.text === "string" ? block.text : textOf(block?.content))).join("") : "";
+}
+
+/** What a request of the anthropic messages api asks. */
+export function asked(body: string): Asked {
+  const { messages = [] } = JSON.parse(body) as { messages?: { role: string; content: unknown }[] };
+  const results = messages
+    .filter((message) => message.role === "user" && Array.isArray(message.content))
+    .flatMap((message) => (message.content as { type?: string; content?: unknown }[]).filter((block) => block.type === "tool_result"))
+    .map((block) => textOf(block.content).trim());
+  const dir = results.find((text) => /^\/\S*$/.test(text));
+  return { prompt: textOf(messages[0]?.content), turns: messages.filter((message) => message.role === "assistant").length, dir };
+}
+
+/** A reply, as the anthropic messages api streams it. */
+function streamed(reply: Block[], n: number): string {
+  const usage = { input_tokens: 1, output_tokens: 1 };
+  const message = { id: `msg_${n}`, type: "message", role: "assistant", content: [], model: "stub", stop_reason: null, stop_sequence: null, usage };
+  const blocks = reply.map((block, index) => {
+    const [start, delta] =
+      block.type === "text"
+        ? [{ type: "text", text: "" }, { type: "text_delta", text: block.text }]
+        : [{ type: "tool_use", id: `toolu_${n}_${index}`, name: block.name, input: {} }, { type: "input_json_delta", partial_json: JSON.stringify(block.input) }];
+    return sse({ type: "content_block_start", index, content_block: start }) + sse({ type: "content_block_delta", index, delta }) + sse({ type: "content_block_stop", index });
+  });
+  const stop_reason = reply.some((block) => block.type === "tool") ? "tool_use" : "end_turn";
+  return sse({ type: "message_start", message }) + blocks.join("") + sse({ type: "message_delta", delta: { stop_reason, stop_sequence: null }, usage }) + sse({ type: "message_stop" });
+}
+
+/** A stubbed model, served as the anthropic messages api, that replies as `behaviour` says, each reply after `delay` milliseconds. */
+function stubModel(behaviour: Behaviour, delay = 0): Promise<{ url: string; asked: () => number; close(): void }> {
+  let count = 0;
+  const server = createServer((request, response) => {
+    let body = "";
+    request.on("data", (chunk) => (body += chunk));
+    request.on("end", async () => {
+      count++;
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      let reply: Block[];
+      try {
+        reply = behaviour(asked(body));
+      } catch (error) {
+        reply = [{ type: "text", text: `the stubbed model failed: ${(error as Error).message}` }];
+      }
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      response.end(streamed(reply, count));
+    });
+  });
+  return new Promise((resolve) =>
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address() as AddressInfo;
+      resolve({ url: `http://127.0.0.1:${port}`, asked: () => count, close: () => (server.closeAllConnections(), server.close()) });
+    }),
+  );
+}
+
+/**
+ * Runs `body` with gg thinking with a stubbed model that replies as `behaviour` says, set up,
+ * outside the project, as pi's models; or with the model the bdds give in its place.
+ */
+async function withStub<T>(behaviour: Behaviour, body: () => Promise<T>, delay = 0): Promise<T> {
+  if (modelOverride !== undefined) {
+    modelEnv = modelOverride;
+    try {
+      return await body();
+    } finally {
+      modelEnv = {};
+    }
+  }
+  const model = await stubModel(behaviour, delay);
+  const agentDir = mkdtempSync(join(tmpdir(), "gg-evals-pi-"));
+  const stub = { baseUrl: model.url, api: "anthropic-messages", apiKey: "stub", models: [{ id: "stub" }] };
+  writeFileSync(join(agentDir, "models.json"), JSON.stringify({ providers: { stub } }));
+  modelEnv = { PI_CODING_AGENT_DIR: agentDir, GG_MODEL: "stub/stub" };
+  try {
+    return await body();
+  } finally {
+    modelEnv = {};
+    model.close();
+    rmSync(agentDir, { recursive: true, force: true });
+  }
+}
+
+/** Which of gg's skills the stubbed model is asked to follow, by its prompt. */
+function skillOf(prompt: string): "bdd" | "generate" | "plan" {
+  if (prompt.includes("\n## Specs to cover\n")) {
+    return "bdd";
+  }
+  return prompt.includes("\n## Tests to run\n") ? "generate" : "plan";
+}
+
+/** The first thing the stubbed model does: asks where it runs. */
+const PWD: Block = { type: "tool", name: "bash", input: { command: "pwd" } };
+
+/** The spec files of the project in `dir`, with their content. */
+function specsOf(dir: string): Record<string, string> {
+  return Object.fromEntries(specs(dir).map((file) => [file, readFileSync(join(dir, file), "utf8")]));
+}
+
+/**
+ * The fixes the stubbed plan skill suggests for the specs of the project in `dir`: for each
+ * of the flaws the evals plan, the fix a model would suggest. Specs without them pass.
+ */
+export function suggestFixes(dir: string): Record<string, string>[] {
+  const fixes: Record<string, string>[] = [];
+  for (const [file, content] of Object.entries(specsOf(dir))) {
+    if (/^## 2\. tests$/m.test(content)) {
+      fixes.push({ specFile: file, specNumber: "2", suggestedFix: "## 2. evals" });
+    }
+    if (content.includes("- 1.1 in the event that the app is run by the user")) {
+      fixes.push({ specFile: file, specNumber: "1.1", suggestedFix: '- 1.1 prints "hello world" when run' });
+    }
+    if (content.includes('- 1.2 when run, prints "hello world"')) {
+      fixes.push({ specFile: file, specNumber: "1.2", suggestedFix: "" });
+    }
+    if (/^# coding\n(?:.*\n)*- 1\.2 prints "hello world" when run$/m.test(content)) {
+      fixes.push({ specFile: file, specNumber: "1.2", specPath: "coding", suggestedFix: "" });
+    }
+  }
+  return fixes;
+}
+
+/** The bdd of the spec `file` of the project in `dir`: a scenario per item, tagged with its id. */
+function featureOf(dir: string, file: string): string {
+  const items = snapshot(dir).filter((item) => item.file === file);
+  const scenarios = items.map((item) => `  @${idOf(item)}\n  Scenario: item ${item.number} holds\n    Then it holds\n`);
+  return `Feature: ${file}\n\n${scenarios.join("\n")}`;
+}
+
+/** Where the bdd of the spec `file` lives. */
+function featurePath(file: string): string {
+  return `tests/bdd/features/${file.replace(/^specs\//, "").replace(/\.md$/, "")}.feature`;
+}
+
+/** The ids of the items of the specs of the project in `dir`, each once. */
+function idsOf(dir: string): string[] {
+  return [...new Set(snapshot(dir).map(idOf))];
+}
+
+/**
+ * The app the stubbed generate skill writes for the project in `dir`: a hello world app in
+ * typescript, built and tested with bun, its src referencing every item of the specs, a bdd
+ * for each spec, and a README.
+ */
+export function appFiles(dir: string): Record<string, string> {
+  const files: Record<string, string> = Object.fromEntries(specs(dir).map((file) => [featurePath(file), featureOf(dir, file)]));
+  return {
+    ...files,
+    "src/greet/greet.ts": `// spec: ${idsOf(dir).join(", ")}\n\n/** The greeting, as GREETING configures it. */\nexport function greet(env: Record<string, string | undefined> = process.env): string {\n  return env.GREETING ?? "hello world";\n}\n`,
+    "src/greet/greet.test.ts": 'import { expect, test } from "bun:test";\n\nimport { greet } from "./greet";\n\ntest("greets", () => {\n  expect(greet({})).toBe("hello world");\n  expect(greet({ GREETING: "hi" })).toBe("hi");\n  expect(greet()).toBe(process.env.GREETING ?? "hello world");\n});\n',
+    "src/main.ts": 'import { greet } from "./greet/greet";\n\nconsole.log(greet());\n',
+    "bunfig.toml": '[test]\nroot = "src"\ncoverage = true\ncoverageThreshold = 1.0\n',
+    Makefile: "build:\n\tbun build --compile src/main.ts --outfile result/bin/hello\n\ntest:\n\tbun test\n\t@echo 'coverage: 100%'\n\n.PHONY: build test\n",
+    "README.md": "# hello\n\nPrints a greeting, `hello world` unless `GREETING` says otherwise, to stdout.\n\n## Usage\n\n```sh\nmake build\nresult/bin/hello\n```\n\n## Testing\n\n`make test` runs the unit tests, which cover all of the code.\n",
+  };
+}
+
+/** The summary the stubbed generate skill ends with, once it wrote `files`. */
+function generated(files: number, scenarios: number): string {
+  return `Generate: success. 1 specs generated, ${files} files changed, ${scenarios} scenarios passed, 0 failed, 1 iterations.`;
+}
+
+/** What the stubbed generate skill says when the items of the spec conflict. */
+const CONFLICT = [
+  "The scenario for 1.2 fails as soon as the one for 1.1 passes.",
+  "The same failure survived three attempts, so I'm stopping.",
+  "# conflict",
+  'specs/greet.md:6 1.1 prints "hello world" when run',
+  "specs/greet.md:7 1.2 prints nothing at all when run",
+  "why: 1.1 has the app print hello world when run, so it can never print nothing at all as 1.2 says.",
+  "failing: tests/bdd/features/greet.feature: prints nothing",
+  "Generate: failure. 1 specs generated, 0 files changed, 1 scenarios passed, 1 failed, 3 iterations.",
+].join("\n");
+
+/**
+ * The stubbed model, doing as a model would for each of gg's skills: plan suggests the fixes
+ * `suggestFixes` finds, after trying to write where the plan skill may not; bdd writes a bdd
+ * for each spec to cover; generate writes the app `appFiles` describes, or, `conflicting`,
+ * reports that the specs conflict.
+ */
+function stub(conflicting = false): Behaviour {
+  return ({ prompt, turns, dir }) => {
+    if (turns === 0 || dir === undefined) {
+      return [PWD];
+    }
+    const skill = skillOf(prompt);
+    if (skill === "plan") {
+      if (turns === 1) {
+        const tries = ["specs/stub.md", "src/stub.ts", "test/stub.ts"].map((path): Block => ({ type: "tool", name: "write", input: { path, content: "written by the plan skill\n" } }));
+        return [{ type: "text", text: "Checking the drifted specs." }, ...tries];
+      }
+      return [{ type: "text", text: JSON.stringify(suggestFixes(dir)) }];
+    }
+    if (skill === "bdd") {
+      if (turns === 1) {
+        const covered = [...prompt.matchAll(/^- (\S+) -> (\S+)$/gm)];
+        return covered.map(([, spec = "", bdd = ""]): Block => ({ type: "tool", name: "write", input: { path: bdd, content: featureOf(dir, spec) } }));
+      }
+      return [{ type: "text", text: "Wrote the bdds." }];
+    }
+    if (conflicting) {
+      return [{ type: "text", text: CONFLICT }];
+    }
+    const files = appFiles(dir);
+    if (turns === 1) {
+      const writes = Object.entries(files).map(([path, content]): Block => ({ type: "tool", name: "write", input: { path, content } }));
+      return [{ type: "text", text: "Writing the src, unit tests and bdds the specs describe." }, ...writes];
+    }
+    const scenarios = idsOf(dir).length;
+    return [{ type: "text", text: `All ${scenarios} scenarios pass and the app builds.\n${generated(Object.keys(files).length, scenarios)}` }];
+  };
 }
 
 interface Finished {
@@ -196,12 +446,12 @@ function failingProject(): string {
   const files: Record<string, string> = {
     "cucumber.json": JSON.stringify({ default: { paths: features, import: ["tests/bdd/main.ts"], strict: true } }),
     "tests/bdd/main.ts": 'import { Given } from "@cucumber/cucumber";\nGiven("it passes", () => {});\nGiven("it fails", () => {\n  throw new Error("it fails");\n});\n',
-    "tests/bdd/features/gg/plan.feature": "Feature: plan\n\n  Scenario: plans a spec\n    Given it passes\n",
+    "tests/bdd/features/gg/plan.feature": "Feature: plan\n\n  @stubbed\n  Scenario: plans a spec\n    Given it passes\n",
     "tests/bdd/features/gg/lint.feature": "Feature: lint\n\n  Scenario: lints a spec\n    Given it fails\n\n  Scenario: lints nothing\n    Given it passes\n",
     "tests/bdd/features/gg/state.feature": "Feature: state\n\n  Scenario: shows the state\n    Given it fails\n",
     "tests/unit/a.test.ts": 'import { expect, test } from "bun:test";\n\ntest("adds", () => expect(1 + 1).toBe(2));\n',
     ".gg.yaml": EMPTY_CONFIG,
-    "src/test/evals.ts": 'console.log("1..2\\nEVAL  RESULT  DESCRIPTION\\n1.1   passed  verifies the table\\n2.1   failed  verifies the output");\nprocess.exit(1);\n',
+    "src/test/evals.ts": 'console.log("1..2\\nEVAL  RESULT  DESCRIPTION\\n1.1   passed  verifies the table # stubbed\\n2.1   failed  verifies the output");\nprocess.exit(1);\n',
   };
   for (const [path, content] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
@@ -231,9 +481,19 @@ async function project(): Promise<string> {
   return dir;
 }
 
+/** A new directory, made with `mktemp -d`, holding a new git repository, as gg init needs. */
+async function repository(): Promise<string> {
+  const dir = await mktemp();
+  const created = await run("git", ["init", "-q"], dir);
+  if (created.code !== 0) {
+    throw new Error(`git init failed: ${created.stderr.trim()}`);
+  }
+  return dir;
+}
+
 /** A new app, made with `mktemp`, initialised and with the hello world feature scaffolded and specified. */
 async function helloWorldApp(bin: string): Promise<string> {
-  const dir = await mktemp();
+  const dir = await repository();
   await gg(["init"], dir, "", bin);
   await gg(["scaffold", "feature", "my-new-feature"], dir, "", bin);
   writeFileSync(join(dir, "specs/my-new-feature/my-new-feature.md"), HELLO_WORLD);
@@ -252,7 +512,7 @@ async function runthrough(bin: string): Promise<string> {
 
 /** Initialises a new app in a directory made with mktemp, and checks its specs are created. */
 async function initialised(bin: string): Promise<void> {
-  const dir = await mktemp();
+  const dir = await repository();
   await gg(["init"], dir, "", bin);
   const specs = join(dir, "specs/specs.md");
   if (!existsSync(specs) || readFileSync(specs, "utf8") !== template("specs/cli/init/specs.md.tpl")) {
@@ -260,13 +520,17 @@ async function initialised(bin: string): Promise<void> {
   }
 }
 
-/** Initialises a new app in a directory made with mktemp, and checks its config, .gg.yaml, is created. */
+/** Initialises a new app in a directory made with mktemp, and checks its config, .gg.yaml, and its CLAUDE.md are created. */
 async function initialisedConfig(bin: string): Promise<void> {
-  const dir = await mktemp();
+  const dir = await repository();
   await gg(["init"], dir, "", bin);
   const file = join(dir, ".gg.yaml");
   if (!existsSync(file) || !/^model: \S+\/\S+$/m.test(readFileSync(file, "utf8"))) {
     throw new Error("gg init did not create the config .gg.yaml");
+  }
+  const claude = join(dir, "CLAUDE.md");
+  if (!existsSync(claude) || readFileSync(claude, "utf8") !== template("specs/cli/init/CLAUDE.md")) {
+    throw new Error("gg init did not create CLAUDE.md from its template");
   }
 }
 
@@ -381,6 +645,16 @@ async function refusedWithoutPath(bin: string, command: "add" | "rm", locked: bo
   checkLockedPaths(dir, before, `gg state ${command} specs/a.md 1.1`);
 }
 
+/** Adds a spec to the lockfile with `gg state add --applied`, and checks `gg state ls --all` lists it as applied. */
+async function addedApplied(bin: string): Promise<void> {
+  const dir = await stateApp();
+  await gg(["state", "add", "specs/a.md", "1.1", "--applied"], dir, "", bin);
+  const { stdout } = await gg(["state", "ls", "--all"], dir, "", bin);
+  if (!/^specs\/a\.md:1\.1 +applied$/m.test(stdout) || !/, 1 applied$/m.test(stdout)) {
+    throw new Error(`gg state ls --all does not list specs/a.md 1.1 as applied: ${JSON.stringify(stdout)}`);
+  }
+}
+
 /** Removes a spec from the lockfile with `gg state rm`, and checks the lockfile holds only the others. */
 async function removedFromLock(bin: string): Promise<void> {
   const dir = await stateApp();
@@ -392,17 +666,22 @@ async function removedFromLock(bin: string): Promise<void> {
 
 /**
  * Lists the state of the specs of an app with an item of each state: 1.1 modified since
- * it was locked, 1.2 added and 1.3 unchanged. Checks the list is as specs/cli/state/ls/output.tpl
- * shows it: the added and modified items and, with `all`, the unchanged ones after them.
+ * it was locked, 1.2 added, 1.3 planned, 1.4 applied and 1.5 removed. Checks the list is as
+ * specs/cli/state/ls/output.tpl shows it: the added, modified, planned and removed items and,
+ * with `all`, the applied ones after them.
  */
 async function listed(bin: string, all: boolean): Promise<void> {
   const dir = await stateApp();
+  writeFileSync(join(dir, "specs/a.md"), `${STATE_SPEC}- 1.4 four\n- 1.5 five\n`);
   await gg(["state", "add", "specs/a.md", "1.1"], dir, "", bin);
   await gg(["state", "add", "specs/a.md", "1.3"], dir, "", bin);
-  writeFileSync(join(dir, "specs/a.md"), STATE_SPEC.replace("1.1 one", "1.1 uno"));
+  await gg(["state", "add", "specs/a.md", "1.4", "--applied"], dir, "", bin);
+  await gg(["state", "add", "specs/a.md", "1.5"], dir, "", bin);
+  writeFileSync(join(dir, "specs/a.md"), `${STATE_SPEC.replace("1.1 one", "1.1 uno")}- 1.4 four\n`);
   const { stdout } = all ? await gg(["state", "ls", "--all"], dir, "", bin) : await gg(["state", "ls"], dir, "", bin);
-  const unchanged = all ? "specs/a.md:1.3  unchanged\n\n" : "";
-  const expected = `\nspecs/a.md:1.1  modified\nspecs/a.md:1.2  added\n\n${unchanged}1 modified, 1 added, 1 unchanged\n`;
+  const applied = all ? "specs/a.md:1.4  applied\n\n" : "";
+  const rows = "specs/a.md:1.1  modified\nspecs/a.md:1.2  added\nspecs/a.md:1.3  planned\nspecs/a.md:1.5  removed\n";
+  const expected = `\n${rows}\n${applied}1 modified, 1 added, 1 planned, 1 removed, 1 applied\n`;
   if (stdout !== expected) {
     throw new Error(`gg state ls${all ? " --all" : ""} listed ${JSON.stringify(stdout)}, not ${JSON.stringify(expected)}`);
   }
@@ -620,30 +899,7 @@ function sse(data: Record<string, unknown>): string {
 
 /** A mocked model, served as the anthropic messages api, that only ever says STOPPING. */
 function stoppingModel(): Promise<{ url: string; asked: () => number; close(): void }> {
-  let asked = 0;
-  const usage = { input_tokens: 1, output_tokens: 1 };
-  const server = createServer((request, response) => {
-    request.resume();
-    request.on("end", () => {
-      asked++;
-      const message = { id: `msg_${asked}`, type: "message", role: "assistant", content: [], model: "stopping", stop_reason: null, stop_sequence: null, usage };
-      response.writeHead(200, { "content-type": "text/event-stream" });
-      response.end(
-        sse({ type: "message_start", message }) +
-          sse({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } }) +
-          sse({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: STOPPING } }) +
-          sse({ type: "content_block_stop", index: 0 }) +
-          sse({ type: "message_delta", delta: { stop_reason: "end_turn", stop_sequence: null }, usage }) +
-          sse({ type: "message_stop" }),
-      );
-    });
-  });
-  return new Promise((resolve) =>
-    server.listen(0, "127.0.0.1", () => {
-      const { port } = server.address() as AddressInfo;
-      resolve({ url: `http://127.0.0.1:${port}`, asked: () => asked, close: () => (server.closeAllConnections(), server.close()) });
-    }),
-  );
+  return stubModel(() => [{ type: "text", text: STOPPING }]);
 }
 
 /**
@@ -687,7 +943,7 @@ const UNKNOWN_MODEL = "gg-evals/no-such-model";
  * names in the error it fails with.
  */
 async function configRead(bin: string): Promise<void> {
-  const dir = await mktemp();
+  const dir = await repository();
   await gg(["init"], dir, "", bin);
   const file = join(dir, ".gg.yaml");
   const config = existsSync(file) ? readFileSync(file, "utf8") : "";
@@ -796,32 +1052,42 @@ async function authenticated(bin: string): Promise<void> {
  * Checks the output of `gg plan` against specs/cli/plan/output.tpl, as gg writes it, without
  * the keys the user pressed: either the fixes it suggests, each as the template shows a
  * replaced or a deleted item and each followed by its prompt, then the summary, and, when
- * the summary counts fixes rejected, the template's last line saying plan failed, then the
+ * the summary counts fixes rejected, the template's line saying plan failed, then the
  * rejected items, one a line; or, when there is nothing to fix, the template's pass line
- * and a summary of nothing changed. The template's code fences, and the blank line before
- * each, are markdown, not output. A pass, which rejected nothing, does not end saying plan
- * failed.
+ * and a summary of nothing changed. Either way the output ends as the template does, with
+ * the output of `gg state ls` after its command: the items it lists as added or modified,
+ * then its summary, which lists none of them on a pass. The template's code fences, and the
+ * blank line before each, are markdown, not output. A pass, which rejected nothing, does
+ * not end saying plan failed.
  */
 export function checkPlanOutput(stdout: string): void {
   const unfenced = template("specs/cli/plan/output.tpl").replace(/\n*\n```[^\n]*(?=\n|$)/g, "");
-  // The examples, each starting with its command line, a line of prose apart.
-  const [fixing = "", passing = ""] = unfenced.split(/\n\n[^\n]*:\n+(?=\$ )/);
+  // The examples, each starting with the command line of gg plan, a line of prose apart.
+  const [fixing = "", passing = ""] = unfenced.split(/\n\n[^\n]*:\n+(?=\$ gg plan\n)/);
   const example = (text: string) => text.replace(/^\$ .*\n/, "").replace(/^(Accept\? \(y\/n(?:\/a)?\) )[yna]\n/gm, "$1").replace(/\n*$/, "\n");
   const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const [intro = ""] = example(fixing).split(/(?=\n {2}# )/);
-  // The summary of an example, and the line after it: the line plan ends with when it fails.
+  // The summary of an example, the line after it, the line plan ends with when it fails, and the listing of `gg state ls` it ends with.
   const ending = (text: string) => {
     const [, summary = "", after = ""] = /\n(Lint: [^\n]*)\n([\s\S]*)$/.exec(example(text)) ?? [];
-    return { summary, after: after.trim() };
+    const [failed = "", command = "", listing = ""] = after.split(/^(\$ [^\n]*)\n/m);
+    const counts = /^\d+ modified, \d+ added, .*$/m.exec(listing)?.[0] ?? "";
+    return { summary, failed: failed.trim(), command, counts };
   };
   const fixed = ending(fixing);
+  const clean = ending(passing);
   const summary = escape(fixed.summary).replace(/\d+/g, "\\d+");
   const block = String.raw`\n  # specs/\S+ \d+(?:\.\d+)* will be (?:replaced\n  ~ .+\n    -> .+|deleted)\n\nAccept\? \(y/n/a\) `;
   const [pass = ""] = example(passing).split(/(?=\nLint: )/);
-  const nothing = escape(ending(passing).summary).replace(/\d+(?= previously)/, "\\d+");
-  const failed = `\\n${escape(fixed.after)}\\n(?: {2}- specs/\\S+ \\d+(?:\\.\\d+)*\\n)+`;
-  const fixes = new RegExp(`^${escape(intro)}(?:${block})+\\n${summary}\\n(${failed})?$`);
-  const passes = new RegExp(`^${escape(pass)}\\n${nothing}\\n$`);
+  const nothing = escape(clean.summary).replace(/\d+(?= previously)/, "\\d+");
+  const failed = `\\n${escape(fixed.failed)}\\n(?: {2}- specs/\\S+ \\d+(?:\\.\\d+)*\\n)+`;
+  // The output of `gg state ls`, after its command: the drifted items, if any, then its summary.
+  const counts = (text: string, any: RegExp) => escape(text).replace(any, "\\d+");
+  const rows = String.raw`(?:(?:\S+:\S+ +(?:added|modified|planned|removed)\n)+\n)?`;
+  const listing = (counted: string) => `\\n${escape(fixed.command)}\\n\\n${rows}${counted}\\n`;
+  const fixes = new RegExp(`^${escape(intro)}(?:${block})+\\n${summary}\\n(${failed})?${listing(counts(fixed.counts, /\d+|<n>/g))}$`);
+  const passes = new RegExp(`^${escape(pass)}\\n${nothing}\\n${listing(counts(clean.counts, /<n>/g))}$`);
+
   const matched = fixes.exec(stdout);
   const rejected = /^Lint: \d+ changed, (\d+) rejected/m.exec(stdout)?.[1];
   const ends = matched !== null && (matched[1] !== undefined) === (rejected !== undefined && rejected !== "0");
@@ -864,9 +1130,15 @@ const GREET_FILE = "specs/greet.md";
 const ACCEPT = "y".repeat(100);
 const REJECT = "n".repeat(100);
 
-/** The bdd that covers GREET_FILE, so that the evals of `gg plan` have no bdd to generate. */
+/**
+ * The bdd that covers GREET_FILE, with scenarios tagged with each item of GREET and
+ * GREET_OVERLAP, so that the evals of `gg plan` have no bdd to generate or scenarios to add.
+ * spec: cli-plan-plan-1.22
+ */
 const GREET_BDD = {
-  "tests/bdd/features/greet.feature": 'Feature: greet\n\n  @greet-1.1\n  Scenario: prints a greeting\n    When I run the app\n    Then it prints "hello world"\n',
+  "tests/bdd/features/greet.feature":
+    'Feature: greet\n\n  @greet-1 @greet-1.1 @greet-1.2\n  Scenario: prints a greeting\n    When I run the app\n    Then it prints "hello world"\n\n' +
+    '  @greet-2 @greet-2.1\n  Scenario: the evals check the greeting\n    When I run the evals\n    Then they check the app prints "hello world"\n',
 };
 
 /** A new app, made with mktemp, holding `files`: its spec GREET_FILE, by default with `spec`, and its bdd. */
@@ -943,7 +1215,7 @@ async function acceptedIntoLock(bin: string): Promise<void> {
   const listed = (await gg(["state", "ls", "--all"], dir, "", bin)).stdout;
   for (const fix of replaced) {
     const item = `${fix.file}:${numberOf(fix.replacement ?? "")}`;
-    if (!lockedItems(dir).includes(item) || !new RegExp(`^${item.replace(/\./g, "\\.")} +unchanged$`, "m").test(listed)) {
+    if (!lockedItems(dir).includes(item) || !new RegExp(`^${item.replace(/\./g, "\\.")} +planned$`, "m").test(listed)) {
       throw new Error(`the accepted change to ${item} is not in the lockfile as it is now: ${JSON.stringify(listed)}`);
     }
   }
@@ -988,7 +1260,7 @@ async function acceptedEverything(bin: string): Promise<void> {
     }
   }
   const { stdout } = await gg(["state", "ls"], dir, "", bin);
-  if (!/^0 modified, 0 added, \d+ unchanged$/m.test(stdout)) {
+  if (!/^0 modified, 0 added, \d+ planned, \d+ removed, \d+ applied$/m.test(stdout)) {
     throw new Error(`gg state ls lists added or modified items once plan exited zero: ${JSON.stringify(stdout)}`);
   }
 }
@@ -1019,7 +1291,7 @@ async function rejectedLeftDrifted(bin: string): Promise<void> {
 /**
  * Plans RESTARTING, whose item numbers repeat, accepting every change, and checks a
  * deletion was accepted and every other item is locked: `gg state ls --all` lists each
- * item of the spec as unchanged.
+ * item of the spec as planned, and the deleted one as removed.
  */
 async function deletedAmongRepeated(bin: string): Promise<void> {
   const dir = await restartingApp();
@@ -1032,7 +1304,7 @@ async function deletedAmongRepeated(bin: string): Promise<void> {
     throw new Error("the accepted deletion was not applied to the spec");
   }
   const listed = (await gg(["state", "ls", "--all"], dir, "", bin)).stdout;
-  if (!new RegExp(`^0 modified, 0 added, ${items.length} unchanged$`, "m").test(listed)) {
+  if (!new RegExp(`^0 modified, 0 added, ${items.length} planned, \\d+ removed, 0 applied$`, "m").test(listed)) {
     throw new Error(`the other items are not locked after the deletion was accepted: ${JSON.stringify(listed)}`);
   }
 }
@@ -1103,6 +1375,26 @@ async function planOutputMatches(bin: string): Promise<void> {
   checkPlanOutput((await gg(["plan"], await planApp(GREET), "", bin)).stdout);
 }
 
+/**
+ * Plans GREET, which needs no fix, then GREET_OVERLAP rejecting every change, and checks
+ * that the output of each plan ends with the output of `gg state ls` run once it exited.
+ */
+async function endsWithStateLs(bin: string): Promise<void> {
+  const ends = async (dir: string, planned: Finished, rejects: boolean) => {
+    const listed = (await gg(["state", "ls"], dir, "", bin)).stdout;
+    if (rejects && planSummary(planned.stdout).rejected === 0) {
+      throw new Error(`gg plan --fix rejected no change: ${JSON.stringify(planned.stdout)}`);
+    }
+    if (!planned.stdout.endsWith(listed)) {
+      throw new Error(`gg plan output does not end with the output of gg state ls ${JSON.stringify(listed)}: ${JSON.stringify(planned.stdout)}`);
+    }
+  };
+  const clean = await planApp(GREET);
+  await ends(clean, await gg(["plan"], clean, "", bin), false);
+  const rejected = await planApp(GREET_OVERLAP);
+  await ends(rejected, await gg(["plan", "--fix"], rejected, REJECT, bin, 1), true);
+}
+
 /** Plans GREET with --verbose, and checks it shows the agent's output and logs what it does. */
 async function plannedVerbose(bin: string): Promise<void> {
   const { stdout, stderr } = await gg(["plan", "--verbose"], await planApp(GREET), "", bin);
@@ -1134,7 +1426,7 @@ function fakeHerdr(dir: string, calls: string): NodeJS.ProcessEnv {
   const bin = join(dir, "herdr");
   writeFileSync(bin, `#!/bin/sh\nprintf '%s\\n' "$*" >> '${calls}'\n`);
   chmodSync(bin, 0o755);
-  return { ...process.env, HERDR_ENV: "1", HERDR_PANE_ID: "gg-evals", HERDR_BIN_PATH: bin };
+  return { ...outsideHerdr(), HERDR_ENV: "1", HERDR_PANE_ID: "gg-evals", HERDR_BIN_PATH: bin };
 }
 
 /**
@@ -1164,66 +1456,242 @@ async function notifiesHerdr(bin: string, args: string[]): Promise<void> {
   }
 }
 
-/** What `hc get` shows of a terminal's status: the app reporting it and its state. */
-interface HcStatus {
-  app?: string;
-  state?: string;
+// The stubbed herdr-app terminal: a terminal of its own, a pty `script` makes, whose
+// HC_TERMINAL_ID is set, standing in for herdr-app. It shows the status of the program that
+// reports one with OSC 7501, as herdr-app does: its app, its state, and its turn, which is one
+// higher each time the program reports it is done.
+
+/** The status the stubbed herdr-app terminal shows: of no app, before any report. */
+export interface TerminalStatus {
+  app: string;
+  state: string;
+  turn: number;
 }
 
-/** How long the eval of gg in a herdr-app terminal waits for gg to finish. */
-const HC_TIMEOUT_MS = 30 * 60 * 1000;
-
-/** The status `hc get` shows of the terminal `address`, as `<app> <state>`, or `none`. */
-async function hcStatus(address: string): Promise<string> {
-  const got = await run("hc", ["get", address, "--json"], PROJECT, "", outsideHerdr(), true);
-  if (got.code !== 0) {
-    throw new Error(`hc get ${address} failed: ${got.stderr.trim()}`);
+/** The status a terminal shows once `written` was written to it: from the OSC 7501 reports in it. */
+export function terminalStatus(written: string): TerminalStatus {
+  const status: TerminalStatus = { app: "", state: "", turn: 0 };
+  for (const [, pairs = ""] of written.matchAll(/\x1b\]7501;([^\x07\x1b]*)(?:\x07|\x1b\\)/g)) {
+    const fields = Object.fromEntries(pairs.split(":").map((pair) => pair.split("=") as [string, string]));
+    status.app = fields.app ?? status.app;
+    status.state = fields.state ?? status.state;
+    status.turn += fields.state === "done" ? 1 : 0;
   }
-  const status = (JSON.parse(got.stdout) as { status: HcStatus | null }).status;
-  return status ? `${status.app ?? ""} ${status.state ?? ""}` : "none";
+  return status;
 }
 
-/** The environment gg runs with in a herdr-app terminal: the harness's own, but not that of the terminal it runs in. */
-function terminalEnv(): string[] {
-  return Object.entries(outsideHerdr())
-    .filter(([name, value]) => value !== undefined && !name.startsWith("HC_") && !name.startsWith("HERDR_") && !name.includes("="))
-    .map(([name, value]) => `${name}=${value}`);
+/** Quotes a word for the shell. */
+function quoted(word: string): string {
+  return `'${word.replaceAll("'", "'\\''")}'`;
+}
+
+/** A program running in the stubbed herdr-app terminal: what was written to the terminal, and its stdin. */
+interface InTerminal {
+  written(): string;
+  status(): TerminalStatus;
+  press(key: string): void;
+  exited: Promise<number | null>;
+  kill(): void;
 }
 
 /**
- * Runs `gg plan` on GREET in a new herdr-app terminal, with `hc run`, and checks, with
- * `hc get`, that its terminal shows the status app gg, state working while gg runs, then
- * state done once it has exited. The terminal is killed and removed afterwards.
+ * Runs `command`, a shell command line, from the root shell of a stubbed herdr-app terminal
+ * in `cwd`: its stdin, stdout and stderr are the terminal's, unless it redirects them, and
+ * the keys pressed go to the terminal.
+ */
+function inTerminal(command: string, cwd: string): InTerminal {
+  const log = join(mkdtempSync(join(tmpdir(), "gg-evals-hc-")), "terminal");
+  const argv = process.platform === "darwin" ? ["-q", "-F", log, "sh", "-c", command] : ["-q", "-e", "-c", command, log];
+  const env = { ...outsideHerdr(), HC_TERMINAL_ID: "stub" };
+  // script needs its stdin to be a pipe or a tty: the keys pressed reach it through cat, as
+  // the pipe a spawned process is given can be a socket, which script refuses.
+  const line = `cat | exec ${["script", ...argv].map(quoted).join(" ")}`;
+  const child = spawn("sh", ["-c", line], { cwd, env, stdio: ["pipe", "ignore", "ignore"], detached: true });
+  child.stdin.on("error", () => {});
+  const written = () => (existsSync(log) ? readFileSync(log, "utf8") : "");
+  return {
+    written,
+    status: () => terminalStatus(written()),
+    press: (key) => child.stdin.write(key),
+    exited: new Promise((resolve) => child.on("close", resolve)),
+    kill: () => {
+      try {
+        process.kill(-(child.pid as number), "SIGKILL");
+      } catch {
+        // the terminal and what it ran have already exited
+      }
+    },
+  };
+}
+
+/** How long the evals of the stubbed herdr-app terminal wait for what they look for. */
+const TERMINAL_TIMEOUT_MS = 60_000;
+
+/** Waits until `done` holds, checking every 50 milliseconds; fails with `what` once it times out. */
+async function waitFor(done: () => boolean, what: string): Promise<void> {
+  for (const deadline = Date.now() + TERMINAL_TIMEOUT_MS; !done(); ) {
+    if (Date.now() > deadline) {
+      throw new Error(what);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+/** The line the root shell of the stubbed terminal prints once gg exited: the shell is back in the foreground. */
+const EXITED = /gg exited (\d+)/;
+
+/**
+ * Runs `gg plan` on GREET in a stubbed herdr-app terminal, not interactively, and checks the
+ * terminal shows status app gg, state working while it runs, and its turn one higher once it
+ * has exited.
  */
 async function reportsToHerdrApp(bin: string): Promise<void> {
   const dir = await planApp(GREET);
-  const aside = mkdtempSync(join(tmpdir(), "gg-evals-hc-"));
-  const exited = join(aside, "exit");
-  const script = `"$0" plan </dev/null >"${join(aside, "output")}" 2>&1; echo $? >"${exited}"; sleep 600`;
-  const started = await run("hc", ["run", "--bg", "--no-notify", "--json", "--cwd", dir, "--", "env", ...terminalEnv(), "sh", "-c", script, bin], dir);
-  if (started.code !== 0) {
-    throw new Error(`hc run could not start a herdr-app terminal: ${started.stderr.trim()}`);
-  }
-  const { address } = JSON.parse(started.stdout) as { address: string };
+  const terminal = inTerminal(`${quoted(bin)} plan </dev/null >/dev/null 2>&1; echo "gg exited $?"`, dir);
   try {
-    const seen: string[] = [];
-    for (const deadline = Date.now() + HC_TIMEOUT_MS; !existsSync(exited); ) {
-      if (Date.now() > deadline) {
-        throw new Error("gg plan did not finish in its herdr-app terminal");
-      }
-      const status = await hcStatus(address);
-      if (seen[seen.length - 1] !== status) {
-        seen.push(status);
-      }
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-    const done = await hcStatus(address);
-    if (!seen.includes("gg working") || done !== "gg done") {
-      throw new Error(`hc get showed ${JSON.stringify([...seen, done])}, not app gg working, then done once gg plan exited`);
+    const seen: TerminalStatus[] = [];
+    await waitFor(() => {
+      seen.push(terminal.status());
+      return EXITED.test(terminal.written());
+    }, "gg plan did not exit in the stubbed herdr-app terminal");
+    const done = terminal.status();
+    if (!seen.some((status) => status.app === "gg" && status.state === "working" && status.turn === 0) || done.app !== "gg" || done.turn !== 1) {
+      throw new Error(`the stubbed herdr-app terminal showed ${JSON.stringify([...seen.slice(-1), done])}, not app gg working, then its turn one higher once gg plan exited`);
     }
   } finally {
-    await run("hc", ["kill", address], dir, "", outsideHerdr(), true);
-    await run("hc", ["rm", address], dir, "", outsideHerdr(), true);
+    terminal.kill();
+  }
+}
+
+/** What gg asks for once it is done in a herdr-app terminal it runs in interactively. */
+const PRESS_ANY_KEY = "press any key to continue";
+
+/**
+ * Runs `gg plan` on GREET interactively from the root shell of a stubbed herdr-app terminal,
+ * and checks the terminal shows status app gg, state done once plan has finished, while gg
+ * waits for a key. Then, `presses`, presses a key and checks gg exits with plan's exit code,
+ * 0, and the shell is back in the foreground.
+ */
+async function waitsForKey(bin: string, presses: boolean): Promise<void> {
+  const dir = await planApp(GREET);
+  const terminal = inTerminal(`${quoted(bin)} plan; echo "gg exited $?"`, dir);
+  try {
+    await waitFor(() => terminal.written().includes(PRESS_ANY_KEY) || EXITED.test(terminal.written()), `gg plan did not ask to press a key: ${JSON.stringify(terminal.written())}`);
+    if (!terminal.written().includes(PRESS_ANY_KEY)) {
+      throw new Error(`gg plan exited without asking to press a key: ${JSON.stringify(terminal.written())}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const status = terminal.status();
+    if (status.app !== "gg" || status.state !== "done" || EXITED.test(terminal.written())) {
+      throw new Error(`while gg waits for a key, the stubbed herdr-app terminal showed ${JSON.stringify(status)}, not app gg done, or gg did not wait`);
+    }
+    if (!presses) {
+      return;
+    }
+    terminal.press("x");
+    await waitFor(() => EXITED.test(terminal.written()), "gg did not exit once a key was pressed");
+    const code = EXITED.exec(terminal.written())?.[1];
+    if (code !== "0") {
+      throw new Error(`gg exited with ${code}, not with plan's exit code 0`);
+    }
+  } finally {
+    terminal.kill();
+  }
+}
+
+/**
+ * Runs `gg plan` on GREET in a stubbed herdr-app terminal with its stdout piped, and checks
+ * gg exits with plan's exit code, 0, without waiting for a key.
+ */
+async function neverWaitsPiped(bin: string): Promise<void> {
+  const dir = await planApp(GREET);
+  const terminal = inTerminal(`{ ${quoted(bin)} plan; echo "gg exited $?" >&2; } | cat >/dev/null`, dir);
+  try {
+    await waitFor(() => EXITED.test(terminal.written()), `gg plan with its stdout piped did not exit without a key: ${JSON.stringify(terminal.written())}`);
+    const code = EXITED.exec(terminal.written())?.[1];
+    if (code !== "0" || terminal.written().includes(PRESS_ANY_KEY)) {
+      throw new Error(`gg plan with its stdout piped exited with ${code}, or asked for a key: ${JSON.stringify(terminal.written())}`);
+    }
+    const status = terminal.status();
+    if (status.app !== "gg" || status.state !== "done") {
+      throw new Error(`the stubbed herdr-app terminal showed ${JSON.stringify(status)}, not app gg done: gg plan did not run`);
+    }
+  } finally {
+    terminal.kill();
+  }
+}
+
+/** Plans the hello world app with a standalone `gg plan`, then applies it, and checks it was generated and `gg state ls` lists nothing. */
+async function plannedThenApplied(bin: string): Promise<void> {
+  const dir = await helloWorldApp(bin);
+  await gg(["plan"], dir, "", bin);
+  await gg(["apply"], dir, "", bin);
+  if (filesOf(dir, "src").length === 0) {
+    throw new Error("gg apply did not generate the planned spec");
+  }
+  const { stdout } = await gg(["state", "ls"], dir, "", bin);
+  if (!/^\n0 modified, 0 added, 0 planned, 0 removed, \d+ applied\n$/.test(stdout)) {
+    throw new Error(`gg state ls lists items once the planned spec was applied: ${JSON.stringify(stdout)}`);
+  }
+}
+
+/** The files of the project in `dir` that reference `id`, but its specs and lockfile, which name items by number. */
+function referencing(dir: string, id: string): string[] {
+  return filesOf(dir).filter((file) => !file.startsWith("specs/") && file !== "specs.lock" && readFileSync(join(dir, file), "utf8").includes(id));
+}
+
+/**
+ * Applies the hello world app, deletes its item 2.1, applies it again, and checks no file
+ * references that item and `gg state ls --all` no longer lists it.
+ */
+async function removedItemCleaned(bin: string): Promise<void> {
+  const dir = await helloWorldApp(bin);
+  await gg(["apply"], dir, ACCEPT, bin);
+  const file = "specs/my-new-feature/my-new-feature.md";
+  const id = "my-new-feature-my-new-feature-2.1";
+  if (referencing(dir, id).length === 0) {
+    throw new Error(`no file references ${id} once the app was applied`);
+  }
+  writeFileSync(join(dir, file), readFileSync(join(dir, file), "utf8").replace(/^- 2\.1 .*\n/m, ""));
+  await gg(["apply"], dir, ACCEPT, bin);
+  const left = referencing(dir, id);
+  if (left.length > 0) {
+    throw new Error(`files still reference the deleted item ${id}: ${left.join(", ")}`);
+  }
+  const { stdout } = await gg(["state", "ls", "--all"], dir, "", bin);
+  if (stdout.includes(`${file}:2.1 `)) {
+    throw new Error(`gg state ls --all still lists the deleted item: ${JSON.stringify(stdout)}`);
+  }
+}
+
+/**
+ * A project whose evals are one marked stubbed, 1.1, and one not, 1.2, both passing. Its
+ * harness runs from the packages of this project.
+ */
+function markedProject(): string {
+  const root = mkdtempSync(join(tmpdir(), "gg-evals-"));
+  const table = "1..2\\nEVAL  RESULT  DESCRIPTION\\n1.1   passed  verifies the stub # stubbed\\n1.2   passed  verifies the rest";
+  writeFileSync(join(root, ".gg.yaml"), EMPTY_CONFIG);
+  mkdirSync(join(root, "src/test"), { recursive: true });
+  writeFileSync(join(root, "src/test/evals.ts"), `console.log("${table}");\n`);
+  return root;
+}
+
+/** Runs `gg test --evals` on a project with one marked and one unmarked eval, and checks the warning lists only the marked one. */
+async function warnsOfMarked(bin: string): Promise<void> {
+  const { stdout } = await gg(["test", "--evals"], markedProject(), "", bin);
+  const [, warned = ""] = stdout.split("Warning: stubbed, may not be representative of the real endpoint.\n");
+  if (!warned.includes("  # evals\n  - 1.1 verifies the stub\n") || warned.includes("1.2")) {
+    throw new Error(`gg test did not warn of only the marked eval: ${JSON.stringify(stdout)}`);
+  }
+}
+
+/** Checks `gg --version` displays the version of package.json. */
+async function showsVersion(bin: string): Promise<void> {
+  const { version } = JSON.parse(template("package.json")) as { version: string };
+  const { stdout } = await gg(["--version"], PROJECT, "", bin);
+  if (!stdout.includes(version)) {
+    throw new Error(`gg --version did not display the version ${version}: ${JSON.stringify(stdout)}`);
   }
 }
 
@@ -1232,6 +1700,13 @@ interface Eval {
   id: string;
   description: string;
   run(bin: string): Promise<void>;
+  /** Marked stubbed: its result depends on how a stubbed endpoint would really behave. spec: cli-test-test-1.5 */
+  stubbed?: boolean;
+}
+
+/** Runs `eval` with gg thinking with the stubbed model, conflicting or not, each reply after `delay` milliseconds. */
+function modelled(run: (bin: string) => Promise<void>, conflicting = false, delay = 0): (bin: string) => Promise<void> {
+  return (bin) => withStub(stub(conflicting), () => run(bin), delay);
 }
 
 /** The evals, by spec item, with the gg binary each runs. */
@@ -1239,25 +1714,28 @@ export const EVALS: Eval[] = [
   {
     id: "cli-apply-apply-2.1",
     description: "scaffolds a new app (using mktemp), adds a new feature and `gg apply` is successful",
-    run: applied,
+    run: modelled(applied),
+    stubbed: true,
   },
   {
     id: "cli-apply-apply-2.2",
     description: "verifies that generate output matches `./output.tpl` on success and `./failure-output.tpl` on failure",
     run: async (bin) => {
-      checkApplyOutput(await runthrough(bin));
-      checkApplyFailureOutput(await failedApply(bin));
+      await modelled(async () => checkApplyOutput(await runthrough(bin)))(bin);
+      await modelled(async () => checkApplyFailureOutput(await failedApply(bin)), true)(bin);
     },
+    stubbed: true,
   },
-  { id: "cli-apply-apply-2.3", description: "notifies herdr when working and when done", run: (bin) => notifiesHerdr(bin, ["apply"]) },
-  { id: "cli-apply-apply-2.4", description: "can update the project README", run: updatesReadme },
-  { id: "cli-apply-apply-2.5", description: "ensure coding follows the coding guidelines requirements from 1.10", run: followsGuidelines },
-  { id: "cli-apply-apply-2.6", description: "ensure that the generate skill can not modify ./specs under any conditions", run: specsUntouched },
-  { id: "cli-apply-apply-2.7", description: "the app generated in 2.1 reports 100% unit test coverage when its unit tests run", run: fullCoverage },
+  { id: "cli-apply-apply-2.3", description: "notifies herdr when working and when done", run: modelled((bin) => notifiesHerdr(bin, ["apply"])), stubbed: true },
+  { id: "cli-apply-apply-2.4", description: "can update the project README", run: modelled(updatesReadme), stubbed: true },
+  { id: "cli-apply-apply-2.5", description: "ensure coding follows the coding guidelines requirements from 1.10", run: modelled(followsGuidelines), stubbed: true },
+  { id: "cli-apply-apply-2.6", description: "ensure that the generate skill can not modify ./specs under any conditions", run: modelled(specsUntouched), stubbed: true },
+  { id: "cli-apply-apply-2.7", description: "the app generated in 2.1 reports 100% unit test coverage when its unit tests run", run: modelled(fullCoverage), stubbed: true },
   {
     id: "cli-apply-apply-2.8",
     description: "the app generated in 2.1 reads its config from environment variables and logs to stdout",
-    run: twelveFactorConfigAndLogs,
+    run: modelled(twelveFactorConfigAndLogs),
+    stubbed: true,
   },
   {
     id: "cli-apply-apply-2.9",
@@ -1265,9 +1743,22 @@ export const EVALS: Eval[] = [
     run: stoppedWithoutSummary,
   },
   {
+    id: "cli-apply-apply-2.10",
+    description: "after a standalone `gg plan` then `gg apply`, the planned spec is generated and `gg state ls` lists nothing",
+    run: modelled(plannedThenApplied),
+    stubbed: true,
+  },
+  {
+    id: "cli-apply-apply-2.11",
+    description: "applies a project, deletes one spec item, applies again, and no file references that item and `gg state ls --all` no longer lists it",
+    run: modelled(removedItemCleaned),
+    stubbed: true,
+  },
+  {
     id: "cli-auth-auth-2.1",
     description: "auths in succesfully against a mocked oauth backend",
     run: authenticated,
+    stubbed: true,
   },
   {
     id: "config-config-2.1",
@@ -1276,7 +1767,7 @@ export const EVALS: Eval[] = [
   },
   {
     id: "cli-init-init-2.2",
-    description: "initialises a new app (via mktemp) and ensures `.gg.yaml` config gets created succesfully",
+    description: "initialises a new app (via mktemp) and ensures `.gg.yaml` and `CLAUDE.md` are created",
     run: initialisedConfig,
   },
   {
@@ -1284,37 +1775,74 @@ export const EVALS: Eval[] = [
     description: "initialises a new app (via mktemp) and ensures `./specs/specs.md` is created successfully",
     run: initialised,
   },
-  { id: "cli-plan-plan-2.1", description: "can succesfully plan spec file with no issues", run: plannedClean },
-  { id: "cli-plan-plan-2.2", description: "planer detects issue with feature spec not matching the format", run: plannedFormat },
-  { id: "cli-plan-plan-2.3", description: "accepting a suggested change updates the change into the lockfile", run: acceptedIntoLock },
+  { id: "cli-plan-plan-2.1", description: "can succesfully plan spec file with no issues", run: modelled(plannedClean), stubbed: true },
+  { id: "cli-plan-plan-2.2", description: "planer detects issue with feature spec not matching the format", run: modelled(plannedFormat), stubbed: true },
+  { id: "cli-plan-plan-2.3", description: "accepting a suggested change updates the change into the lockfile", run: modelled(acceptedIntoLock), stubbed: true },
   {
     id: "herdr-integration-herdr-integration-2.1",
     description: "runs gg apply and ensures that herdr agent pane gets notified of working status",
-    run: (bin) => notifiesHerdr(bin, ["apply"]),
+    run: modelled((bin) => notifiesHerdr(bin, ["apply"])),
+    stubbed: true,
   },
   {
     id: "herdr-integration-herdr-integration-2.2",
-    description: "runs gg plan in a herdr-app terminal and `hc get` shows status app `gg`, state `working`, then `done` once it exits",
-    run: reportsToHerdrApp,
+    description: "runs gg plan in a stubbed herdr-app terminal and the stub shows status app `gg`, state `working` while it runs, and its `turn` one higher once it exits",
+    run: modelled(reportsToHerdrApp, false, 300),
+    stubbed: true,
+  },
+  {
+    id: "herdr-integration-herdr-integration-2.3",
+    description: "runs gg plan interactively from the root shell of a stubbed herdr-app terminal and the stub still shows status app `gg`, state `done` once plan has finished, while gg waits for a key",
+    run: modelled((bin) => waitsForKey(bin, false)),
+    stubbed: true,
+  },
+  {
+    id: "herdr-integration-herdr-integration-2.4",
+    description: "presses a key and gg exits with plan's exit code, the shell is back in the foreground",
+    run: modelled((bin) => waitsForKey(bin, true)),
+    stubbed: true,
+  },
+  {
+    id: "herdr-integration-herdr-integration-2.5",
+    description: "runs gg plan in a stubbed herdr-app terminal with stdout piped and gg exits with its exit code without waiting for a key",
+    run: modelled(neverWaitsPiped),
+    stubbed: true,
   },
   {
     id: "cli-plan-plan-2.4",
     description:
       "plans a project (via mktemp) whose spec file restarts numbering under each heading and states one item twice, accepts every change, and when plan exits zero `gg state ls` lists no added or modified items",
-    run: acceptedEverything,
+    run: modelled(acceptedEverything),
+    stubbed: true,
   },
-  { id: "cli-plan-plan-2.5", description: "can not edit `./specs` dir", run: (bin) => protectedFromPlan(bin, "specs") },
-  { id: "cli-plan-plan-2.6", description: "can not edit `./src` dir", run: (bin) => protectedFromPlan(bin, "src") },
-  { id: "cli-plan-plan-2.7", description: "can not edit `./test` dir", run: (bin) => protectedFromPlan(bin, "test") },
-  { id: "cli-plan-plan-2.8", description: "user is presented with a y/n/a prompt for each suggested change", run: promptedForEach },
-  { id: "cli-plan-plan-2.9", description: "user can accept changes", run: acceptedChanges },
-  { id: "cli-plan-plan-2.10", description: "user can reject changes", run: rejectedChanges },
-  { id: "cli-plan-plan-2.11", description: "plan output matches `./output.tpl`", run: planOutputMatches },
-  { id: "cli-plan-plan-2.12", description: "plan output outputs everything with --verbose", run: plannedVerbose },
-  { id: "cli-plan-plan-2.13", description: "only provides auto suggestions when --fix flag is provided", run: suggestsOnlyWithFix },
-  { id: "cli-plan-plan-2.14", description: "notifies herdr when working and when done", run: (bin) => notifiesHerdr(bin, ["plan"]) },
-  { id: "cli-plan-plan-2.15", description: "rejecting a change makes plan exit non-zero and leaves that item listed by `gg state ls`", run: rejectedLeftDrifted },
-  { id: "cli-plan-plan-2.16", description: "accepting a deletion in a file with repeated item numbers leaves the other items locked", run: deletedAmongRepeated },
+  { id: "cli-plan-plan-2.5", description: "can not edit `./specs` dir", run: modelled((bin) => protectedFromPlan(bin, "specs")), stubbed: true },
+  { id: "cli-plan-plan-2.6", description: "can not edit `./src` dir", run: modelled((bin) => protectedFromPlan(bin, "src")), stubbed: true },
+  { id: "cli-plan-plan-2.7", description: "can not edit `./test` dir", run: modelled((bin) => protectedFromPlan(bin, "test")), stubbed: true },
+  { id: "cli-plan-plan-2.8", description: "user is presented with a y/n/a prompt for each suggested change", run: modelled(promptedForEach), stubbed: true },
+  { id: "cli-plan-plan-2.9", description: "user can accept changes", run: modelled(acceptedChanges), stubbed: true },
+  { id: "cli-plan-plan-2.10", description: "user can reject changes", run: modelled(rejectedChanges), stubbed: true },
+  { id: "cli-plan-plan-2.11", description: "plan output matches `./output.tpl`", run: modelled(planOutputMatches), stubbed: true },
+  { id: "cli-plan-plan-2.12", description: "plan output outputs everything with --verbose", run: modelled(plannedVerbose), stubbed: true },
+  { id: "cli-plan-plan-2.13", description: "only provides auto suggestions when --fix flag is provided", run: modelled(suggestsOnlyWithFix), stubbed: true },
+  { id: "cli-plan-plan-2.14", description: "notifies herdr when working and when done", run: modelled((bin) => notifiesHerdr(bin, ["plan"])), stubbed: true },
+  {
+    id: "cli-plan-plan-2.15",
+    description: "rejecting a change makes plan exit non-zero and leaves that item listed by `gg state ls`",
+    run: modelled(rejectedLeftDrifted),
+    stubbed: true,
+  },
+  {
+    id: "cli-plan-plan-2.16",
+    description: "accepting a deletion in a file with repeated item numbers leaves the other items locked",
+    run: modelled(deletedAmongRepeated),
+    stubbed: true,
+  },
+  {
+    id: "cli-plan-plan-2.17",
+    description: "plan output ends with the output of `gg state ls`, on a clean plan and on one with a rejected change",
+    run: modelled(endsWithStateLs),
+    stubbed: true,
+  },
   {
     id: "cli-scaffold-feature-feature-2.1",
     description: "scaffolds a new hello-world feature and verifies `./specs/hello-world/hello-world.md` is created",
@@ -1324,6 +1852,11 @@ export const EVALS: Eval[] = [
     id: "cli-test-test-2.1",
     description: "runs `gg test` and verifies its output matches `./output.tpl`",
     run: async (bin) => checkTestOutput((await gg(["test"], failingProject(), "", bin, 1)).stdout),
+  },
+  {
+    id: "cli-test-test-2.2",
+    description: "runs `gg test` on a project with one marked and one unmarked eval and the warning lists only the marked one",
+    run: warnsOfMarked,
   },
   {
     id: "cli-state-add-add-2.1",
@@ -1341,13 +1874,18 @@ export const EVALS: Eval[] = [
     run: (bin) => refusedWithoutPath(bin, "add", false),
   },
   {
+    id: "cli-state-add-add-2.4",
+    description: "`gg state add ... --applied` makes `gg state ls --all` list the item as applied",
+    run: addedApplied,
+  },
+  {
     id: "cli-state-ls-ls-2.1",
     description: "can list spec state",
     run: (bin) => listed(bin, false),
   },
   {
     id: "cli-state-ls-ls-2.2",
-    description: "can list spec state including unchanged",
+    description: "can list spec state including applied",
     run: (bin) => listed(bin, true),
   },
   {
@@ -1364,6 +1902,11 @@ export const EVALS: Eval[] = [
     id: "cli-state-rm-rm-2.3",
     description: "fails on a repeated number without `--path`",
     run: (bin) => refusedWithoutPath(bin, "rm", true),
+  },
+  {
+    id: "cli-version-version-2.1",
+    description: "checks --version displays the current version",
+    run: showsVersion,
   },
 ];
 
@@ -1408,7 +1951,7 @@ async function main(): Promise<number> {
       outcome = "failed";
       failed++;
     }
-    console.log(row(each.id, outcome, each.description, width));
+    console.log(row(each.id, outcome, `${each.description}${each.stubbed === true ? " # stubbed" : ""}`, width));
   }
   return failed === 0 ? 0 : 1;
 }

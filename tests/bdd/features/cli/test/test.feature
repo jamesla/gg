@@ -227,6 +227,36 @@ Feature: gg test
     Then the exit code is 1
     And stdout, after its progress lines, is the same as the first run's
 
+  @cli-test-test-1.7
+  Scenario: gg test runs the bdds without the GG_BIN it inherits, so they run the gg built from the project
+    Given a project whose suites hold:
+      | bdd | tests/bdd/features/gg/lint.feature: lints a spec | passes |
+    And a file "tests/bdd/main.ts" containing:
+      """
+      import { Given } from "@cucumber/cucumber";
+      Given("it passes", () => {
+        if (process.env.GG_BIN !== undefined) throw new Error(`runs the gg named by GG_BIN: ${process.env.GG_BIN}`);
+      });
+      """
+    When I run "gg test --bdd" with "GG_BIN" set to "/elsewhere/gg"
+    Then the exit code is 0
+    And stdout mentions "Test: success. 1 of 1 suites passed, 1 tests passed, 0 failed."
+
+  @cli-test-test-1.7
+  Scenario: gg test runs the evals without the GG_BIN it inherits, so they run the gg built from the project
+    Given a project whose suites hold:
+      | unit | adds numbers | passes |
+    And a file "src/test/evals.ts" containing:
+      """
+      const inherited = process.env.GG_BIN !== undefined;
+      console.log(`1..1\nEVAL  RESULT  DESCRIPTION\n2.1  ${inherited ? "failed" : "passed"}  runs the gg built from the project`);
+      if (inherited) console.error(`2.1: runs the gg named by GG_BIN: ${process.env.GG_BIN}`);
+      process.exit(inherited ? 1 : 0);
+      """
+    When I run "gg test --evals" with "GG_BIN" set to "/elsewhere/gg"
+    Then the exit code is 0
+    And stdout mentions "Test: success. 1 of 1 suites passed, 1 tests passed, 0 failed."
+
   @cli-test-test-1.4
   Scenario: gg test reports why each eval that failed did
     Given a project whose suites hold:
@@ -417,6 +447,7 @@ Feature: gg test
   Scenario: the eval harness runs only the evals of the spec it is given
     Then the eval harness, given the spec "specs/cli/test/test.md", runs only the evals:
       | cli-test-test-2.1 |
+      | cli-test-test-2.2 |
     And the eval harness, given the spec "specs/cli/state/state.md", runs no evals
     And the eval harness, given no spec, runs every eval
 
@@ -508,6 +539,14 @@ Feature: gg test
         # evals
         - 2.1 verifies the output
 
+      Warning: stubbed, may not be representative of the real endpoint.
+
+        # bdd
+        - tests/bdd/features/gg/plan.feature: plans a spec
+
+        # evals
+        - 1.1 verifies the table
+
       Test: failure. 1 of 3 suites passed, 15 tests passed, 3 failed.
       """
 
@@ -532,3 +571,107 @@ Feature: gg test
       | \nsuite  result  passed  failed\nunit   passed  1       0\n\nTest: success. 1 of 1 suites passed, 1 tests passed, 0 failed. |
       | Test: failure. 1 of 3 suites passed, 2 tests passed, 3 failed.                            |
       | \n⏺ unit   running\n⏺ unit   passed  1 passed, 0 failed (1s)\n\nsuite  result  passed  failed\nunit   passed  1       0\n\nTest: success. 1 of 1 suites passed, 1 tests passed, 0 failed. |
+
+  @cli-test-test-1.5 @cli-test-test-1.6
+  Scenario: gg test warns, after the results, that the marked tests that ran may not be representative
+    Given a project whose suites hold:
+      | unit  | adds numbers                                         | passes |          |
+      | bdd   | tests/bdd/features/gg/plan.feature: plans a spec     | passes | stubbed  |
+      | bdd   | tests/bdd/features/gg/lint.feature: lints a spec     | fails  |          |
+      | evals | 1.1 verifies the table                               | passes | stubbed  |
+      | evals | 2.1 verifies the output                              | fails  |          |
+    When I run "gg test"
+    Then the exit code is 1
+    And stderr is empty
+    And stdout, after its progress lines, is:
+      """
+      suite  result  passed  failed
+      unit   passed  1       0
+      bdd    failed  1       1
+      evals  failed  1       1
+
+        # bdd
+        - tests/bdd/features/gg/lint.feature: lints a spec
+
+        # evals
+        - 2.1 verifies the output
+
+      Warning: stubbed, may not be representative of the real endpoint.
+
+        # bdd
+        - tests/bdd/features/gg/plan.feature: plans a spec
+
+        # evals
+        - 1.1 verifies the table
+
+      Test: failure. 1 of 3 suites passed, 3 tests passed, 2 failed.
+      """
+
+  @cli-test-test-1.5 @cli-test-test-1.6
+  Scenario: gg test lists a marked test that failed among the failures and in the warning
+    Given a project whose suites hold:
+      | evals | 1.1 verifies the table | fails | stubbed |
+    When I run "gg test --evals"
+    Then the exit code is 1
+    And stdout, after its progress lines, is:
+      """
+      suite  result  passed  failed
+      evals  failed  0       1
+
+        # evals
+        - 1.1 verifies the table
+
+      Warning: stubbed, may not be representative of the real endpoint.
+
+        # evals
+        - 1.1 verifies the table
+
+      Test: failure. 0 of 1 suites passed, 0 tests passed, 1 failed.
+      """
+
+  @cli-test-test-1.5 @cli-test-test-1.6
+  Scenario: gg test shows its progress lines without the mark of a marked eval
+    Given a project whose suites hold:
+      | evals | 1.1 verifies the table | passes | stubbed |
+    When I run "gg test --evals"
+    Then the exit code is 0
+    And stdout mentions "⏺ evals  1.1 verifies the table passed"
+    And stdout does not mention "# stubbed"
+
+  @cli-test-test-1.6
+  Scenario: gg test shows no warning when no marked test ran
+    Given a project whose suites hold:
+      | unit  | adds numbers                                     | passes |
+      | bdd   | tests/bdd/features/gg/lint.feature: lints a spec | passes |
+      | evals | 2.1 verifies the output                          | passes |
+    When I run "gg test"
+    Then the exit code is 0
+    And stdout does not mention "Warning"
+
+  @cli-test-test-1.6
+  Scenario: gg test warns only of the marked tests that ran
+    Given a project whose suites hold:
+      | bdd   | tests/bdd/features/gg/plan.feature: plans a spec | passes | stubbed |
+      | evals | 1.1 verifies the table                           | passes |         |
+    When I run "gg test --evals"
+    Then the exit code is 0
+    And stdout does not mention "Warning"
+
+  @cli-test-test-1.5
+  Scenario: the eval harness marks the evals whose result depends on how a stubbed endpoint would really behave
+    Then the eval harness marks the eval "cli-plan-plan-2.1" stubbed
+    And the eval harness marks the eval "cli-apply-apply-2.3" stubbed
+    And the eval harness does not mark the eval "cli-state-add-add-2.1" stubbed
+
+  @cli-test-test-2.2
+  Scenario: the evals have an eval of the warning listing only the marked eval
+    Then the eval harness has the eval "cli-test-test-2.2" "runs `gg test` on a project with one marked and one unmarked eval and the warning lists only the marked one"
+    And the eval harness runs gg with the arguments "test"
+
+  @cli-test-test-2.2
+  Scenario: the eval of the warning passes with the gg under test
+    Then the eval harness's eval "cli-test-test-2.2" passes with the gg under test
+
+  @cli-test-test-2.2
+  Scenario: the eval of the warning fails with a gg that does nothing
+    Then the eval harness's eval "cli-test-test-2.2" fails with a gg that does nothing

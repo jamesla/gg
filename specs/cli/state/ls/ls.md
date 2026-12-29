@@ -4,12 +4,12 @@ creates a state subcommand callable via `gg state ls` used for viewing specs sta
 
 ## 1. requirements
 - 1.1 outputs each spec item's state against the lockfile
-- 1.2 without `--all`, lists only added and modified items
+- 1.2 without `--all`, lists only added, modified, planned and removed items
 
 ## 2. evals
 - 2.1 can list spec state
-- 2.2 can list spec state including unchanged
+- 2.2 can list spec state including applied
 
 ## 3. options
 - 3.1 --all
-  - 3.1.1 shows all including unchanged
+  - 3.1.1 shows all including applied

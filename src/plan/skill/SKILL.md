@@ -27,7 +27,7 @@ Check the project's specs and return the fixes they need. This skill is read-onl
 "${GG_BIN:-result/bin/gg}" state ls
 ```
 
-`$GG_BIN` is the gg binary running this skill, which gg sets; when it is not set, `result/bin/gg`. It prints one row per drifted item, `<spec file>:<number>` then its state, e.g. `specs/a.md:1.2  modified`, then a summary line counting each state. The rows whose state is `added` or `modified` have drifted: these are the **items to check**. The `unchanged` items have no row and are only counted in the summary: they have passed and have not changed since, and are not checked.
+`$GG_BIN` is the gg binary running this skill, which gg sets; when it is not set, `result/bin/gg`. It prints one row per item that is not applied, `<spec file>:<number>` then its state, e.g. `specs/a.md:1.2  modified`, then a summary line counting each state. The rows whose state is `added` or `modified` have drifted: these are the **items to check**. The rows whose state is `planned` have passed plan and not changed since, those whose state is `removed` are gone from the specs, and the `applied` items have no row and are only counted in the summary: none of them is checked.
 
 - If no row is `added` or `modified`, nothing has drifted: output `[]` and stop.
 - If there is no gg binary to run, every item is an item to check.

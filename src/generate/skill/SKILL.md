@@ -24,6 +24,8 @@ These apply where the specs are silent. If a spec says otherwise, the spec wins.
   - never implements options not listed in a feature's options section
   - skills follow the agentskills.io format, including evals, each eval consuming under 5000 tokens, and use progressive disclosure
   - never uses the claude code cli
+  - evals and bdds run against stubbed endpoints, never real ones; an eval or bdd whose result depends on how a stubbed endpoint would really behave (e.g. what a model generates) is marked: a bdd scenario with the tag `@stubbed`, an eval by ending its description, in the eval harness's table, with ` # stubbed`
+  - src and unit tests that implement a spec item reference it in a comment by the id its bdd uses, e.g. `spec: cli-plan-plan-1.21`, several ids comma separated; never reference an item that is neither in the specs nor in the `Items to remove` section
 
 ## Steps
 
@@ -44,6 +46,7 @@ Read `README.md` and every `specs/**/*.md` in full, and the bdd of each. Build a
 - Write the step definitions of the bdds so they drive the built app.
 - Update existing files in place; do not regenerate files that already satisfy the specs.
 - Update the project `README.md` when it no longer documents what the specs describe, such as a new command, flag or behaviour.
+- For each item the `Items to remove` section at the end of the prompt lists, if any, remove the src, unit tests and bdd scenarios that reference only it, and its references from those that also reference other items, so that no file references it.
 
 ### 4. Test and loop
 

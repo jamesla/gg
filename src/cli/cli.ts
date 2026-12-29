@@ -5,7 +5,7 @@
 import { dirname } from "node:path";
 
 import { artifactPath, Crust, defineExtension } from "crustjs";
-import { help, renderHelp } from "crustjs/extensions";
+import { help, renderHelp, version } from "crustjs/extensions";
 import { skills } from "crustjs/skills";
 import type { CommandSnapshot } from "crustjs/tooling";
 
@@ -15,7 +15,7 @@ import { auth, Lines } from "../auth/auth";
 import { EXIT_FAILURE } from "./exit";
 import { findConfig, outsideProject, readConfig, type Thinking } from "../config/config";
 import { generate, PROGRESS_SECONDS } from "../generate/generate";
-import { herdr, working } from "../herdr/herdr";
+import { herdr, holdOpen, processTerminal, working } from "../herdr/herdr";
 import { planOutput, preventWrites } from "../hook/hook";
 import * as lock from "../state/lock";
 import type { Write } from "../agent/log";
@@ -25,6 +25,7 @@ import { scaffold } from "../scaffold/scaffold";
 import { installSkill } from "../skill/skill";
 import type { Run } from "../test/run";
 import { specOf, type Suite, SUITE_FLAGS, SUITES, test } from "../test/test";
+import { VERSION } from "../version/version";
 
 /** Environment variable naming the model gg's agent thinks with, as `<provider>/<id>`; it wins over the model of .gg.yaml. */
 const MODEL_ENV = "GG_MODEL";
@@ -153,7 +154,8 @@ const SPEC_PATH = {
 export function cli(agent: Agent, run: Run) {
   return new Crust("gg", { description: "spec driven development tool" })
     // `gg skills install` links gg's skill, generated from its commands, for agents to use gg.
-    .extend(help(), skills(), inProject, projectSkill)
+    // spec: cli-version-version-1.1, cli-version-version-3.1
+    .extend(help(), version(VERSION), skills(), inProject, projectSkill)
     .action((context) => usage(context.rootCommand, ["gg"], context))
     .command(
       "apply",
@@ -183,8 +185,10 @@ export function cli(agent: Agent, run: Run) {
               agentDir: config(AGENT_DIR_ENV),
               progressSeconds: progressSeconds(config(PROGRESS_ENV)),
             };
-            exitCode(await working(herdr(process.env), () => apply(agent, process.cwd(), options, keys, stdout.write, stderr.write)));
+            const code = await working(herdr(process.env), () => apply(agent, process.cwd(), options, keys, stdout.write, stderr.write));
             await keys.close();
+            await holdOpen(process.env, processTerminal(), stderr.write);
+            exitCode(code);
           }),
     )
     .command(
@@ -230,14 +234,16 @@ export function cli(agent: Agent, run: Run) {
               agentDir: config(AGENT_DIR_ENV),
               progressSeconds: progressSeconds(config(PROGRESS_ENV)),
             };
-            exitCode(await working(herdr(process.env), () => generate(agent, process.cwd(), options, stdout.write, stderr.write)));
+            const code = await working(herdr(process.env), () => generate(agent, process.cwd(), options, stdout.write, stderr.write));
+            await holdOpen(process.env, processTerminal(), stderr.write);
+            exitCode(code);
           }),
     )
     .command(
       "init",
       {
         description:
-          "initialises a new gg project, creating only what is missing: the specs in specs/specs.md, the board feature, a working example of a feature spec, when it creates the specs directory, and the config .gg.yaml",
+          "initialises a new gg project in a git repository, creating only what is missing: the specs in specs/specs.md, the board feature, a working example of a feature spec, when it creates the specs directory, the config .gg.yaml and CLAUDE.md, which tells other agents not to modify the source",
       },
       (command) => command.action((context) => changed(init(process.cwd()), context)),
     )
@@ -266,8 +272,10 @@ export function cli(agent: Agent, run: Run) {
               ...configured,
               agentDir: config(AGENT_DIR_ENV),
             };
-            exitCode(await working(herdr(process.env), () => planSpecs(agent, process.cwd(), options, keys, stdout.write, stderr.write)));
+            const code = await working(herdr(process.env), () => planSpecs(agent, process.cwd(), options, keys, stdout.write, stderr.write));
             await keys.close();
+            await holdOpen(process.env, processTerminal(), stderr.write);
+            exitCode(code);
           }),
     )
     .command("scaffold", { description: "scaffolds new parts of a gg project" }, (scaffolds) =>
@@ -282,11 +290,14 @@ export function cli(agent: Agent, run: Run) {
     .command("state", { description: "manages the state of the specs: the lockfile specs.lock" }, (state) =>
       state
         .action((context) => usage(context.command, ["gg", "state"], context))
-        .command("add", { description: "adds a spec to the lockfile, as the spec is now, changing only that item" }, (command) =>
+        .command("add", { description: "adds a spec to the lockfile as planned, as the spec is now, changing only that item" }, (command) =>
           command
             .args(SPEC_FILE, SPEC_NUMBER)
-            .flags({ path: SPEC_PATH })
-            .action((context) => changed(lock.add(process.cwd(), context.args["spec-file"], context.args["spec-number"], context.flags.path), context)),
+            .flags({ path: SPEC_PATH, applied: { type: "boolean", description: "marks the item applied instead of planned" } })
+            .action((context) => {
+              const { args, flags } = context;
+              changed(lock.add(process.cwd(), args["spec-file"], args["spec-number"], flags.path, flags.applied ?? false), context);
+            }),
         )
         .command("rm", { description: "removes a spec from the lockfile, changing only that item" }, (command) =>
           command
@@ -298,11 +309,11 @@ export function cli(agent: Agent, run: Run) {
           "ls",
           {
             description:
-              "lists each spec item's state against the lockfile: the added and modified items, then a summary",
+              "lists each spec item's state against the lockfile: the added, modified, planned and removed items, then a summary",
           },
           (command) =>
             command
-              .flags({ all: { type: "boolean", description: "also lists the unchanged items" } })
+              .flags({ all: { type: "boolean", description: "shows all items, including the applied ones" } })
               .action(({ flags, stdout }) => stdout.write(lock.ls(process.cwd(), flags.all ?? false))),
         ),
     )

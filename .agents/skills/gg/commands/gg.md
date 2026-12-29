@@ -1,0 +1,32 @@
+# `gg`
+
+spec driven development tool
+
+## Usage
+
+```
+gg [options]
+```
+
+The [Global Flags](../SKILL.md#global-flags) apply too.
+
+## Command Documentation Authority
+
+You must treat only the arguments, flags, options, aliases, and defaults documented in this file and in the Global Flags as supported for this command.
+You must not infer or invent additional command-line options.
+
+## Subcommands
+
+- [`apply`](apply.md) - plans and then generates: runs gg plan --fix when specs are added or modified, then the generate skill, which generates src from the specs, runs the evals, bdds and unit tests of the changed specs until they pass and builds the app; refuses while a spec is missing a bdd
+- [`auth`](auth.md) - authenticates the pi sdk to an inference provider: signs in to an anthropic subscription plan and stores the credentials securely, for gg's agent to use
+- [`generate`](generate.md) - generates the project's src from its specs, as the generate skill says, with an agent of the pi sdk; refuses while a spec is missing a bdd or specs are added or modified since they passed plan
+- [`init`](init.md) - initialises a new gg project, creating only what is missing: the specs in specs/specs.md, the board feature, a working example of a feature spec, when it creates the specs directory, and the config .gg.yaml
+- [`plan`](plan.md) - plans the specs that drifted from the lockfile with the plan skill, run by an agent of the pi sdk, then generates a bdd for each spec no bdd covers; with --fix, lets you accept or reject each fix
+- [`scaffold`](scaffold.md) - scaffolds new parts of a gg project
+- [`skills`](skills.md) - Manage agent skill installations
+- [`state`](state.md) - manages the state of the specs: the lockfile specs.lock
+- [`test`](test.md) - runs the project's unit tests, bdds and evals, streaming their progress, then shows their results as a table, what failed, then a summary
+
+---
+
+[Skill Overview](../SKILL.md)

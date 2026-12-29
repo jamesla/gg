@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { pressed, sink, tempDir } from "../../tests/unit/helpers";
@@ -60,6 +60,13 @@ function passed(ignored: number): string {
   return `\n${plan.PASS}\n${plan.summary(0, 0, ignored)}`;
 }
 
+/** What plan ends with: the output of `gg state ls`, listing `rows` then its summary. */
+function listing(summary: string, rows = ""): string {
+  return `\n$ gg state ls\n\n${rows === "" ? "" : `${rows}\n`}${summary}\n`;
+}
+/** The listing of a project with no specs. */
+const NONE = listing("0 modified, 0 added, 0 planned, 0 removed, 0 applied");
+
 function project(): string {
   const root = tempDir();
   writeFileSync(join(root, "a.md"), "- 1 one\n- 2 two\n- 3 three\n");
@@ -106,7 +113,7 @@ test("the feature template plan checks feature specs against is the one gg scaff
 
 test("plan shows each fix and applies the accepted ones, without the agent", async () => {
   const [agent, root] = [planningAgent(SUGGESTED), project()];
-  expect(await planWithAgent(agent, root, "yn")).toEqual({ code: 0, out: shown(1, 1, 0), err: "" });
+  expect(await planWithAgent(agent, root, "yn")).toEqual({ code: 0, out: `${shown(1, 1, 0)}${NONE}`, err: "" });
   expect(spec(root)).toBe("- 1 ONE\n- 2 two\n- 3 three\n");
   expect(agent.tasks).toHaveLength(1);
   expect(await planWith(SUGGESTED, root, "ny")).toMatchObject({ code: 0 });
@@ -116,27 +123,27 @@ test("plan shows each fix and applies the accepted ones, without the agent", asy
 test("plan accepts every fix left, without asking again, once the user accepts all", async () => {
   const root = project();
   const shownAll = `\n${plan.INTRO}${SHOWN_ONE}\n  # a.md 3 will be deleted\n\n${plan.summary(2, 0, 0)}`;
-  expect(await planWith(SUGGESTED, root, "a")).toEqual({ code: 0, out: shownAll, err: "" });
+  expect(await planWith(SUGGESTED, root, "a")).toEqual({ code: 0, out: `${shownAll}${NONE}`, err: "" });
   expect(spec(root)).toBe("- 1 ONE\n- 2 two\n");
 });
 
 test("plan rejects fixes left when input ends", async () => {
   const root = project();
-  expect(await planWith(SUGGESTED, root, "y")).toMatchObject({ code: 0, out: shown(1, 1, 0) });
+  expect(await planWith(SUGGESTED, root, "y")).toMatchObject({ code: 0, out: `${shown(1, 1, 0)}${NONE}` });
   expect(spec(root)).toBe("- 1 ONE\n- 2 two\n- 3 three\n");
 });
 
 test("plan without fixes says the specs pass", async () => {
-  expect(await planWith("[]", project(), "")).toEqual({ code: 0, out: passed(0), err: "" });
+  expect(await planWith("[]", project(), "")).toEqual({ code: 0, out: `${passed(0)}${NONE}`, err: "" });
 });
 
 test("plan reads the agent's final message only, and shows no progress", async () => {
-  expect(await planWithAgent(planningAgent("[]"), project(), "")).toEqual({ code: 0, out: passed(0), err: "" });
+  expect(await planWithAgent(planningAgent("[]"), project(), "")).toEqual({ code: 0, out: `${passed(0)}${NONE}`, err: "" });
 });
 
 test("plan with verbose logs all output", async () => {
   const ran = await planWithAgent(planningAgent(" []\n"), project(), "", { verbose: true });
-  expect(ran).toEqual({ code: 0, out: `[]\n${passed(0)}`, err: "thinking ...\nreading 1 file ...\n" });
+  expect(ran).toEqual({ code: 0, out: `[]\n${passed(0)}${NONE}`, err: "thinking ...\nreading 1 file ...\n" });
 });
 
 test("plan without --fix lists the items it flags, without their fixes, and fails", async () => {
@@ -146,7 +153,7 @@ test("plan without --fix lists the items it flags, without their fixes, and fail
   const listed = "\n  # specs/a.md 1 fails plan\n  - 1 one\n\n  # specs/a.md 3 fails plan\n  - 3 three\n";
   expect(ran).toEqual({
     code: 1,
-    out: `\n${plan.FOUND}${listed}\n${plan.summary(0, 0, 1)}`,
+    out: `\n${plan.FOUND}${listed}\n${plan.summary(0, 0, 1)}${listing("0 modified, 2 added, 1 planned, 0 removed, 0 applied", "specs/a.md:1  added\nspecs/a.md:2  planned\nspecs/a.md:3  added\n")}`,
     err: "gg: 2 specs fail plan: run `gg plan --fix` to fix them\n",
   });
   expect(spec(root, "specs/a.md")).toBe("- 1 one\n- 2 two\n- 3 three\n");
@@ -155,7 +162,7 @@ test("plan without --fix lists the items it flags, without their fixes, and fail
 
 test("plan without --fix passes when it flags nothing, and shows an item that is not there as not found", async () => {
   const root = specsProject();
-  expect(await planWithAgent(planningAgent("[]"), root, "", { fix: false })).toEqual({ code: 0, out: passed(0), err: "" });
+  expect(await planWithAgent(planningAgent("[]"), root, "", { fix: false })).toEqual({ code: 0, out: `${passed(0)}${listing("0 modified, 0 added, 3 planned, 0 removed, 0 applied", "specs/a.md:1  planned\nspecs/a.md:2  planned\nspecs/a.md:3  planned\n")}`, err: "" });
   expect(locked(root)).toEqual(["1", "2", "3"]);
   const missing = JSON.stringify([{ specFile: "../b.md", specNumber: "1", suggestedFix: "" }]);
   const ran = await planWithAgent(planningAgent(missing), root, "", { fix: false });
@@ -172,12 +179,15 @@ test("plan without --fix fails when the lockfile cannot be written", async () =>
 });
 
 /** A project directory whose specs hold three items, in a spec a bdd covers. */
+/** The bdd of specs/a.md, with a scenario for each of its items. */
+const TAGGED = "Feature: a\n\n  @a-1\n  Scenario: one\n\n  @a-2\n  Scenario: two\n\n  @a-3\n  Scenario: three\n";
+
 function specsProject(): string {
   const root = tempDir();
   mkdirSync(join(root, "specs"));
   writeFileSync(join(root, "specs/a.md"), "- 1 one\n- 2 two\n- 3 three\n");
   mkdirSync(join(root, "tests/bdd/features"), { recursive: true });
-  writeFileSync(join(root, "tests/bdd/features/a.feature"), "Feature: a\n");
+  writeFileSync(join(root, "tests/bdd/features/a.feature"), TAGGED);
   return root;
 }
 
@@ -214,7 +224,7 @@ test("plan adds an accepted item and removes a rejected one", async () => {
   const before = lock.entries(root);
   const ran = await planWith(SPECS_SUGGESTED, root, "yn");
   const failed = `\n${plan.failed([{ file: "specs/a.md", number: "3" }])}`;
-  expect(ran).toEqual({ code: 1, out: `${shown(1, 1, 3).replaceAll("a.md", "specs/a.md")}${failed}`, err: "" });
+  expect(ran).toEqual({ code: 1, out: `${shown(1, 1, 3).replaceAll("a.md", "specs/a.md")}${failed}${listing("0 modified, 1 added, 2 planned, 0 removed, 0 applied", "specs/a.md:1  planned\nspecs/a.md:2  planned\nspecs/a.md:3  added\n")}`, err: "" });
   expect(locked(root)).toEqual(["1", "2"]);
   const after = lock.entries(root);
   expect(after[0]).not.toEqual(before[0]);
@@ -222,10 +232,11 @@ test("plan adds an accepted item and removes a rejected one", async () => {
   expect(lock.locked(root)).toBe(2);
 });
 
-test("plan removes a deleted item from the lockfile", async () => {
+test("plan leaves a deleted item in the lockfile, as removed", async () => {
   const root = lockedProject();
   expect(await planWith(SPECS_SUGGESTED, root, "ny")).toMatchObject({ code: 1, err: "" });
-  expect(locked(root)).toEqual(["2"]);
+  expect(locked(root)).toEqual(["2", "3"]);
+  expect(lock.removed(root).map((item) => item.number)).toEqual(["3"]);
   expect(lock.drift(root).map((item) => item.number)).toEqual(["1"]);
 });
 
@@ -240,9 +251,10 @@ test("plan leaves an item the lockfile does not hold out of it when rejected", a
 test("plan locks a renumbered item under its new number", async () => {
   const root = lockedProject();
   expect(await planWith(suggesting("- 4 one"), root, "y")).toMatchObject({ code: 0, err: "" });
-  expect(locked(root)).toEqual(["2", "3", "4"]);
+  expect(locked(root)).toEqual(["1", "2", "3", "4"]);
+  expect(lock.removed(root).map((item) => item.number)).toEqual(["1"]);
   expect(await planWith(suggesting("- 4 one"), root, "y")).toMatchObject({ code: 1, err: "gg: fix does not apply to specs/a.md 1\n" });
-  expect(locked(root)).toEqual(["2", "3", "4"]);
+  expect(locked(root)).toEqual(["1", "2", "3", "4"]);
 });
 
 test("plan plans again the items an accepted fix made drift, until none but the rejected ones drift", async () => {
@@ -261,8 +273,10 @@ test("plan plans again the items an accepted fix made drift, until none but the 
   );
   const ran = await planWithAgent(agent, root, "nyy");
   expect(ran).toMatchObject({ code: 1, err: "" });
-  expect(agent.tasks).toHaveLength(2);
-  expect(ran.out).toEndWith(`${plan.summary(2, 1, 1)}\n${plan.failed([{ file: "specs/a.md", number: "2" }])}`);
+  // Item 4, added and passing plan, has no scenario yet: the bdd skill adds them. spec: cli-plan-plan-1.22
+  expect(agent.tasks).toHaveLength(3);
+  expect(agent.tasks[2]?.prompt).toBe(bddPrompt([], [{ file: "specs/a.md", path: "", number: "4", state: "added" }]));
+  expect(ran.out).toEndWith(`${plan.summary(2, 1, 1)}\n${plan.failed([{ file: "specs/a.md", number: "2" }])}${listing("0 modified, 1 added, 3 planned, 0 removed, 0 applied", "specs/a.md:1  planned\nspecs/a.md:2  added\nspecs/a.md:3  planned\nspecs/a.md:4  planned\n")}`);
   expect(ran.out).not.toContain("- 3 THREE");
   expect(spec(root, "specs/a.md")).toBe("- 1 one\n- 2 two\n  of two\n- 3 three\n- 4 FOUR\n");
   expect(lock.drift(root).map((item) => item.number)).toEqual(["2"]);
@@ -284,10 +298,11 @@ test("plan stops planning again at the first round the specs fail", async () => 
   expect(fixing.tasks).toHaveLength(2);
 });
 
-test("plan removes an item whose accepted fix is not an item", async () => {
+test("plan leaves an item whose accepted fix is not an item in the lockfile, as removed", async () => {
   const root = lockedProject();
   expect(await planWith(suggesting("one"), root, "y")).toMatchObject({ code: 0, err: "" });
-  expect(locked(root)).toEqual(["2", "3"]);
+  expect(locked(root)).toEqual(["1", "2", "3"]);
+  expect(lock.removed(root).map((item) => item.number)).toEqual(["1"]);
 });
 
 test("plan does not touch the lockfile when its output is not an array of fixes", async () => {
@@ -332,7 +347,7 @@ test("plan fails when the file is missing, cannot be written or is outside the p
 
 test("plan runs the skill again when a run fails", async () => {
   const [agent, root] = [agentEnding({ failure: "boom" }, { output: "[]" }), project()];
-  expect(await planWithAgent(agent, root, "")).toEqual({ code: 0, out: passed(0), err: "" });
+  expect(await planWithAgent(agent, root, "")).toEqual({ code: 0, out: `${passed(0)}${NONE}`, err: "" });
   expect(agent.tasks).toHaveLength(2);
 });
 
@@ -365,6 +380,12 @@ function bddWritingAgent(output: string, writes: string[], failure?: string): Ag
   return Object.assign(agent, { tasks });
 }
 
+/** The listing of uncoveredProject once its four items pass plan. */
+const FOUR = listing(
+  "0 modified, 0 added, 4 planned, 0 removed, 0 applied",
+  "specs/a.md:1    planned\nspecs/a.md:2    planned\nspecs/a.md:3    planned\nspecs/b/b.md:1  planned\n",
+);
+
 /** A project of specsProject with a spec no bdd covers. */
 function uncoveredProject(): string {
   const root = specsProject();
@@ -376,12 +397,12 @@ function uncoveredProject(): string {
 test("plan generates a bdd with the bdd skill for each spec no bdd covers, once the specs pass", async () => {
   const root = uncoveredProject();
   const agent = bddWritingAgent("[]", ["tests/bdd/features/b/b.feature"]);
-  expect(await planWithAgent(agent, root, "", { fix: false })).toEqual({ code: 0, out: passed(0), err: "" });
+  expect(await planWithAgent(agent, root, "", { fix: false })).toEqual({ code: 0, out: `${passed(0)}${FOUR}`, err: "" });
   expect(agent.tasks).toHaveLength(2);
   expect(agent.tasks[1]).toMatchObject({ cwd: root, prompt: bddPrompt(["specs/b/b.md"]), model: "fake/fake", agentDir: "/pi", protects: BDD_PROTECTS });
   expect(existsSync(join(root, "tests/bdd/features/b/b.feature"))).toBe(true);
   const again = bddWritingAgent("[]", []);
-  expect(await planWithAgent(again, root, "")).toEqual({ code: 0, out: passed(4), err: "" });
+  expect(await planWithAgent(again, root, "")).toEqual({ code: 0, out: `${passed(4)}${FOUR}`, err: "" });
   expect(again.tasks).toHaveLength(1);
 });
 
@@ -396,15 +417,15 @@ test("plan with verbose shows what the bdd skill says and does", async () => {
   const root = uncoveredProject();
   const agent = bddWritingAgent("[]", ["tests/bdd/features/b/b.feature"]);
   const ran = await planWithAgent(agent, root, "", { verbose: true });
-  const out = `[]\n\n${plan.PASS}wrote the bdds\n\n${plan.summary(0, 0, 0)}`;
+  const out = `[]\n\n${plan.PASS}wrote the bdds\n\n${plan.summary(0, 0, 0)}${FOUR}`;
   expect(ran).toEqual({ code: 0, out, err: "thinking ...\nwriting 1 file ...\n" });
 });
 
 test("plan fails when a spec is left that no bdd covers, or the bdd skill fails", async () => {
   const left = await planWithAgent(bddWritingAgent("[]", []), uncoveredProject(), "");
-  expect(left).toEqual({ code: 1, out: passed(0), err: "gg: no bdd was generated for specs/b/b.md\n" });
+  expect(left).toEqual({ code: 1, out: `${passed(0)}${FOUR}`, err: "gg: no bdd was generated for specs/b/b.md\n" });
   const failed = await planWithAgent(bddWritingAgent("[]", [], "boom"), uncoveredProject(), "");
-  expect(failed).toEqual({ code: 1, out: passed(0), err: "gg: failed to generate bdds: boom\n" });
+  expect(failed).toEqual({ code: 1, out: `${passed(0)}${FOUR}`, err: "gg: failed to generate bdds: boom\n" });
 });
 
 test("the plan skill lists the drifted specs with the running gg, which plan names in GG_BIN", async () => {
@@ -435,4 +456,17 @@ test("plan does not apply a fix that does not say which of the items of its numb
   const rejected = await planWith(JSON.stringify([{ specFile: "specs/a.md", specNumber: "1.1", suggestedFix: "" }]), root, "n");
   expect(rejected).toMatchObject({ code: 1, err: "" });
   expect(rejected.out).toContain(plan.failed([{ file: "specs/a.md", number: "1.1" }, { file: "specs/a.md", number: "1.1" }]));
+});
+
+test("plan leaves in the lockfile, as removed, each item whose spec no longer exists", async () => {
+  const root = lockedProject();
+  mkdirSync(join(root, "specs/b"));
+  writeFileSync(join(root, "specs/b/b.md"), "- 1 b\n");
+  lock.add(root, "specs/b/b.md", "1");
+  writeFileSync(join(root, "specs/a.md"), "- 1 one\n- 2 two\n");
+  rmSync(join(root, "specs/b"), { recursive: true });
+  const ran = await planWith("[]", root, "");
+  const rows = "specs/a.md:1    planned\nspecs/a.md:2    planned\nspecs/a.md:3    removed\nspecs/b/b.md:1  removed\n";
+  expect(ran).toEqual({ code: 0, out: `${passed(2)}${listing("0 modified, 0 added, 2 planned, 2 removed, 0 applied", rows)}`, err: "" });
+  expect(lock.entries(root).map((item) => `${item.file} ${item.number}`)).toEqual(["specs/a.md 1", "specs/a.md 2", "specs/a.md 3", "specs/b/b.md 1"]);
 });

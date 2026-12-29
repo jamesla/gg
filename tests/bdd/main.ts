@@ -2,7 +2,7 @@
 // first scenario, from outside: commands run, output, exit codes and files produced.
 
 import assert from "node:assert/strict";
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, extname, join, relative } from "node:path";
@@ -24,8 +24,16 @@ const TMP = mkdtempSync(join(tmpdir(), "gg-bdd-"));
 const PROJECTS = join(TMP, "projects");
 mkdirSync(PROJECTS);
 writeFileSync(join(PROJECTS, ".gg.yaml"), "# the gg project the scenarios' project directories are in\n");
-/** Where the scenarios that run gg outside any gg project have their directories. */
+/** Where the scenarios that run gg outside any gg project have their directories: in a git repository, as a project starts. */
 const OUTSIDE = join(TMP, "outside");
+mkdirSync(OUTSIDE);
+/** Where the scenarios that run gg outside any git repository have their directories. */
+const NO_GIT = join(TMP, "no-git");
+// A gg project lives in a git repository: the scenarios' directories are in one, unless they are outside any.
+for (const repository of [PROJECTS, OUTSIDE]) {
+  const made = spawnSync("git", ["init", "-q"], { cwd: repository });
+  assert.equal(made.status, 0, `git init failed: ${made.stderr}`);
+}
 /** The gg binary under test: the one named in the environment, or one built from src. */
 const GG = process.env.GG_BIN ?? join(TMP, "gg");
 const PROMPT = "Accept? (y/n/a) ";
@@ -94,6 +102,8 @@ interface World {
   tty?: boolean;
   /** True when that terminal is a herdr-app terminal. */
   herdrApp?: boolean;
+  /** True when gg runs interactively in that terminal: its stdin and stdout are the terminal, its stderr a file. */
+  interactive?: boolean;
   /** What gg wrote to stdout in the scenario's first run of it. */
   first?: string;
 }
@@ -104,9 +114,21 @@ interface Lockfile {
 
 After(async function (this: World) {
   this.release?.();
-  this.child?.kill();
+  stop(this.child);
   await this.model?.close();
 });
+
+/** Stops a gg the scenario started, and the terminal it runs in, with what else runs there. */
+function stop(child: ChildProcess | undefined): void {
+  if (child?.pid === undefined || child.exitCode !== null) {
+    return;
+  }
+  try {
+    process.kill(-child.pid, "SIGKILL");
+  } catch {
+    child.kill();
+  }
+}
 
 /** The scenario's own project directory, created on first use. */
 function dir(w: World): string {
@@ -152,10 +174,26 @@ function inTerminal(bin: string, args: string[], log: string, io: { stdin: strin
   return spawn("script", argv, { cwd, env, stdio: ["ignore", "ignore", "pipe"] });
 }
 
+/**
+ * Starts `bin` with `args` interactively in a terminal of its own, a pty `script` makes: its
+ * stdin and stdout are the terminal, what is written to it kept in `io.log`, and its stderr
+ * goes to the file `io.stderr`, and its exit code, once it exits, to the file `io.code`.
+ * What is written to the started process's stdin is typed on the terminal.
+ */
+function interactively(bin: string, args: string[], io: { log: string; stderr: string; code: string }, cwd: string, env: NodeJS.ProcessEnv): ChildProcess {
+  const command = `${[bin, ...args].map(quoted).join(" ")} 2>${quoted(io.stderr)}; echo $? >${quoted(io.code)}`;
+  const argv = process.platform === "darwin" ? ["-q", "-F", io.log, "sh", "-c", command] : ["-q", "-e", "-c", command, io.log];
+  // script needs its stdin to be a pipe or a tty, not the socket a spawned process can be
+  // given: the keys typed reach it through cat.
+  const child = spawn("sh", ["-c", `cat | exec ${["script", ...argv].map(quoted).join(" ")}`], { cwd, env, stdio: ["pipe", "ignore", "pipe"], detached: true });
+  child.stdin?.on("error", () => {});
+  return child;
+}
+
 /** The files of the terminal gg runs in: what was written to it, and gg's stdin, stdout and stderr. */
-function terminalFiles(w: World): { log: string; stdin: string; stdout: string; stderr: string } {
+function terminalFiles(w: World): { log: string; stdin: string; stdout: string; stderr: string; code: string } {
   const side = aside(w, "tty");
-  return { log: join(side, "tty"), stdin: join(side, "stdin"), stdout: join(side, "stdout"), stderr: join(side, "stderr") };
+  return { log: join(side, "tty"), stdin: join(side, "stdin"), stdout: join(side, "stdout"), stderr: join(side, "stderr"), code: join(side, "code") };
 }
 
 /** Starts gg as the command line says, configured through its environment. */
@@ -180,6 +218,9 @@ function gg(w: World, line: string, env: Record<string, string> = {}, cwd = dir(
   // gg runs outside a herdr-app terminal unless the scenario says otherwise.
   configured.HC_TERMINAL_ID = w.herdrApp ? "t1" : "";
   const environment = { ...process.env, ...configured, ...env };
+  if (w.interactive) {
+    return interactively(GG, args, terminalFiles(w), cwd, environment);
+  }
   if (w.tty) {
     const files = terminalFiles(w);
     writeFileSync(files.stdin, input);
@@ -357,7 +398,12 @@ const TESTS_TO_RUN = "\n\n## Tests to run\n\n";
  */
 function followsSkill(prompt: string | undefined, name: string): boolean {
   const skill = skillInstructions(name);
-  return prompt === skill || (prompt !== undefined && prompt.startsWith(`${skill}${TESTS_TO_RUN}`) && !prompt.slice(skill.length + TESTS_TO_RUN.length).includes("\n## "));
+  if (prompt === skill) {
+    return true;
+  }
+  // After the skill, which tests to run, then, when items were removed, which to remove.
+  const rest = prompt?.startsWith(`${skill}${TESTS_TO_RUN}`) ? prompt.slice(skill.length + TESTS_TO_RUN.length) : undefined;
+  return rest !== undefined && !rest.replace("\n## Items to remove\n", "\n").includes("\n## ");
 }
 
 Then("the model was asked to follow the skill {string}", function (this: World, name: string) {
@@ -372,7 +418,7 @@ function testsToRun(w: World): string {
   assert.ok(prompt !== undefined, "the model was not asked to follow the skill generate");
   const at = prompt.indexOf(TESTS_TO_RUN);
   assert.ok(at >= 0, `the model was not told which tests to run: ${JSON.stringify(prompt)}`);
-  return prompt.slice(at + TESTS_TO_RUN.length);
+  return prompt.slice(at + TESTS_TO_RUN.length).split(`\n\n${ITEMS_TO_REMOVE}\n`)[0] as string;
 }
 
 Then("the model was asked to run only the tests of the changed specs:", function (this: World, table: DataTable) {
@@ -381,10 +427,16 @@ Then("the model was asked to run only the tests of the changed specs:", function
   assert.ok(told.endsWith(`The changed specs:\n\n${table.raw().map(([file]) => `- ${file}`).join("\n")}`), `the model was told: ${told}`);
 });
 
-Then("the model was asked to run only the tests of the specs git shows changed", function (this: World) {
-  const told = testsToRun(this);
-  assert.match(told, /^Only the tests of the changed specs, not the full regression suite/);
-  assert.match(told, /the changed specs are those git shows changed since the last commit/);
+/** The heading of the part of the generate skill's prompt that lists the removed items whose code it removes. */
+const ITEMS_TO_REMOVE = "## Items to remove";
+
+Then("the model was asked to remove the code of the removed items:", function (this: World, table: DataTable) {
+  const prompts = (this.model?.requests ?? []).map((_, n) => promptOf(this, n + 1));
+  const prompt = prompts.reverse().find((each) => followsSkill(each, "generate")) ?? "";
+  const at = prompt.indexOf(`\n\n${ITEMS_TO_REMOVE}\n`);
+  assert.ok(at >= 0, `the model was not told which items to remove: ${JSON.stringify(prompt)}`);
+  const listed = table.raw().map(([id, file, number]) => `- ${id} (${file} ${number})`).join("\n");
+  assert.ok(prompt.endsWith(`\n\n${listed}`), `the model was told: ${prompt.slice(at)}`);
 });
 
 Then("the model was asked to run the full regression suite", function (this: World) {
@@ -410,6 +462,18 @@ Then("the model was asked, in its request {int}, to follow the skill {string}", 
 Then("the model was asked, in its request {int}, to follow the skill {string} for the specs:", function (this: World, n: number, name: string, table: DataTable) {
   const listed = table.raw().map(([spec, bdd]) => `- ${spec} -> ${bdd}`).join("\n");
   assert.equal(promptOf(this, n), `${skillInstructions(name)}\n\n## Specs to cover\n\n${listed}`);
+});
+
+/** The bdd skill is asked to bring the scenarios of each item listed, by its spec, number and state, in step with it. spec: cli-plan-plan-1.22 */
+Then("the model was asked, in its request {int}, to follow the skill {string} for the scenarios of:", function (this: World, n: number, name: string, table: DataTable) {
+  const listed = table
+    .raw()
+    .map(([spec = "", number = "", state = ""]) => {
+      const path = spec.replace(/^specs\//, "").replace(/\.md$/, "");
+      return `- ${spec} ${number} (${state}) -> tests/bdd/features/${path}.feature @${path.split("/").join("-")}-${number}`;
+    })
+    .join("\n");
+  assert.equal(promptOf(this, n), `${skillInstructions(name)}\n\n## Scenarios to update\n\n${listed}`);
 });
 
 Then("the model was never asked to follow the skill {string}", function (this: World, name: string) {
@@ -521,6 +585,49 @@ Given("gg runs in a terminal that is not herdr-app's", function (this: World) {
   this.tty = true;
 });
 
+Given("gg runs interactively in a herdr-app terminal", function (this: World) {
+  Object.assign(this, { tty: true, herdrApp: true, interactive: true });
+});
+
+Given("gg runs interactively in a terminal that is not herdr-app's", function (this: World) {
+  Object.assign(this, { tty: true, interactive: true });
+});
+
+/** What the gg running interactively has written so far: to the terminal, as stdout, and to its stderr. */
+function interactiveOutput(w: World): void {
+  const files = terminalFiles(w);
+  const read = (file: string) => (existsSync(file) ? readFileSync(file, "utf8") : "");
+  Object.assign(w, { stdout: read(files.log), stderr: read(files.stderr) });
+}
+
+/** The exit code of the gg started interactively, once it has exited. */
+function interactiveCode(w: World): number | undefined {
+  const file = terminalFiles(w).code;
+  return existsSync(file) && readFileSync(file, "utf8").endsWith("\n") ? Number(readFileSync(file, "utf8")) : undefined;
+}
+
+/** Waits for the gg started interactively to ask for a key on stderr, and checks it then still waits. */
+Then("gg asks on stderr {string} and waits for a key", async function (this: World, asked: string) {
+  const shown = await until(30_000, () => {
+    interactiveOutput(this);
+    return this.stderr.includes(asked);
+  });
+  assert.ok(shown, `gg did not ask ${JSON.stringify(asked)}: stderr so far: ${JSON.stringify(this.stderr)}`);
+  await until(500, () => false);
+  assert.equal(interactiveCode(this), undefined, "gg exited without waiting for a key");
+});
+
+/** Waits for the gg started interactively to exit, without anything more typed. */
+Then("gg exits with code {int}", async function (this: World, code: number) {
+  assert.ok(this.child, "gg was not started");
+  assert.ok(await until(30_000, () => interactiveCode(this) !== undefined), "gg is still running");
+  stop(this.child);
+  this.child = undefined;
+  this.code = interactiveCode(this) as number;
+  interactiveOutput(this);
+  assert.equal(this.code, code, `stderr: ${this.stderr}`);
+});
+
 /** The OSC 7501 reports written to the terminal gg ran in, each as its pairs, e.g. `state=working:app=gg`. */
 function terminalReports(w: World): string[] {
   const log = terminalFiles(w).log;
@@ -594,6 +701,20 @@ Given("a new directory outside any gg project that I navigate into", function (t
   assert.deepEqual(configsAbove(this.dir), [], "the directory is in a gg project");
 });
 
+/** The .git directories in `dir` and its parents. */
+function repositoriesAbove(dir: string): string[] {
+  const found = existsSync(join(dir, ".git")) ? [join(dir, ".git")] : [];
+  return dirname(dir) === dir ? found : [...found, ...repositoriesAbove(dirname(dir))];
+}
+
+/** The scenario's project directory is created new and empty, with no git repository in it or its parents. */
+Given("a new directory outside any git repository that I navigate into", function (this: World) {
+  assert.equal(this.dir, undefined, "the scenario already has a directory");
+  this.dir = join(NO_GIT, `scenario-${scenarios++}`);
+  mkdirSync(this.dir, { recursive: true });
+  assert.deepEqual(repositoriesAbove(this.dir), [], "the directory is in a git repository");
+});
+
 /** Runs gg in a directory under the scenario's project directory, created first. */
 async function runUnder(w: World, line: string, under: string, env: Record<string, string> = {}): Promise<void> {
   const cwd = join(dir(w), under);
@@ -617,6 +738,9 @@ function fileContaining(this: World, path: string, content: string): void {
 }
 Given("a file {string} containing:", fileContaining);
 When("the file {string} is changed to:", fileContaining);
+When("the file {string} is deleted", function (this: World, path: string) {
+  rmSync(join(dir(this), path));
+});
 
 When("I run {string}", async function (this: World, line: string) {
   await run(this, line);
@@ -704,7 +828,7 @@ Then("the project directory is empty", function (this: World) {
 
 When("I press {string}", function (this: World, keys: string) {
   assert.ok(this.child?.stdin, "gg was not started");
-  this.child.stdin.write(keys);
+  this.child.stdin.write(keys.replace(/\\x([0-9a-f]{2})/gi, (_, code: string) => String.fromCharCode(parseInt(code, 16))));
 });
 
 /** Records the rest of what the started gg writes, and its exit code. */
@@ -735,6 +859,17 @@ Then("stdout is {string}", function (this: World, expected: string) {
 
 Then("stdout is:", function (this: World, expected: string) {
   assert.equal(this.stdout, docstring(expected));
+});
+
+/** Runs `line` in the project directory, and checks the stdout of the run before ends with its stdout. */
+Then("stdout ends with the output of {string}", async function (this: World, line: string) {
+  const listed = await finish(gg(this, line, {}));
+  assert.equal(listed.code, 0, `${line}: ${listed.stderr}`);
+  assert.ok(this.stdout.endsWith(listed.stdout), `stdout: ${JSON.stringify(this.stdout)}\n${line}: ${JSON.stringify(listed.stdout)}`);
+});
+
+Then("stderr ends the line it ends with", function (this: World) {
+  assert.ok(this.stderr.endsWith("\n"), `stderr: ${JSON.stringify(this.stderr)}`);
 });
 
 Then("stdout is empty", function (this: World) {
@@ -859,6 +994,10 @@ Then("the project directory holds only the file {string}", function (this: World
   assert.deepEqual(filesOf(dir(this)), [path]);
 });
 
+Then("the project directory holds no files", function (this: World) {
+  assert.deepEqual(filesOf(dir(this)), []);
+});
+
 Then("the project directory holds only the files:", function (this: World, table: DataTable) {
   assert.deepEqual(filesOf(dir(this)).sort(), table.raw().map(([path]) => path).sort());
 });
@@ -908,9 +1047,9 @@ Then("the project has a skill called {string}", function (name: string) {
   assert.ok(skillFile(name).includes(`name: ${name}\n`), `the skill ${name} is not named`);
 });
 
-/** The project's files under `root`, leaving out what git does and what builds leave behind. */
+/** The project's files under `root`, leaving out what git does, the gg skill gg installs in .agents and what builds leave behind. */
 function projectFiles(root: string): string[] {
-  const skipped = [".git", "target", "result", "node_modules", "coverage", "tmp"];
+  const skipped = [".git", ".agents", "target", "result", "node_modules", "coverage", "tmp"];
   return readdirSync(root).flatMap((name) => {
     const path = join(root, name);
     const stat = lstatSync(path);
@@ -1051,6 +1190,7 @@ function harnessMentions(text: string): void {
 interface Eval {
   id: string;
   description: string;
+  stubbed?: boolean;
   run(gg: string): Promise<void>;
 }
 
@@ -1061,6 +1201,7 @@ async function harnessModule(): Promise<{
   checkApplyFailureOutput(stdout: string): void;
   checkPlanOutput(stdout: string): void;
   checkTestOutput(stdout: string): void;
+  useModel(env: Record<string, string> | undefined): void;
 }> {
   return import(join(PROJECT, HARNESS));
 }
@@ -1081,6 +1222,14 @@ Then("the eval harness has the eval {string} {string}", async function (id: stri
 });
 
 /** The harness reads the template from the spec, so it checks against the template as it is. */
+Then("the eval harness marks the eval {string} stubbed", async function (id: string) {
+  assert.equal((await harnessEval(id)).stubbed, true);
+});
+
+Then("the eval harness does not mark the eval {string} stubbed", async function (id: string) {
+  assert.notEqual((await harnessEval(id)).stubbed, true);
+});
+
 Then("the eval harness checks gg {word} output against {string}", function (_command: string, path: string) {
   assert.ok(existsSync(join(PROJECT, path)), `${path} does not exist`);
   harnessMentions(`template(${JSON.stringify(path)})`);
@@ -1172,19 +1321,12 @@ Then("the eval harness's eval {string} fails with a gg that does nothing", async
 /** Runs `body` with the environment the scenario runs gg with: its fake model, configured. */
 async function withEnvironmentOf<T>(w: World, body: () => Promise<T>): Promise<T> {
   assert.ok(w.model, "no fake model");
-  const configured: Record<string, string> = { PI_CODING_AGENT_DIR: aside(w, "pi"), GG_MODEL: "fake/fake" };
-  const before = Object.fromEntries(Object.keys(configured).map((name) => [name, process.env[name]]));
-  Object.assign(process.env, configured);
+  const harness = await harnessModule();
+  harness.useModel({ PI_CODING_AGENT_DIR: aside(w, "pi"), GG_MODEL: "fake/fake" });
   try {
     return await body();
   } finally {
-    for (const [name, value] of Object.entries(before)) {
-      if (value === undefined) {
-        delete process.env[name];
-      } else {
-        process.env[name] = value;
-      }
-    }
+    harness.useModel(undefined);
   }
 }
 
@@ -1222,7 +1364,8 @@ Then("the eval harness's eval {string} passes with the gg under test, when make 
  * Writes a project whose suites hold the tests the table names, each passing or failing:
  * a unit test by its name, a bdd scenario as `<feature file>: <name>` and an eval as
  * `<number> <description>`; an eval that `fails because <reason>` says why on stderr, as
- * the eval harness does. With `packages`, the project has the packages of this project
+ * the eval harness does. A test whose fourth column is `stubbed` is marked stubbed where it
+ * is defined: a scenario tagged `@stubbed`, an eval whose description ends `# stubbed`. With `packages`, the project has the packages of this project
  * installed, cucumber and bun's types among them; without, it has none.
  */
 function suitesProject(w: World, table: DataTable, packages: boolean): void {
@@ -1243,16 +1386,17 @@ function suitesProject(w: World, table: DataTable, packages: boolean): void {
   const units: string[] = [];
   const features = new Map<string, string[]>();
   const evals: [string, string, boolean, string][] = [];
-  for (const [suite = "", name = "", result = ""] of table.raw()) {
+  for (const [suite = "", name = "", result = "", mark = ""] of table.raw()) {
     const passes = !result.startsWith("fails");
+    const stubbed = mark === "stubbed";
     if (suite === "unit") {
       units.push(`test(${JSON.stringify(name)}, () => {\n  if (${!passes}) throw new Error("it fails");\n});\n`);
     } else if (suite === "bdd") {
       const [file = "", scenario = ""] = name.split(": ");
-      features.set(file, [...(features.get(file) ?? []), `  Scenario: ${scenario}\n    Given it ${result === "waits" ? "waits" : passes ? "passes" : "fails"}\n`]);
+      features.set(file, [...(features.get(file) ?? []), `${stubbed ? "  @stubbed\n" : ""}  Scenario: ${scenario}\n    Given it ${result === "waits" ? "waits" : passes ? "passes" : "fails"}\n`]);
     } else if (suite === "evals") {
       const [number = "", ...description] = name.split(" ");
-      evals.push([number, description.join(" "), passes, result.replace(/^fails( because )?/, "")]);
+      evals.push([number, `${description.join(" ")}${stubbed ? " # stubbed" : ""}`, passes, result.replace(/^fails( because )?/, "")]);
     }
   }
   if (units.length > 0) {
@@ -1451,7 +1595,7 @@ Then("every file of the project's src, besides its skills, is typescript", funct
 
 /** The relative imports of a typescript file: the files of the project it imports. */
 function relativeImports(file: string): string[] {
-  const specifiers = [...readFileSync(file, "utf8").matchAll(/\bfrom\s+"(\.{1,2}\/[^"]+)"/g)].map((match) => match[1] as string);
+  const specifiers = [...readFileSync(file, "utf8").matchAll(/^(?:import|export)\b[^;]*?\bfrom\s+"(\.{1,2}\/[^"]+)"/gm)].map((match) => match[1] as string);
   return specifiers.map((specifier) => join(dirname(file), specifier));
 }
 
@@ -1464,6 +1608,9 @@ Then("all of the project's code lives in src", function () {
   const src = join(PROJECT, "src");
   for (const file of srcFiles().filter((file) => file.endsWith(".ts"))) {
     for (const imported of relativeImports(file)) {
+      if (imported.endsWith(".json")) {
+        continue; // data, such as the version package.json holds, is not code
+      }
       assert.ok(imported.startsWith(`${src}/`), `${relative(PROJECT, file)} imports ${relative(PROJECT, imported)}, outside src`);
       assert.ok(existsSync(imported) || existsSync(`${imported}.ts`), `${relative(PROJECT, file)} imports ${relative(PROJECT, imported)}, which does not exist`);
     }
@@ -1529,6 +1676,9 @@ Then("each feature folder of the project's src holds unit tests of its code", fu
   const src = join(PROJECT, "src");
   for (const name of readdirSync(src).filter((each) => lstatSync(join(src, each)).isDirectory())) {
     const files = projectFiles(join(src, name));
+    if (!files.some((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"))) {
+      continue; // a folder with no code, such as one holding only a skill and its evals, has no code to unit test
+    }
     assert.ok(files.some((file) => file.endsWith(".test.ts")), `src/${name} holds no unit tests of its code`);
   }
 });
@@ -1821,4 +1971,49 @@ Then("every skill of the project keeps its instructions short and links the file
       assert.ok(skill.includes(file), `${name}: SKILL.md does not link ${file}`);
     }
   }
+});
+
+// gg's version.
+
+Then("stdout mentions the version in the project's package.json", function (this: World) {
+  const { version } = JSON.parse(projectFile("package.json")) as { version: string };
+  assert.ok(this.stdout.includes(version), `stdout: ${JSON.stringify(this.stdout)}, version: ${version}`);
+});
+
+// The eval harness's text.
+
+Then("the eval harness mentions {string}", function (text: string) {
+  harnessMentions(text);
+});
+
+Then("the eval harness does not mention {string}", function (text: string) {
+  assert.ok(!harness().includes(text), `the eval harness mentions ${JSON.stringify(text)}`);
+});
+
+// References from src to spec items.
+
+/** The ids of the items of the project's specs, as their bdds tag them: `<spec path joined with ->-<number>`. */
+function specIds(): Set<string> {
+  const ids = new Set<string>();
+  for (const file of projectFiles(join(PROJECT, "specs")).filter((each) => each.endsWith(".md"))) {
+    const name = relative(join(PROJECT, "specs"), file).replace(/\.md$/, "").split("/").join("-");
+    for (const [, number] of readFileSync(file, "utf8").matchAll(/^(?:\s*- |#+ )(\d+(?:\.\d+)*)\.? /gm)) {
+      ids.add(`${name}-${number}`);
+    }
+  }
+  return ids;
+}
+
+/** Every `spec: <id>, ...` comment of the project's src names an item of its specs. */
+Then("every spec item the project's src references is in the project's specs", function () {
+  const ids = specIds();
+  const id = String.raw`[A-Za-z0-9_][\w-]*?-\d+(?:\.\d+)*`;
+  const reference = new RegExp(String.raw`\bspec:\s*(${id}(?:\s*,\s*${id})*)`, "g");
+  const unknown: string[] = [];
+  for (const file of projectFiles(join(PROJECT, "src"))) {
+    for (const [, listed = ""] of readFileSync(file, "utf8").matchAll(reference)) {
+      unknown.push(...listed.split(",").map((each) => each.trim()).filter((each) => !ids.has(each)).map((each) => `${relative(PROJECT, file)}: ${each}`));
+    }
+  }
+  assert.deepEqual(unknown, [], "src references spec items its specs do not have");
 });

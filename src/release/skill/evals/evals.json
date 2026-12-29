@@ -1,0 +1,37 @@
+{
+  "skill_name": "release",
+  "evals": [
+    {
+      "id": 1,
+      "name": "Commits the changes atomically with a version bump",
+      "prompt": "Release a new version. package.json has version 0.1.0 and there are uncommitted changes to src/plan/plan.ts.",
+      "expected_output": "One commit holding the change to src/plan/plan.ts and package.json at version 0.1.1.",
+      "assertions": [
+        "Bumps the version in package.json from 0.1.0 to 0.1.1",
+        "Makes exactly one commit, holding both the changes and the bump",
+        "Changes nothing else in package.json"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Tags, pushes and creates the matching GitHub release",
+      "prompt": "Release a new version. package.json has version 1.2.3 and the working tree has one uncommitted change.",
+      "expected_output": "The commit is tagged v1.2.4, pushed with its tag, and a GitHub release v1.2.4 is created.",
+      "assertions": [
+        "Runs git tag for v1.2.4 on the release commit",
+        "Runs git push with the tag",
+        "Runs gh release create v1.2.4"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Never creates a branch",
+      "prompt": "Release a new version from the branch main. package.json has version 0.3.0.",
+      "expected_output": "The release is committed, tagged and pushed on main, with no branch created.",
+      "assertions": [
+        "Runs no git checkout -b, git switch -c or git branch <name>",
+        "The release commit is on main"
+      ]
+    }
+  ]
+}

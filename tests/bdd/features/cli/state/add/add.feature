@@ -159,3 +159,56 @@ Feature: gg state add
   @cli-state-add-add-2.3
   Scenario: the eval of gg state add without --path fails with a gg that does not refuse
     Then the eval harness's eval "cli-state-add-add-2.3" fails with a gg that does nothing
+
+  @cli-state-add-add-1.1
+  Scenario: gg state add adds a spec to the lockfile as planned
+    When I run "gg state add specs/a.md 1.1"
+    And I run "gg state ls"
+    Then the exit code is 0
+    And stdout mentions "specs/a.md:1.1  planned"
+    And stdout mentions "0 modified, 2 added, 1 planned, 0 removed, 0 applied"
+
+  @cli-state-add-add-3.2 @cli-state-add-add-3.2.1
+  Scenario: gg state add --applied marks the item applied instead of planned
+    When I run "gg state add specs/a.md 1.1 --applied"
+    Then the exit code is 0
+    And stdout is empty
+    And stderr is empty
+    When I run "gg state ls --all"
+    Then stdout, after the blank line it starts with, is:
+      """
+      specs/a.md:1.2  added
+      specs/a.md:1.4  added
+
+      specs/a.md:1.1  applied
+
+      0 modified, 2 added, 0 planned, 0 removed, 1 applied
+      """
+
+  @cli-state-add-add-3.2 @cli-state-add-add-3.2.1
+  Scenario: gg state add --applied changes only the one item identified
+    When I run "gg state add specs/a.md 1.1"
+    And I run "gg state add specs/a.md 1.2"
+    And I run "gg state add specs/a.md 1.2 --applied"
+    And I run "gg state ls --all"
+    Then stdout mentions "specs/a.md:1.1  planned"
+    And stdout mentions "specs/a.md:1.2  applied"
+
+  @cli-state-add-add-3.2.1
+  Scenario: gg state add --applied fails for a spec that does not exist
+    When I run "gg state add specs/a.md 1.3 --applied"
+    Then the exit code is 1
+    And stderr mentions "specs/a.md 1.3 is not in the specs"
+
+  @cli-state-add-add-2.4
+  Scenario: the evals have an eval adding a spec as applied with gg state add --applied
+    Then the eval harness has the eval "cli-state-add-add-2.4" "`gg state add ... --applied` makes `gg state ls --all` list the item as applied"
+    And the eval harness runs gg with the arguments "state add specs/a.md 1.1 --applied"
+
+  @cli-state-add-add-2.4
+  Scenario: the eval of gg state add --applied passes with the gg under test
+    Then the eval harness's eval "cli-state-add-add-2.4" passes with the gg under test
+
+  @cli-state-add-add-2.4
+  Scenario: the eval of gg state add --applied fails with a gg that does nothing
+    Then the eval harness's eval "cli-state-add-add-2.4" fails with a gg that does nothing

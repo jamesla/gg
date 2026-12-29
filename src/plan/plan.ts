@@ -9,7 +9,7 @@ import featureTemplate from "./skill/feature.tpl" with { type: "text" };
 import planSchema from "./skill/schema.json" with { type: "text" };
 import planSkill from "./skill/SKILL.md" with { type: "text" };
 import { type Agent, instructions } from "../agent/agent";
-import { generateBdds } from "../bdd/bdd";
+import { type Drifted, generateBdds } from "../bdd/bdd";
 import { Log, type Write } from "../agent/log";
 import { EXIT_FAILURE, EXIT_OK } from "../cli/exit";
 import { PLAN_PROTECTS, planRejects } from "../hook/hook";
@@ -137,12 +137,14 @@ export function resolve(fix: plan.Fix, root: string): plan.Fix {
 /**
  * Updates the lockfile under `root` after plan, as `gg state add` and `gg state rm` do,
  * changing only the items the fixes identify, by their path: an item whose replacement was
- * accepted is added as it is now, so that it is unchanged next to the lockfile, and an item
- * whose deletion was accepted is removed. An item whose fix was rejected is removed when the
- * lockfile holds it, so that it is left drifted for the user to edit by hand. Every item of
- * `drift`, the items that had drifted when plan ran, that no fix was suggested for passed
- * plan and is added as well, unless an accepted fix changed it: it is planned again. Returns
- * false when the lockfile could not be updated.
+ * accepted is added as it is now, so that it is planned. An item whose deletion was accepted,
+ * or that a replacement under another number took the place of, is left in the lockfile when
+ * it holds it, as removed, for `gg apply` to remove its code. An item whose fix was rejected
+ * is removed when the lockfile holds it, so that it is left drifted for the user to edit by
+ * hand. Every item of `drift`, the items that had drifted when plan ran, that no fix was
+ * suggested for passed plan and is added as well, unless an accepted fix changed it: it is
+ * planned again. Returns false when the lockfile could not be updated.
+ * spec: cli-plan-plan-1.4, cli-plan-plan-1.5, cli-plan-plan-1.7, cli-plan-plan-1.16, cli-plan-plan-1.19, cli-plan-plan-1.20
  */
 export function updateLock(fixes: plan.Fix[], answers: Answer[], drift: lock.Item[], root: string, err: Write): boolean {
   const changes: (string | undefined)[] = [];
@@ -157,7 +159,8 @@ export function updateLock(fixes: plan.Fix[], answers: Answer[], drift: lock.Ite
     const number = answer === "changed" ? plan.numberOf(fix.suggested) : undefined;
     const added = number !== undefined && lock.snapshot(root).some((item) => lock.same(item, at(number))) ? number : undefined;
     const held = lock.entries(root).some((item) => lock.same(item, at(fix.number)));
-    if (held && added !== fix.number) {
+    const exists = lock.snapshot(root).some((item) => lock.same(item, at(fix.number)));
+    if (held && exists && added !== fix.number) {
       changes.push(lock.rm(root, file, fix.number, path));
     }
     if (added !== undefined) {
@@ -294,7 +297,19 @@ async function round(agent: Agent, root: string, options: Options, drift: lock.I
  * added or modified items.
  */
 export async function planSpecs(agent: Agent, root: string, options: Options, keys: Keys, out: Write, err: Write): Promise<number> {
-  return (await planned(agent, root, options, keys, out, err)).code;
+  const done = await planned(agent, root, options, keys, out, err);
+  if (done.completed) {
+    out(stateListing(root));
+  }
+  return done.code;
+}
+
+/** The command plan ends its output with the output of, after its summary. */
+export const STATE_LS = "$ gg state ls";
+
+/** The end of plan's output: the output of `gg state ls` in `root`, after the command, a blank line apart. spec: cli-plan-plan-1.21 */
+export function stateListing(root: string): string {
+  return `\n${STATE_LS}\n${lock.ls(root, false)}`;
 }
 
 /** How plan ended: its exit code, and whether it ran to its summary rather than stopping at a failure. */
@@ -309,7 +324,11 @@ export async function planned(agent: Agent, root: string, options: Options, keys
   const addressed = new Set<string>();
   let [changed, rejected, flagged] = [0, 0, 0];
   let passes = true;
+  const seen = new Map<string, Drifted>();
   for (let drift = lock.drift(root), first = true; passes && (first || drift.length > 0); first = false) {
+    for (const item of drifted(root)) {
+      seen.set(key(item), seen.get(key(item)) ?? item);
+    }
     const done = await round(agent, root, options, drift, addressed, keys, out, err);
     if (done.failure !== undefined) {
       err(`gg: ${done.failure}\n`);
@@ -318,7 +337,7 @@ export async function planned(agent: Agent, root: string, options: Options, keys
     [changed, rejected, flagged, passes] = [changed + done.changed, rejected + done.rejected, flagged + done.flagged, done.passes];
     drift = lock.drift(root).filter((item) => !addressed.has(key(item)));
   }
-  const bdds = passes ? await generateBdds(agent, root, options, out, err) : undefined;
+  const bdds = passes ? await generateBdds(agent, root, options, out, err, passedPlan(root, [...seen.values()])) : undefined;
   out(`\n${plan.summary(changed, rejected, ignored)}`);
   const left = lock.drift(root);
   if (options.fix && left.length > 0) {
@@ -332,6 +351,20 @@ export async function planned(agent: Agent, root: string, options: Options, keys
     return { code: EXIT_FAILURE, completed: true };
   }
   return { code: passes && left.length === 0 ? EXIT_OK : EXIT_FAILURE, completed: true };
+}
+
+/** The items of the specs in `root` that have drifted from the lockfile, with how: added or modified. */
+function drifted(root: string): Drifted[] {
+  return lock.states(root).flatMap(({ item, state }) => (state === "added" || state === "modified" ? [{ file: item.file, path: item.path, number: item.number, state }] : []));
+}
+
+/**
+ * The items of `drifted` that passed this plan: planned now. Their bdd scenarios are brought
+ * in step with them, not those of an item rejected, still drifted, or deleted. spec: cli-plan-plan-1.22
+ */
+function passedPlan(root: string, drifted: Drifted[]): Drifted[] {
+  const planned = new Set(lock.planned(root).map(key));
+  return drifted.filter((item) => planned.has(key(item)));
 }
 
 /**

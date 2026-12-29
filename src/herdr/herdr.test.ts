@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { fakeHerdr, tempDir } from "../../tests/unit/helpers";
-import { herdr, osc, reportArgs, state, type Status, working } from "./herdr";
+import { EventEmitter } from "node:events";
+
+import { herdr, holdOpen, osc, PRESS_ANY_KEY, processTerminal, reportArgs, state, type Status, type Terminal, working } from "./herdr";
 
 test("gg reports working as working and done as idle, which herdr shows as done", () => {
   expect(state("working")).toBe("working");
@@ -69,4 +71,58 @@ test("working reports working while the work runs and done once it has, even whe
   told.length = 0;
   await expect(working(notify, async () => Promise.reject(new Error("boom")))).rejects.toThrow("boom");
   expect(told).toEqual(["working", "done"]);
+});
+
+/** A terminal whose key is pressed at once, keeping what gg asked of it. */
+function terminal(interactive: boolean): Terminal & { calls: string[] } {
+  const calls: string[] = [];
+  return {
+    interactive,
+    calls,
+    raw: (on) => void calls.push(`raw ${on}`),
+    key: async () => void calls.push("key"),
+  };
+}
+
+test("in a herdr-app terminal run interactively, gg asks for a key and waits for it before it exits", async () => {
+  const shown: string[] = [];
+  const tty = terminal(true);
+  await holdOpen({ HC_TERMINAL_ID: "t1" }, tty, (text) => void shown.push(text));
+  expect(shown).toEqual([PRESS_ANY_KEY, "\n"]);
+  expect(tty.calls).toEqual(["raw true", "key", "raw false"]);
+});
+
+test("outside a herdr-app terminal, or not run interactively, gg never waits", async () => {
+  for (const [env, interactive] of [[{}, true], [{ HC_TERMINAL_ID: "" }, true], [{ HC_TERMINAL_ID: "t1" }, false]] as const) {
+    const shown: string[] = [];
+    const tty = terminal(interactive);
+    await holdOpen(env, tty, (text) => void shown.push(text));
+    expect(shown).toEqual([]);
+    expect(tty.calls).toEqual([]);
+  }
+});
+
+test("the terminal of gg's process is interactive when stdin and stdout are ttys, and a key is any data on stdin", async () => {
+  const stdin = Object.assign(new EventEmitter(), { isTTY: true, modes: [] as boolean[], resumed: 0, paused: 0 }) as unknown as NodeJS.ReadStream & {
+    modes: boolean[];
+    resumed: number;
+    paused: number;
+  };
+  Object.assign(stdin, {
+    setRawMode: (on: boolean) => stdin.modes.push(on),
+    resume: () => void stdin.resumed++,
+    pause: () => void stdin.paused++,
+  });
+  expect(processTerminal(stdin, { isTTY: true }).interactive).toBe(true);
+  expect(processTerminal(stdin, { isTTY: false }).interactive).toBe(false);
+  expect(processTerminal(stdin, {}).interactive).toBe(false);
+  const tty = processTerminal(stdin, { isTTY: true });
+  tty.raw(true);
+  const pressed = tty.key();
+  expect(stdin.resumed).toBe(1);
+  stdin.emit("data", Buffer.from([3]));
+  await pressed;
+  expect(stdin.paused).toBe(1);
+  expect(stdin.modes).toEqual([true]);
+  expect(processTerminal().interactive).toBe(process.stdin.isTTY === true && process.stdout.isTTY === true);
 });

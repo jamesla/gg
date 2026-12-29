@@ -11,9 +11,13 @@ custom test harness to run evals, bdd and unit tests
   - 1.3.3 a project's step definitions import `@cucumber/cucumber` and its unit tests import `bun:test` without the project installing either
   - 1.3.5 results and output stay the same as when the project had cucumber and bun installed
 - 1.4 when an eval fails, reports why it failed
+- 1.5 an eval or bdd whose result depends on how a stubbed endpoint would really behave (e.g. what the model generates, how herdr shows a status) is marked as such where it is defined
+- 1.6 after the results, warns that the marked tests that ran may not be representative, listing each, as per `./output.tpl`
+- 1.7 the bdds and evals run against the gg built from the project, never one named by a `GG_BIN` inherited from the gg running them
 
 ## 2. evals
 - 2.1 runs `gg test` and verifies its output matches `./output.tpl`
+- 2.2 runs `gg test` on a project with one marked and one unmarked eval and the warning lists only the marked one
 
 ## 3. options
 - 3.1 `--evals` runs only evals; test it without running the full test suite

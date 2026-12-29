@@ -1,0 +1,28 @@
+# `gg state ls`
+
+lists each spec item's state against the lockfile: the added and modified items, then a summary
+
+## Usage
+
+```
+gg state ls [options]
+```
+
+## Flags
+
+| Flag | Type | Required | Description |
+| ---- | ---- | -------- | ----------- |
+| `--all` | boolean | No | also lists the unchanged items |
+
+The [Global Flags](../../SKILL.md#global-flags) apply too.
+
+## Command Documentation Authority
+
+You must treat only the arguments, flags, options, aliases, and defaults documented in this file and in the Global Flags as supported for this command.
+You must not infer or invent additional command-line options.
+
+---
+
+Parent: [`gg state`](../state.md)
+
+[Skill Overview](../../SKILL.md)

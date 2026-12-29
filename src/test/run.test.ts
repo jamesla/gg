@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { tempDir } from "../../tests/unit/helpers";
-import { program, run, self } from "./run";
+import { program, run, self, suiteEnv } from "./run";
 
 test("run runs a program in a directory, keeping what it writes and its exit code", async () => {
   const root = tempDir();
@@ -50,4 +50,15 @@ test("cucumber is gg itself, run as the bdd runner compiled into it", () => {
   expect(self()).toEqual([process.execPath, Bun.main]);
   expect(program("cucumber", ["--format", "f"], { A: "1" }, "/$bunfs/root/gg")).toEqual({ file: process.execPath, args: ["--format", "f"], env: { A: "1", GG_CUCUMBER: "1" } });
   expect(program("cucumber", ["--format", "f"], {}, "/src/main.ts").args).toEqual(["/src/main.ts", "--format", "f"]);
+});
+
+// spec: cli-test-test-1.7
+test("a suite runs without the GG_BIN gg inherited, so it runs the gg built from the project", async () => {
+  expect(suiteEnv({ GG_BIN: "/elsewhere/gg", HOME: "/h" }, { A: "1" })).toEqual({ HOME: "/h", A: "1" });
+  const before = process.env.GG_BIN;
+  process.env.GG_BIN = "/elsewhere/gg";
+  const ran = await run("sh", ["-c", 'printf "%s" "${GG_BIN-unset}"'], tempDir());
+  if (before === undefined) delete process.env.GG_BIN;
+  else process.env.GG_BIN = before;
+  expect(ran.stdout).toBe("unset");
 });

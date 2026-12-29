@@ -13,7 +13,7 @@ Feature: gg state ls
   Scenario: gg state ls outputs each spec item's state against the lockfile
     When I run "gg state add specs/a.md 1.1"
     And I run "gg state add specs/a.md 1.2"
-    And I run "gg state add specs/a.md 1.4"
+    And I run "gg state add specs/a.md 1.4 --applied"
     And the file "specs/a.md" is changed to:
       """
       # a
@@ -27,10 +27,11 @@ Feature: gg state ls
     And stderr is empty
     And stdout, after the blank line it starts with, is:
       """
+      specs/a.md:1.1  planned
       specs/a.md:1.2  modified
       specs/a.md:1.3  added
 
-      1 modified, 1 added, 2 unchanged
+      1 modified, 1 added, 1 planned, 0 removed, 1 applied
       """
 
   @cli-state-ls-ls-1.1
@@ -43,7 +44,7 @@ Feature: gg state ls
       specs/a.md:1.2  added
       specs/a.md:1.4  added
 
-      0 modified, 3 added, 0 unchanged
+      0 modified, 3 added, 0 planned, 0 removed, 0 applied
       """
 
   @cli-state-ls-ls-1.1
@@ -64,38 +65,69 @@ Feature: gg state ls
       specs/gg/state/state.md:1.1    added
       specs/gg/state/state.md:3.2.1  added
 
-      0 modified, 5 added, 0 unchanged
+      0 modified, 5 added, 0 planned, 0 removed, 0 applied
       """
 
-  @cli-state-ls-ls-1.2
-  Scenario: gg state ls lists only the added and modified items
-    When I run "gg state add specs/a.md 1.1"
-    And I run "gg state add specs/a.md 1.4"
+  @cli-state-ls-ls-1.1
+  Scenario: gg state ls lists an item the lockfile holds and the specs no longer have as removed
+    When I run "gg state add specs/a.md 1.1 --applied"
+    And I run "gg state add specs/a.md 1.4 --applied"
+    And the file "specs/a.md" is changed to:
+      """
+      # a
+      - 1.1 one thing
+      - 1.2 other
+      """
     And I run "gg state ls"
     Then the exit code is 0
     And stdout, after the blank line it starts with, is:
       """
       specs/a.md:1.2  added
+      specs/a.md:1.4  removed
 
-      0 modified, 1 added, 2 unchanged
+      0 modified, 1 added, 0 planned, 1 removed, 1 applied
       """
 
   @cli-state-ls-ls-1.2
-  Scenario: gg state ls only outputs the summary when the lockfile holds every spec as it is
+  Scenario: gg state ls lists only the added, modified, planned and removed items
     When I run "gg state add specs/a.md 1.1"
-    And I run "gg state add specs/a.md 1.2"
-    And I run "gg state add specs/a.md 1.4"
+    And I run "gg state add specs/a.md 1.2 --applied"
+    And I run "gg state add specs/a.md 1.4 --applied"
+    And the file "specs/a.md" is changed to:
+      """
+      # a
+      - 1.1 one thing
+      - 1.2 another
+      - 1.3 new
+      """
     And I run "gg state ls"
     Then the exit code is 0
     And stdout, after the blank line it starts with, is:
       """
-      0 modified, 0 added, 3 unchanged
+      specs/a.md:1.1  planned
+      specs/a.md:1.2  modified
+      specs/a.md:1.3  added
+      specs/a.md:1.4  removed
+
+      1 modified, 1 added, 1 planned, 1 removed, 0 applied
+      """
+
+  @cli-state-ls-ls-1.2
+  Scenario: gg state ls only outputs the summary when every item is applied
+    When I run "gg state add specs/a.md 1.1 --applied"
+    And I run "gg state add specs/a.md 1.2 --applied"
+    And I run "gg state add specs/a.md 1.4 --applied"
+    And I run "gg state ls"
+    Then the exit code is 0
+    And stdout, after the blank line it starts with, is:
+      """
+      0 modified, 0 added, 0 planned, 0 removed, 3 applied
       """
 
   @cli-state-ls-ls-3.1 @cli-state-ls-ls-3.1.1
-  Scenario: gg state ls --all also shows the unchanged items, after the others
-    When I run "gg state add specs/a.md 1.1"
-    And I run "gg state add specs/a.md 1.2"
+  Scenario: gg state ls --all also shows the applied items, after the others
+    When I run "gg state add specs/a.md 1.1 --applied"
+    And I run "gg state add specs/a.md 1.2 --applied"
     And I run "gg state add specs/a.md 1.4"
     And the file "specs/a.md" is changed to:
       """
@@ -112,45 +144,27 @@ Feature: gg state ls
       """
       specs/a.md:1.2  modified
       specs/a.md:1.3  added
+      specs/a.md:1.4  planned
 
-      specs/a.md:1.1  unchanged
-      specs/a.md:1.4  unchanged
+      specs/a.md:1.1  applied
 
-      1 modified, 1 added, 2 unchanged
+      1 modified, 1 added, 1 planned, 0 removed, 1 applied
       """
 
   @cli-state-ls-ls-3.1 @cli-state-ls-ls-3.1.1
-  Scenario: gg state ls --all shows every item as unchanged when the lockfile holds them all as they are
-    When I run "gg state add specs/a.md 1.1"
-    And I run "gg state add specs/a.md 1.2"
-    And I run "gg state add specs/a.md 1.4"
+  Scenario: gg state ls --all shows every item as applied when a successful apply implemented them all
+    When I run "gg state add specs/a.md 1.1 --applied"
+    And I run "gg state add specs/a.md 1.2 --applied"
+    And I run "gg state add specs/a.md 1.4 --applied"
     And I run "gg state ls --all"
     Then the exit code is 0
     And stdout, after the blank line it starts with, is:
       """
-      specs/a.md:1.1  unchanged
-      specs/a.md:1.2  unchanged
-      specs/a.md:1.4  unchanged
+      specs/a.md:1.1  applied
+      specs/a.md:1.2  applied
+      specs/a.md:1.4  applied
 
-      0 modified, 0 added, 3 unchanged
-      """
-
-  @cli-state-ls-ls-3.1 @cli-state-ls-ls-3.1.1
-  Scenario: gg state ls --all does not show an item the lockfile holds and the specs no longer have
-    When I run "gg state add specs/a.md 1.1"
-    And I run "gg state add specs/a.md 1.4"
-    And the file "specs/a.md" is changed to:
-      """
-      # a
-      - 1.1 one thing
-      """
-    And I run "gg state ls --all"
-    Then the exit code is 0
-    And stdout, after the blank line it starts with, is:
-      """
-      specs/a.md:1.1  unchanged
-
-      0 modified, 0 added, 1 unchanged
+      0 modified, 0 added, 0 planned, 0 removed, 3 applied
       """
 
   @cli-state-ls-ls-3.1
@@ -165,8 +179,8 @@ Feature: gg state ls
     And the eval harness runs gg with the arguments "state ls"
 
   @cli-state-ls-ls-2.2
-  Scenario: the evals have an eval listing the spec state including unchanged
-    Then the eval harness has the eval "cli-state-ls-ls-2.2" "can list spec state including unchanged"
+  Scenario: the evals have an eval listing the spec state including applied
+    Then the eval harness has the eval "cli-state-ls-ls-2.2" "can list spec state including applied"
     And the eval harness runs gg with the arguments "state ls --all"
 
   @cli-state-ls-ls-2.1 @cli-state-ls-ls-2.2

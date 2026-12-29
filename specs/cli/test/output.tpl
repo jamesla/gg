@@ -24,4 +24,12 @@ evals  failed  <n>     <n>
   # evals
   - 2.1 <eval description>
 
+Warning: stubbed, may not be representative of the real endpoint.
+
+  # bdd
+  - tests/bdd/features/gg/plan.feature: <scenario name>
+
+  # evals
+  - 1.1 <eval description>
+
 Test: failure. 1 of 3 suites passed, <n> tests passed, <n> failed.
