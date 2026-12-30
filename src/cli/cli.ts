@@ -338,8 +338,10 @@ export function cli(agent: Agent, run: Run) {
           })
           .action(async ({ flags, stdout, stderr, exitCode }) => {
             const only = SUITES.filter((suite: Suite) => flags[SUITE_FLAGS[suite] as keyof typeof flags] === true);
+            // The evals the project's eval command runs are graded by gg's agent. spec: cli-test-test-1.12
+            const grader = { agent, model: config(MODEL_ENV), agentDir: config(AGENT_DIR_ENV) };
             if (flags.spec === undefined) {
-              exitCode(await test(run, process.cwd(), only, stdout.write));
+              exitCode(await test(run, process.cwd(), only, stdout.write, Date.now, undefined, grader));
               return;
             }
             const found = specOf(process.cwd(), flags.spec, only);
@@ -347,7 +349,7 @@ export function cli(agent: Agent, run: Run) {
               changed(found.failure, { stderr, exitCode, stdout });
               return;
             }
-            exitCode(await test(run, process.cwd(), only, stdout.write, Date.now, found.spec));
+            exitCode(await test(run, process.cwd(), only, stdout.write, Date.now, found.spec, grader));
           }),
     )
     .command("hook", { description: "runs a claude hook of the project on the hook input on stdin", hidden: true }, (hook) =>

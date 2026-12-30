@@ -3,6 +3,7 @@ import { chmodSync, existsSync, mkdirSync, rmSync, statSync, symlinkSync, writeF
 import { join } from "node:path";
 
 import { sink, tempDir } from "../../tests/unit/helpers";
+import type { Agent } from "../agent/agent";
 import type { Ran, Run } from "./run";
 import { BddProgress, EvalsProgress, evalsResult, lineFeed, remove, report, type Spec, specOf, specUnitTests, STUBBED_WARNING, test, unitResult, unmarked, writable } from "./test";
 import { readFileSync } from "node:fs";
@@ -387,4 +388,36 @@ unit("remove deletes read-only files in read-only folders, leaving what a symbol
 // spec: cli-test-test-1.8
 unit("writable skips what is gone", () => {
   expect(() => writable(join(tempDir(), "gone"))).not.toThrow();
+});
+
+// spec: cli-test-test-1.10
+unit("evalsResult gives each failed eval that shares a number its own reason", () => {
+  const ran = { code: 1, stdout: "EVAL  RESULT  DESCRIPTION\n2.1  failed  a\n2.1  failed  b\n2.1  failed  c", stderr: "2.1: a broke\n2.1: b broke\n" };
+  expect(evalsResult(ran).failures).toEqual(["2.1 a\n    why: a broke", "2.1 b\n    why: b broke", "2.1 c\n    why: a broke"]);
+});
+
+// spec: cli-test-test-1.9, cli-test-test-1.12
+unit("test runs the specs' evals with the project's eval command, graded, when the project configures one", async () => {
+  const root = tempDir();
+  files(root, { ".gg.yaml": "eval: make eval\n", "specs/a.md": "# a\n\n## 2. evals\n- 2.1 does a\n" });
+  const prompts: string[] = [];
+  const run: Run = async (command, args, _cwd, _onStdout, _env, input) => {
+    prompts.push(`${command} ${args.join(" ")}: ${input}`);
+    return ok("did a");
+  };
+  const agent: Agent = async () => ({ failure: undefined, output: "passed" });
+  const out = sink();
+  expect(await test(run, root, ["evals"], out.write, clock(1000), undefined, { agent, model: undefined, agentDir: undefined })).toBe(0);
+  expect(prompts).toEqual(["sh -c make eval: does a"]);
+  expect(out.text()).toContain("⏺ evals  running 1 evals\n⏺ evals  2.1 does a passed (1.0s)\n");
+  expect(out.text()).toEndWith("Test: success. 1 of 1 suites passed, 1 tests passed, 0 failed.\n");
+});
+
+unit("test fails the evals when the project's config cannot be read", async () => {
+  const root = tempDir();
+  files(root, { ".gg.yaml": "eval: [1]\n" });
+  const out = sink();
+  expect(await test(fakeRun({}).run, root, ["evals"], out.write)).toBe(1);
+  expect(out.text()).toContain("⏺ evals  running 0 evals\n");
+  expect(out.text()).toContain("eval is not a command");
 });

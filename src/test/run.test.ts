@@ -62,3 +62,10 @@ test("a suite runs without the GG_BIN gg inherited, so it runs the gg built from
   else process.env.GG_BIN = before;
   expect(ran.stdout).toBe("unset");
 });
+
+test("run writes the input it is given to the program's stdin", async () => {
+  const ran = await run("sh", ["-c", "cat"], tempDir(), undefined, {}, "an eval prompt");
+  expect(ran.stdout).toBe("an eval prompt");
+  const ignored = await run("sh", ["-c", "exit 0"], tempDir(), undefined, {}, "x".repeat(1 << 20));
+  expect(ignored.code).toBe(0);
+});

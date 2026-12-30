@@ -693,3 +693,156 @@ Feature: gg test
   @cli-test-test-2.2
   Scenario: the eval of the warning fails with a gg that does nothing
     Then the eval harness's eval "cli-test-test-2.2" fails with a gg that does nothing
+
+  @cli-test-test-1.9
+  Scenario: gg test runs each item of every spec file's evals section with the project's eval command
+    Given a project whose suites hold:
+      | unit | adds numbers | passes |
+    And a file "specs/gg/lint.md" containing:
+      """
+      # lint
+
+      ## 1. requirements
+      - 1.1 lints a spec
+
+      ## 2. evals
+      - 2.1 lints a spec with no issues
+      - 2.2 lints a spec with a typo
+      """
+    And a file "specs/gg/plan/plan.md" containing:
+      """
+      # plan
+
+      ## 1. requirements
+      - 1.1 plans a spec
+
+      ## 2. evals
+      - 2.1 plans a spec with no issues
+      """
+    And the project's eval command runs the prompt "lints a spec with no issues" by replying "no issues"
+    And the project's eval command runs the prompt "lints a spec with a typo" by replying "1 typo"
+    And the project's eval command runs the prompt "plans a spec with no issues" by replying "planned"
+    And a fake model that grades each eval as:
+      | lints a spec with no issues | passed |
+      | lints a spec with a typo    | passed |
+      | plans a spec with no issues | passed |
+    When I run "gg test --evals"
+    Then the exit code is 0
+    And stdout mentions "⏺ evals  running 3 evals"
+    And the project's eval command was run on the prompt "lints a spec with no issues"
+    And the project's eval command was run on the prompt "lints a spec with a typo"
+    And the project's eval command was run on the prompt "plans a spec with no issues"
+    And stdout mentions "Test: success. 1 of 1 suites passed, 3 tests passed, 0 failed."
+
+  @cli-test-test-1.9
+  Scenario: gg test runs no item of a spec file outside its evals section as an eval
+    Given a project whose suites hold:
+      | unit | adds numbers | passes |
+    And a file "specs/gg/lint.md" containing:
+      """
+      # lint
+
+      ## 1. requirements
+      - 1.1 lints a spec
+
+      ## 2. evals
+      - 2.1 lints a spec with no issues
+
+      ## 3. options
+      - 3.1 --fix fixes a spec
+      """
+    And the project's eval command runs the prompt "lints a spec with no issues" by replying "no issues"
+    And a fake model that grades each eval as:
+      | lints a spec with no issues | passed |
+    When I run "gg test --evals"
+    Then the exit code is 0
+    And stdout mentions "⏺ evals  running 1 evals"
+    And the project's eval command was run on the prompt "lints a spec with no issues"
+    And the project's eval command was not run on the prompt "lints a spec"
+    And the project's eval command was not run on the prompt "--fix fixes a spec"
+    And stdout mentions "Test: success. 1 of 1 suites passed, 1 tests passed, 0 failed."
+
+  @cli-test-test-1.12
+  Scenario: gg test passes or fails each eval it runs as it is graded
+    Given a project whose suites hold:
+      | unit | adds numbers | passes |
+    And a file "specs/gg/lint.md" containing:
+      """
+      # lint
+
+      ## 1. requirements
+      - 1.1 lints a spec
+
+      ## 2. evals
+      - 2.1 lints a spec with no issues
+      - 2.2 lints a spec with a typo
+      """
+    And the project's eval command runs the prompt "lints a spec with no issues" by replying "no issues"
+    And the project's eval command runs the prompt "lints a spec with a typo" by replying "no issues"
+    And a fake model that grades each eval as:
+      | lints a spec with no issues | passed |
+      | lints a spec with a typo    | failed |
+    When I run "gg test --evals"
+    Then the exit code is 1
+    And stdout mentions "2.1 lints a spec with no issues passed"
+    And stdout mentions "2.2 lints a spec with a typo failed"
+    And stdout mentions "Test: failure. 0 of 1 suites passed, 1 tests passed, 1 failed."
+
+  @cli-test-test-1.12
+  Scenario: gg test fails an eval graded as failed even when the eval command succeeds
+    Given a project whose suites hold:
+      | unit | adds numbers | passes |
+    And a file "specs/gg/lint.md" containing:
+      """
+      # lint
+
+      ## 1. requirements
+      - 1.1 lints a spec
+
+      ## 2. evals
+      - 2.1 lints a spec with a typo
+      """
+    And the project's eval command runs the prompt "lints a spec with a typo" by replying "no issues"
+    And a fake model that grades each eval as:
+      | lints a spec with a typo | failed |
+    When I run "gg test --evals"
+    Then the exit code is 1
+    And stdout mentions "2.1 lints a spec with a typo failed"
+    And stdout mentions "Test: failure. 0 of 1 suites passed, 0 tests passed, 1 failed."
+
+  @cli-test-test-1.10
+  Scenario: gg test reports separately why each failed eval that shares a number with another did
+    Given a project whose suites hold:
+      | unit | adds numbers | passes |
+    And a file "specs/gg/lint.md" containing:
+      """
+      # lint
+
+      ## 1. requirements
+      - 1.1 lints a spec
+
+      ## 2. evals
+      - 2.1 lints a spec with a typo
+      """
+    And a file "specs/gg/plan/plan.md" containing:
+      """
+      # plan
+
+      ## 1. requirements
+      - 1.1 plans a spec
+
+      ## 2. evals
+      - 2.1 plans a spec with no issues
+      """
+    And the project's eval command runs the prompt "lints a spec with a typo" by replying "no issues"
+    And the project's eval command runs the prompt "plans a spec with no issues" by replying "nothing planned"
+    And a fake model that grades each eval as:
+      | lints a spec with a typo    | failed | the reply misses the typo  |
+      | plans a spec with no issues | failed | the reply plans nothing    |
+    When I run "gg test --evals"
+    Then the exit code is 1
+    And stdout mentions "lints a spec with a typo"
+    And stdout mentions "why: the reply misses the typo"
+    And stdout mentions "plans a spec with no issues"
+    And stdout mentions "why: the reply plans nothing"
+    And stdout mentions "Test: failure. 0 of 1 suites passed, 0 tests passed, 2 failed."

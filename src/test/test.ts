@@ -4,6 +4,8 @@
 // failed in each, then a summary. The suites keep their temporary files in a directory of
 // the run, which is deleted once they complete. Given a spec, each suite runs only the
 // tests of that spec: its bdd feature, its evals, and the unit tests of its feature folder.
+// The evals are run with the project's eval command and graded, when it configures one, or
+// else by its eval harness.
 
 import { chmodSync, existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,6 +14,8 @@ import { StringDecoder } from "node:string_decoder";
 
 import type { Write } from "../agent/log";
 import { EXIT_FAILURE, EXIT_OK } from "../cli/exit";
+import { readConfig } from "../config/config";
+import { type Grader, runGraded } from "./graded";
 import type { Ran, Run } from "./run";
 
 /** The suites of a project, in the order gg test runs and shows them. */
@@ -181,9 +185,14 @@ export function unitResult(ran: Ran): Result {
   return { suite: "unit", passed: count("pass"), failed: count("fail"), failures };
 }
 
-/** Why the eval `number` failed, from what the eval harness writes on stderr: `<number>: <why>`. */
-function whyFailed(stderr: string, number: string): string | undefined {
-  const line = stderr.split("\n").find((each) => each.startsWith(`${number}: `));
+/**
+ * Why the `nth` failed eval numbered `number` failed, from what the eval harness writes on
+ * stderr, a line `<number>: <why>` for each, in order: evals that share a number each have
+ * their own reason. spec: cli-test-test-1.4, cli-test-test-1.10
+ */
+function whyFailed(stderr: string, number: string, nth: number): string | undefined {
+  const lines = stderr.split("\n").filter((each) => each.startsWith(`${number}: `));
+  const line = lines[nth] ?? lines[0];
   return line?.slice(number.length + 2).trim() || undefined;
 }
 
@@ -194,6 +203,7 @@ function whyFailed(stderr: string, number: string): string | undefined {
 export function evalsResult(ran: Ran): Result {
   const result: Result = { suite: "evals", passed: 0, failed: 0, failures: [], stubbed: [] };
   const [, table = ""] = ran.stdout.split(/^EVAL +RESULT +DESCRIPTION$/m);
+  const seen = new Map<string, number>();
   for (const [, number = "", outcome, marked = ""] of table.matchAll(/^(\S+) +(passed|failed) +(.*)$/gm)) {
     const { description, stubbed } = unmarked(marked);
     if (stubbed) {
@@ -203,7 +213,9 @@ export function evalsResult(ran: Ran): Result {
       result.passed++;
     } else {
       result.failed++;
-      const why = whyFailed(ran.stderr, number);
+      const nth = seen.get(number) ?? 0;
+      seen.set(number, nth + 1);
+      const why = whyFailed(ran.stderr, number, nth);
       result.failures.push(`${number} ${description}${why === undefined ? "" : `\n    why: ${why}`}`);
     }
   }
@@ -226,7 +238,7 @@ function seconds(now: Clock, start: number): string {
 }
 
 /** Shows the progress of a suite: a line starting with the suite's name. */
-type Say = (text: string) => void;
+export type Say = (text: string) => void;
 
 function progress(suite: Suite, out: Write): Say {
   return (text) => out(`⏺ ${suite.padEnd(7)}${text}\n`);
@@ -416,8 +428,12 @@ async function runBdds(root: string, run: Run, say: Say, now: Clock, temp: Temp,
   return ended(followed.result, ran, "cucumber", args);
 }
 
-/** Runs a suite of the project in `root`, as the project's stack runs it, showing its progress. */
-async function runSuite(suite: Suite, root: string, run: Run, say: Say, now: Clock, temp: Temp, spec?: Spec): Promise<Result> {
+/**
+ * Runs a suite of the project in `root`, as the project's stack runs it, showing its progress.
+ * The evals are those of the specs' evals sections, run with the project's eval command and
+ * graded by `grader`, when the project configures one; otherwise its eval harness runs them.
+ */
+async function runSuite(suite: Suite, root: string, run: Run, say: Say, now: Clock, temp: Temp, spec?: Spec, grader?: Grader): Promise<Result> {
   if (suite === "unit") {
     say("running");
     let args = ["test"];
@@ -433,6 +449,15 @@ async function runSuite(suite: Suite, root: string, run: Run, say: Say, now: Clo
   }
   if (suite === "bdd") {
     return runBdds(root, run, say, now, temp, spec);
+  }
+  const configured = readConfig(root);
+  if (configured.failure !== undefined) {
+    say("running 0 evals");
+    return { suite, passed: 0, failed: 0, failures: [configured.failure] };
+  }
+  if (configured.config.eval !== undefined) {
+    const runner = { run, say, now, since: (start: number) => seconds(now, start), env: temp.env };
+    return runGraded(root, configured.config.eval, configured.config, runner, grader, spec?.file);
   }
   const args = ["src/test/evals.ts", ...(spec === undefined ? [] : ["--spec", spec.file])];
   const followed = new EvalsProgress(say, now);
@@ -534,10 +559,11 @@ export function report(results: Result[]): string {
 /**
  * Runs the suites `only` names, or every suite when it names none, of the project in
  * `root`, streaming their progress, then shows their results; given `spec`, each runs only
- * the tests of that spec. The temporary files the suites create are deleted once they
- * complete. Returns the exit code: failure unless every suite passed.
+ * the tests of that spec. `grader` grades the evals the project's eval command runs. The
+ * temporary files the suites create are deleted once they complete. Returns the exit code:
+ * failure unless every suite passed.
  */
-export async function test(run: Run, root: string, only: Suite[], out: Write, now: Clock = Date.now, spec?: Spec): Promise<number> {
+export async function test(run: Run, root: string, only: Suite[], out: Write, now: Clock = Date.now, spec?: Spec, grader?: Grader): Promise<number> {
   const results: Result[] = [];
   out("\n");
   const temp = tempOf();
@@ -545,7 +571,7 @@ export async function test(run: Run, root: string, only: Suite[], out: Write, no
     for (const suite of SUITES.filter((suite) => only.length === 0 || only.includes(suite))) {
       const say = progress(suite, out);
       const start = now();
-      const result = await runSuite(suite, root, run, say, now, temp, spec);
+      const result = await runSuite(suite, root, run, say, now, temp, spec, grader);
       say(`${(passed(result) ? "passed" : "failed").padEnd(8)}${result.passed} passed, ${result.failed} failed (${seconds(now, start)})`);
       results.push(result);
     }

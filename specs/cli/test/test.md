@@ -15,6 +15,10 @@ custom test harness to run evals, bdd and unit tests
 - 1.6 after the results, warns that the marked tests that ran may not be representative, listing each, as per `./output.tpl`
 - 1.7 the bdds and evals run against the gg built from the project, never one named by a `GG_BIN` inherited from the gg running them
 - 1.8 the deletion in 1.2 succeeds even when tests leave read-only files
+- 1.9 runs each item of every spec file's evals section with the project's eval command
+- 1.12 grades each eval it runs
+- 1.10 when failed evals share a number, reports each one's reason separately
+- 1.11 the grader sees every call, result and reply of the run in full
 
 ## 2. evals
 - 2.1 runs `gg test` and verifies its output matches `./output.tpl`

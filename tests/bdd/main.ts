@@ -106,6 +106,8 @@ interface World {
   interactive?: boolean;
   /** What gg wrote to stdout in the scenario's first run of it. */
   first?: string;
+  /** What the project's eval command replies to each prompt it runs. */
+  evalReplies?: Record<string, string>;
 }
 
 interface Lockfile {
@@ -1434,6 +1436,54 @@ Given("a project whose suites hold:", function (this: World, table: DataTable) {
 
 Given("a project with no packages installed whose suites hold:", function (this: World, table: DataTable) {
   suitesProject(this, table, false);
+});
+
+// The project's eval command, which gg test runs each eval of the specs with, and the model that grades each.
+
+/** The file the project's eval command keeps each prompt it was run on in, one per line. */
+function evalCalls(w: World): string {
+  return join(aside(w, "eval"), "calls");
+}
+
+/**
+ * The project's eval command, configured in its .gg.yaml: it keeps the prompt it reads on
+ * stdin and replies to it as the scenario says.
+ */
+Given("the project's eval command runs the prompt {string} by replying {string}", function (this: World, prompt: string, reply: string) {
+  this.evalReplies = { ...this.evalReplies, [prompt]: reply };
+  const bin = join(aside(this, "eval"), "eval");
+  const cases = Object.entries(this.evalReplies).map(([each, answer]) => `  ${quoted(each)}) printf '%s\\n' ${quoted(answer)} ;;\n`);
+  writeFileSync(bin, `#!/bin/sh\nprompt=$(cat)\nprintf '%s\\n' "$prompt" >> ${quoted(evalCalls(this))}\ncase "$prompt" in\n${cases.join("")}esac\n`);
+  chmodSync(bin, 0o755);
+  writeFileSync(join(dir(this), ".gg.yaml"), `eval: ${JSON.stringify(bin)}\n`);
+});
+
+/** The prompts the project's eval command was run on. */
+function evalPrompts(w: World): string[] {
+  return existsSync(evalCalls(w)) ? readFileSync(evalCalls(w), "utf8").split("\n").filter((line) => line !== "") : [];
+}
+
+Then("the project's eval command was run on the prompt {string}", function (this: World, prompt: string) {
+  assert.ok(evalPrompts(this).includes(prompt), `the eval command was run on: ${JSON.stringify(evalPrompts(this))}\nstdout: ${this.stdout}\nstderr: ${this.stderr}`);
+});
+
+Then("the project's eval command was not run on the prompt {string}", function (this: World, prompt: string) {
+  assert.ok(!evalPrompts(this).includes(prompt), `the eval command was run on ${JSON.stringify(prompt)}`);
+});
+
+/**
+ * A model that grades each eval as the table says: `passed`, or `failed` with, in a third
+ * column, why. It knows the eval it grades by its text, the longest of the table's that
+ * the request holds.
+ */
+Given("a fake model that grades each eval as:", async function (this: World, table: DataTable) {
+  const grades = table.raw().sort(([a = ""], [b = ""]) => b.length - a.length);
+  const answer = (body: string): Block[] => {
+    const asked = JSON.stringify(JSON.parse(body).messages);
+    const [, outcome = "passed", why = ""] = grades.find(([eval_ = ""]) => asked.includes(eval_)) ?? [];
+    return [{ type: "text", text: outcome === "passed" ? "passed" : `failed${why === "" ? "" : `: ${why}`}` }];
+  };
+  await fakeModel(this, { replies: [], answer });
 });
 
 /** Sets the default profile of the project's cucumber config to run only the scenarios `tags` selects. */

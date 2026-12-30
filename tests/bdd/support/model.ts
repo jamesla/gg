@@ -63,6 +63,8 @@ export interface Answers {
   after?: number;
   /** Resolves when the model may give its replies after the first. */
   released?: Promise<void>;
+  /** The reply to a request, from its body, in place of the replies in turn. */
+  answer?: (body: string) => Block[];
 }
 
 /** Starts a model that gives its replies in turn, then only says "done". */
@@ -72,7 +74,7 @@ export async function startModel(answers: Answers): Promise<Model> {
     let body = "";
     request.on("data", (chunk) => (body += chunk));
     request.on("end", async () => {
-      const reply = answers.replies[requests.length] ?? [{ type: "text", text: "done" }];
+      const reply = answers.answer?.(body) ?? answers.replies[requests.length] ?? [{ type: "text", text: "done" }];
       requests.push(body);
       const failing = answers.failures === undefined || requests.length <= answers.failures;
       if (answers.error !== undefined && failing && requests.length > (answers.after ?? 0)) {
