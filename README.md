@@ -157,10 +157,10 @@ An item is identified by its file, the headings and parent items it sits under, 
 | --- | --- |
 | `gg init` | Initialises a project: creates `specs/specs.md`, scaffolds `specs/board/board.md`, a working example of a feature spec: the simplest possible trello board, when it creates the specs directory, creates the config `.gg.yaml`, and creates `CLAUDE.md`, which tells other agents that `./specs` is the source of truth and not to modify the code. In a project that already has some of these, it creates only the missing ones. Refuses to run outside a git repository. |
 | `gg scaffold feature <name>` | Creates `specs/<name>/<name>.md` from the feature template. Use `/` in the name for parent directories. |
-| `gg plan` | Checks the spec items that drifted from the lockfile, again until only the items whose fix was rejected drift, then writes a bdd for each spec no bdd covers, and, in the bdds that exist, updates the scenarios of the modified items that passed and adds scenarios for the added ones. |
+| `gg plan` | Checks the spec items that drifted from the lockfile, again until only the items whose fix was rejected drift, then writes a bdd for each spec no bdd covers, and, in the bdds that exist, updates the scenarios of the modified items that passed and adds scenarios for the added ones. Writes a prompt to `tests/evals/evals.json` for each eval item that has none. |
 | `gg apply` | Runs `gg plan --fix` if specs were added or modified, then generates `src`, removes the code of removed items, runs the tests of the specs with planned or removed items until they pass and builds the app. On success it marks every planned item applied and drops the removed items from the lockfile. Stops without generating when plan fails, unless `--force` is given. Run interactively (stdin and stdout are a tty), it ends by printing `press any key to continue` to stderr and waiting for a key, ctrl+c included, then exits with its exit code; otherwise it exits without waiting. |
 | `gg generate` | Runs only the generate step of `gg apply`. |
-| `gg test` | Runs the unit tests, bdds and evals, streaming progress, then prints a results table, what failed, with why each failed eval did, and a summary. It runs each item of the specs' evals sections, in parallel, with the eval command of `.gg.yaml` and has gg's agent grade each run. Deletes the temporary files the tests create once they complete, even read-only ones. |
+| `gg test` | Runs the unit tests, bdds and evals, streaming progress, then prints a results table, what failed, with why each failed eval did, and a summary. It runs each item of the specs' evals sections, in parallel, as a prompt to a pi sdk agent in the project, with `GG_EVAL` set, and has gg's agent grade each run. Deletes the temporary files the tests create once they complete, even read-only ones. |
 | `gg state ls` | Lists the added, modified, planned and removed spec items, then a summary. |
 | `gg state add <spec-file> <spec-number>` | Records an item in the lockfile as it is now, as planned, changing only that item. |
 | `gg state rm <spec-file> <spec-number>` | Removes an item from the lockfile, changing only that item. |
@@ -211,11 +211,7 @@ Plan leaves in the lockfile, as removed, each item whose spec no longer exists, 
 
 `gg test` runs the suites with the test runners compiled into the gg binary, so a project using gg needs no bun, cucumber or other test runner of its own: the unit tests run with bun's runtime, as `bun test` does, and the bdds through cucumber's programmatic api (`@cucumber/cucumber/api`), as the project's `cucumber.json` configures them. A project's step definitions import `@cucumber/cucumber` and its unit tests import `bun:test` without installing either, and the results are the same as when it had them installed.
 
-`gg test` runs the evals from the specs, never through an eval harness of the project's own: each item of every spec file's evals section is an eval, named by its spec and number as bdd tags name items, e.g. `cli-test-test-2.1`. Each runs, in parallel with the others, with the eval command `.gg.yaml` sets in `eval`, through `sh -c`. The command reads the eval's prompt on its stdin: the prompt the project's evals data gives for the item, or else the item's text. It is told which spec and item it runs in the variables `GG_EVAL_SPEC` (e.g. `specs/cli/test/test.md`) and `GG_EVAL_ITEM` (e.g. `cli-test-test-2.1`), reports the tokens it used as a line `tokens: <n>`, on stdout or stderr, and exits with 77 to decline an eval, e.g. one of a disabled skill, which is then skipped, counted neither passed nor failed. An eval that used more than the inbuilt limit of 1000000 tokens fails, saying how many it used. gg's agent, with the model gg is configured with, grades every other run: it is given the eval item, the prompt and everything the run wrote, every call, result and reply, in full, with its exit code, checks the run against the item, not the prompt, and ends its reply with `passed` or `failed: <why>`. An eval passes only when it is graded as passed, whatever the command's exit code. Progress lines show the evals in the order of the specs. Each failed eval is listed by its name with its own reason, even when another eval, of another spec file, has the same number. With `--spec`, only that spec file's evals run. When the specs have eval items and `.gg.yaml` sets no eval command, the evals fail, saying `no eval command`. The eval command runs against the project's stubbed endpoints, never real ones, with the variables `gg test` gives its suites.
-
-```yaml
-eval: make eval
-```
+`gg test` runs the evals from the specs, never through an eval harness of the project's own: each item of every spec file's evals section is an eval, named by its spec and number as bdd tags name items, e.g. `cli-test-test-2.1`. Each runs, in parallel with the others, as a prompt to an agent of the pi sdk in the project, with the model gg is configured with: the prompt the project's evals data gives for the item, or else the item's text. The commands the agent runs are given the variable `GG_EVAL=1`, and a project answers from its stubs when `GG_EVAL` is set: gg itself then thinks with a stubbed model served on the machine, never the real one. An eval that used more tokens than the configured limit, `eval_tokens` in `.gg.yaml`, 5000 when it sets none, fails, saying how many it used. gg's agent grades every other run: it is given the eval item, the prompt and everything the run did, every call, result and reply, in full, checks the run against the item, not the prompt, and ends its reply with `passed` or `failed: <why>`. An eval passes only when it is graded as passed. No setup is needed beyond the spec's eval items. Progress lines show the evals in the order of the specs. Each failed eval is listed by its name with its own reason, even when another eval, of another spec file, has the same number. With `--spec`, only that spec file's evals run. The eval agent's commands run with the variables `gg test` gives its suites, and against the gg built from the project, never one a `GG_BIN` inherited names.
 
 ```
   # evals
@@ -223,16 +219,17 @@ eval: make eval
     why: the output has no summary line
 ```
 
-The evals data is every `evals/evals.json` of the project, as agentskills.io keeps a skill's evals: each eval in it that names, in `spec`, the eval item it is for gives that item its `prompt`:
+The evals data is the project's `tests/evals/evals.json`, and no other `evals.json`: each eval in it that names, in `spec`, the eval item it is for gives that item its `prompt`:
 
 ```json
 {
-  "skill_name": "lint",
   "evals": [{ "id": 1, "spec": "lint-lint-2.1", "prompt": "lint specs/lint/lint.md and report its typos" }]
 }
 ```
 
-gg's own eval command, `bun src/test/evals.ts`, runs the eval of the item `GG_EVAL_ITEM` names against the gg `make build` built, with a stubbed model, and declines an item it has no eval for.
+`gg plan` writes a prompt to `tests/evals/evals.json` for each eval item that has none, named as bdd tags name items, e.g. `In this project, show that it <item text>. Run what you need to, then reply with what you found.`, keeping every prompt the file already gives, so you can edit them.
+
+gg's own evals data, `tests/evals/evals.json`, has the eval agent run `bun src/test/evals.ts <id>`, e.g. `bun src/test/evals.ts cli-test-test-2.1`, which runs the eval of that item against the gg `make build` built, with a stubbed model, and says whether it passed and, if not, why. gg's `.gg.yaml` raises `eval_tokens` to 50000, as its evals build and run gg.
 
 Once the specs pass plan, `gg plan` has the bdd agent bring the bdds in step with them: it writes a bdd for each spec that has none, rewrites the scenarios tagged with each modified item that passed, and adds scenarios for each added item that passed and no scenario is tagged with yet. It leaves the scenarios of a rejected item as they are.
 
@@ -321,10 +318,8 @@ model: anthropic/claude-opus-5-5
 # thinking: medium
 # The inference provider gg auth signs in to. Only anthropic (oauth) is supported.
 # provider: anthropic
-# The eval command gg test runs each eval with: it reads one eval prompt on stdin, is told the spec
-# and item in GG_EVAL_SPEC and GG_EVAL_ITEM, reports the tokens it used as a line `tokens: <n>`,
-# and exits 77 to decline an eval.
-# eval: make eval
+# The most tokens each eval gg test runs may use. Without it, 5000.
+# eval_tokens: 5000
 ```
 
 | Key | Purpose |
@@ -332,7 +327,7 @@ model: anthropic/claude-opus-5-5
 | `model` | The model gg's agent thinks with, as `<provider>/<id>`. |
 | `thinking` | How hard gg's agent thinks: `off`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`. Without it, pi's default. |
 | `provider` | The inference provider `gg auth` signs in to. Only `anthropic`, through oauth, is supported; any other is refused. |
-| `eval` | The eval command: it reads one eval prompt on its stdin, runs it against the project's stubbed endpoints and reports the tokens it used as a line `tokens: <n>`. `gg test` runs each eval item of the specs with it and grades it. Quote it when it holds `: `. |
+| `eval_tokens` | The most tokens each eval `gg test` runs may use, a whole number above zero. Without it, 5000. An eval that uses more fails, saying how many it used. |
 
 A `.gg.yaml` gg cannot read, or that sets a value gg does not support, makes `gg plan`, `gg apply`, `gg generate` and `gg auth` refuse to run.
 
@@ -346,6 +341,7 @@ gg is also configured through environment variables, which win over `.gg.yaml`:
 | `PI_CODING_AGENT_DIR` | Directory holding the agent's settings, models and credentials. |
 | `GG_PROGRESS_INTERVAL` | How often, in seconds, `gg apply` and `gg generate` ask the agent for a progress overview. Defaults to 300, every 5 minutes. |
 | `GG_BIN` | Set by `gg plan` to the running gg binary, which the plan skill lists the drifted specs with. |
+| `GG_EVAL` | Set by `gg test` on the commands of each eval it runs. When it is set, gg answers from its stubs: its agent thinks with a stubbed model served on the machine, never the real one. |
 | `GG_CUCUMBER` | Set by `gg test` on the gg it starts to run the bdds, which then runs as the compiled-in cucumber. Internal: not for setting by hand. |
 | `HERDR_ENV`, `HERDR_PANE_ID`, `HERDR_BIN_PATH` | Set by herdr in its panes: gg reports its status with herdr's cli. |
 | `HC_TERMINAL_ID` | Set by herdr-app in its terminals: gg reports its status there with OSC 7501. |

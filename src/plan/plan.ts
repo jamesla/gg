@@ -16,6 +16,7 @@ import { EXIT_FAILURE, EXIT_OK } from "../cli/exit";
 import { PLAN_PROTECTS, planRejects } from "../hook/hook";
 import * as lock from "../state/lock";
 import * as plan from "./fixes";
+import { writePrompts } from "./prompts";
 import type { Thinking } from "../config/config";
 import type { Notify } from "../herdr/herdr";
 
@@ -361,6 +362,8 @@ export async function planned(agent: Agent, root: string, options: Options, keys
     drift = lock.drift(root).filter((item) => !addressed.has(key(item)));
   }
   const bdds = passes ? await generateBdds(agent, root, options, out, err, passedPlan(root, [...seen.values()])) : undefined;
+  // Each eval item gets a prompt in the evals data, when it has none. spec: cli-plan-plan-1.24
+  writePrompts(root);
   out(`\n${plan.summary(changed, rejected, ignored)}`);
   const left = lock.drift(root);
   if (options.fix && left.length > 0) {

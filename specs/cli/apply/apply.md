@@ -23,7 +23,7 @@ creates a apply subcommand callable via `gg apply` that plans and then generates
   - 1.10.5 ensure readme fully documents the system in enough detail that the project could be open sourced
   - 1.10.6 never implements options not listed in a feature's options section
   - 1.10.7 a skill has evals only for its spec's eval items, each naming its item; a skill whose spec has none needs no evals
-  - 1.10.8 each skill eval consumes under 5000 tokens
+  - 1.10.8 each eval stays within the configured token limit
   - 1.10.9 skills use progressive disclosure
   - 1.10.10 does not use the claude code cli
   - 1.10.11 each feature lives in its own ./src folder with its tests, and entry files (e.g. `index.ts`) only wire features together

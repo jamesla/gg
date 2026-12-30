@@ -235,8 +235,8 @@ test("the hooks block what claude may not do, and say why", async () => {
 });
 
 // spec: cli-test-test-1.12, cli-test-test-1.13
-test("test runs the suites its flags name, or every suite, grading the evals with the agent", async () => {
-  const root = project("eval: make eval\n");
+test("test runs the suites its flags name, or every suite, running and grading the evals with the agent", async () => {
+  const root = project();
   mkdirSync(join(root, "specs"), { recursive: true });
   writeFileSync(join(root, "specs/a.md"), "## 2. evals\n- 2.1 does a\n");
   said = "passed";
@@ -244,11 +244,11 @@ test("test runs the suites its flags name, or every suite, grading the evals wit
   const all = await gg(["test"], root);
   expect(all).toMatchObject({ exitCode: 0, stderr: "" });
   expect(all.stdout).toEndWith("Test: success. 3 of 3 suites passed, 2 tests passed, 0 failed.\n");
-  expect(ran.map((line) => line.split(" ").slice(0, 2).join(" "))).toEqual(["bun test", "cucumber --format", "sh -c"]);
+  expect(ran.map((line) => line.split(" ").slice(0, 2).join(" "))).toEqual(["bun test", "cucumber --format"]);
   ran.length = 0;
   const some = await gg(["test", "--evals", "--unit"], root);
   expect(some.stdout).toEndWith("Test: success. 2 of 2 suites passed, 2 tests passed, 0 failed.\n");
-  expect(ran).toEqual(["bun test", "sh -c make eval"]);
+  expect(ran).toEqual(["bun test"]);
   said = "done";
   ran.length = 0;
   await gg(["test", "--bdd"]);
@@ -257,7 +257,7 @@ test("test runs the suites its flags name, or every suite, grading the evals wit
 });
 
 test("test --spec runs only that spec's tests of the suites its flags name", async () => {
-  const root = project("eval: make eval\n");
+  const root = project();
   mkdirSync(join(root, "specs/gg"), { recursive: true });
   writeFileSync(join(root, "specs/gg/lint.md"), "- 1.1 lints\n\n## 2. evals\n- 2.1 lints a\n");
   writeFileSync(join(root, "specs/gg/plan.md"), "## 2. evals\n- 2.1 plans a\n");
@@ -266,8 +266,9 @@ test("test --spec runs only that spec's tests of the suites its flags name", asy
   const evals = await gg(["test", "--evals", "--spec", "specs/gg/lint.md"], root);
   said = "done";
   expect(evals).toMatchObject({ exitCode: 0, stderr: "" });
-  expect(ran).toEqual(["sh -c make eval"]);
+  expect(ran).toEqual([]);
   expect(evals.stdout).toContain("gg-lint-2.1 lints a passed");
+  expect(evals.stdout).not.toContain("plans a");
   const untyped = await gg(["test", "--spec", "specs/gg/lint.md"], root);
   expect(untyped).toMatchObject({ exitCode: 1, stdout: "" });
   expect(untyped.stderr).toStartWith("gg: --spec runs only that spec's tests of a test type");

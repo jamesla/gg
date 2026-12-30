@@ -1,0 +1,290 @@
+{
+  "skill_name": "gg",
+  "evals": [
+    {
+      "id": 1,
+      "spec": "cli-apply-apply-2.1",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-apply-apply-2.1`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 2,
+      "spec": "cli-apply-apply-2.2",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-apply-apply-2.2`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 3,
+      "spec": "cli-apply-apply-2.3",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-apply-apply-2.3`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 4,
+      "spec": "cli-apply-apply-2.4",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-apply-apply-2.4`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 5,
+      "spec": "cli-apply-apply-2.5",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-apply-apply-2.5`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 6,
+      "spec": "cli-apply-apply-2.6",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-apply-apply-2.6`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 7,
+      "spec": "cli-apply-apply-2.7",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-apply-apply-2.7`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 8,
+      "spec": "cli-apply-apply-2.8",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-apply-apply-2.8`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 9,
+      "spec": "cli-apply-apply-2.9",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-apply-apply-2.9`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 10,
+      "spec": "cli-apply-apply-2.10",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-apply-apply-2.10`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 11,
+      "spec": "cli-apply-apply-2.11",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-apply-apply-2.11`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 12,
+      "spec": "cli-apply-apply-2.12",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-apply-apply-2.12`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 13,
+      "spec": "cli-apply-apply-2.13",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-apply-apply-2.13`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 14,
+      "spec": "cli-apply-apply-2.14",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-apply-apply-2.14`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 15,
+      "spec": "cli-apply-apply-2.15",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-apply-apply-2.15`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 16,
+      "spec": "cli-auth-auth-2.1",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-auth-auth-2.1`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 17,
+      "spec": "config-config-2.1",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts config-config-2.1`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 18,
+      "spec": "cli-init-init-2.2",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-init-init-2.2`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 19,
+      "spec": "cli-init-init-2.1",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-init-init-2.1`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 20,
+      "spec": "cli-plan-plan-2.1",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.1`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 21,
+      "spec": "cli-plan-plan-2.2",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.2`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 22,
+      "spec": "cli-plan-plan-2.3",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.3`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 23,
+      "spec": "herdr-integration-herdr-integration-2.1",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts herdr-integration-herdr-integration-2.1`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 24,
+      "spec": "herdr-integration-herdr-integration-2.2",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts herdr-integration-herdr-integration-2.2`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 25,
+      "spec": "herdr-integration-herdr-integration-2.3",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts herdr-integration-herdr-integration-2.3`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 26,
+      "spec": "cli-plan-plan-2.4",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.4`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 27,
+      "spec": "cli-plan-plan-2.5",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.5`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 28,
+      "spec": "cli-plan-plan-2.6",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.6`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 29,
+      "spec": "cli-plan-plan-2.7",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.7`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 30,
+      "spec": "cli-plan-plan-2.8",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.8`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 31,
+      "spec": "cli-plan-plan-2.9",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.9`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 32,
+      "spec": "cli-plan-plan-2.10",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.10`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 33,
+      "spec": "cli-plan-plan-2.11",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.11`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 34,
+      "spec": "cli-plan-plan-2.12",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.12`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 35,
+      "spec": "cli-plan-plan-2.13",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.13`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 36,
+      "spec": "cli-plan-plan-2.14",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.14`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 37,
+      "spec": "cli-plan-plan-2.15",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.15`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 38,
+      "spec": "cli-plan-plan-2.16",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.16`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 39,
+      "spec": "cli-plan-plan-2.17",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.17`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 40,
+      "spec": "cli-plan-plan-2.18",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.18`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 41,
+      "spec": "cli-scaffold-feature-feature-2.1",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-scaffold-feature-feature-2.1`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 42,
+      "spec": "cli-test-test-2.1",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-test-test-2.1`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 43,
+      "spec": "cli-test-test-2.2",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-test-test-2.2`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 44,
+      "spec": "cli-test-test-2.3",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-test-test-2.3`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 45,
+      "spec": "cli-test-test-2.5",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-test-test-2.5`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 46,
+      "spec": "cli-test-test-2.6",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-test-test-2.6`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 47,
+      "spec": "cli-test-test-2.7",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-test-test-2.7`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 48,
+      "spec": "cli-state-add-add-2.1",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-state-add-add-2.1`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 49,
+      "spec": "cli-state-add-add-2.2",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-state-add-add-2.2`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 50,
+      "spec": "cli-state-add-add-2.3",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-state-add-add-2.3`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 51,
+      "spec": "cli-state-add-add-2.4",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-state-add-add-2.4`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 52,
+      "spec": "cli-state-ls-ls-2.1",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-state-ls-ls-2.1`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 53,
+      "spec": "cli-state-ls-ls-2.2",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-state-ls-ls-2.2`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 54,
+      "spec": "cli-state-rm-rm-2.1",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-state-rm-rm-2.1`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 55,
+      "spec": "cli-state-rm-rm-2.2",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-state-rm-rm-2.2`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 56,
+      "spec": "cli-state-rm-rm-2.3",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-state-rm-rm-2.3`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    },
+    {
+      "id": 57,
+      "spec": "cli-version-version-2.1",
+      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-version-version-2.1`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+    }
+  ]
+}

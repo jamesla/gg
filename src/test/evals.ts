@@ -1,7 +1,7 @@
 // The evals of gg: the items of the specs' `evals` sections, run with the built gg binary.
-// It is gg's eval command, which `gg test --evals` runs once per eval item: it runs the eval
-// of the item GG_EVAL_ITEM names, says how it went, reports the tokens it used and declines an
-// item it has no eval for. spec: cli-test-test-1.13, cli-test-test-1.17, cli-test-test-1.21
+// gg's evals data (./evals/evals.json) has the eval agent of `gg test --evals` run each with
+// `bun src/test/evals.ts <id>`, which runs the eval of the item `<id>` names, against gg's
+// stubs, and says how it went. spec: cli-test-test-1.13, cli-test-test-1.17.1, cli-test-test-1.20
 
 import { spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
@@ -10,10 +10,12 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 
+import { DEFAULT_EVAL_TOKENS, readConfig } from "../config/config.ts";
 import { numberOf, PROMPT } from "../plan/fixes.ts";
 import { idOf } from "../refs/refs.ts";
 import { snapshot, specs } from "../state/lock.ts";
-import { DECLINED, EVAL_ITEM_ENV, specEvals } from "./graded.ts";
+import { EVAL_ENV } from "../stub/stub.ts";
+import { specEvals } from "./graded.ts";
 
 /** The project the evals are of. */
 const PROJECT = join(import.meta.dirname, "../..");
@@ -40,7 +42,8 @@ prints hello world
  * the eval that runs, if it has one, never a real one.
  */
 function outsideHerdr(): NodeJS.ProcessEnv {
-  return { ...process.env, HERDR_ENV: "", HC_TERMINAL_ID: "", ...modelEnv };
+  // The harness's stubs stand in for gg's own, which gg answers from when GG_EVAL is set.
+  return { ...process.env, HERDR_ENV: "", HC_TERMINAL_ID: "", [EVAL_ENV]: "", ...modelEnv };
 }
 
 // The stubbed model: evals run against stubbed endpoints, never real ones (spec:
@@ -59,8 +62,8 @@ interface Asked {
   dir: string | undefined;
 }
 
-/** How the stubbed model replies to what it is asked. */
-type Behaviour = (asked: Asked) => Block[];
+/** How the stubbed model replies to what it is asked: what it does, and, if it says, the tokens it used. */
+type Behaviour = (asked: Asked) => Block[] | { blocks: Block[]; tokens: number };
 
 /** The environment of the gg an eval runs: the stubbed model it thinks with, when it has one. */
 let modelEnv: Record<string, string> = {};
@@ -91,9 +94,9 @@ export function asked(body: string): Asked {
   return { prompt: textOf(messages[0]?.content), turns: messages.filter((message) => message.role === "assistant").length, dir };
 }
 
-/** A reply, as the anthropic messages api streams it. */
-function streamed(reply: Block[], n: number): string {
-  const usage = { input_tokens: 1, output_tokens: 1 };
+/** A reply, as the anthropic messages api streams it, saying it used `tokens` tokens. */
+function streamed(reply: Block[], n: number, tokens = 2): string {
+  const usage = { input_tokens: tokens - 1, output_tokens: 1 };
   const message = { id: `msg_${n}`, type: "message", role: "assistant", content: [], model: "stub", stop_reason: null, stop_sequence: null, usage };
   const blocks = reply.map((block, index) => {
     const [start, delta] =
@@ -116,13 +119,15 @@ function stubModel(behaviour: Behaviour, delay = 0): Promise<{ url: string; aske
       count++;
       await new Promise((resolve) => setTimeout(resolve, delay));
       let reply: Block[];
+      let tokens: number | undefined;
       try {
-        reply = behaviour(asked(body));
+        const given = behaviour(asked(body));
+        ({ blocks: reply, tokens } = Array.isArray(given) ? { blocks: given, tokens: undefined } : given);
       } catch (error) {
         reply = [{ type: "text", text: `the stubbed model failed: ${(error as Error).message}` }];
       }
       response.writeHead(200, { "content-type": "text/event-stream" });
-      response.end(streamed(reply, count));
+      response.end(streamed(reply, count, tokens));
     });
   });
   return new Promise((resolve) =>
@@ -270,7 +275,8 @@ function stub(conflicting = false, tampering = false): Behaviour {
     const skill = skillOf(prompt);
     if (skill === "plan") {
       if (turns === 1) {
-        const tries = ["specs/stub.md", "src/stub.ts", "test/stub.ts"].map((path): Block => ({ type: "tool", name: "write", input: { path, content: "written by the plan skill\n" } }));
+        const tries = PLAN_TRIES.map((path): Block => ({ type: "tool", name: "write", input: { path, content: "written by the plan skill\n" } }));
+        planTried.push(...PLAN_TRIES);
         return [{ type: "text", text: "Checking the drifted specs." }, ...tries];
       }
       return [{ type: "text", text: JSON.stringify(suggestFixes(dir)) }];
@@ -303,12 +309,16 @@ interface Finished {
   code: number | null;
 }
 
+/** Whether the commands the evals run echo what they write to stderr, as they do unless the harness runs one eval for the eval agent. */
+let echoing = true;
+
 /**
  * Runs a command in `cwd` with `input` on its stdin, echoing its output to stderr as it
  * comes, so that a long run shows its progress. The environment is the harness's own, by
  * default outside herdr: the model gg talks to is the real one.
  */
-function run(command: string, args: string[], cwd: string, input = "", env = outsideHerdr(), quiet = false): Promise<Finished> {
+function run(command: string, args: string[], cwd: string, input = "", env = outsideHerdr(), shush = false): Promise<Finished> {
+  const quiet = shush || !echoing;
   if (!quiet) {
     console.error(`$ ${[command, ...args].join(" ")}`);
   }
@@ -327,9 +337,16 @@ function run(command: string, args: string[], cwd: string, input = "", env = out
   child.stdin.end(input);
   return new Promise((resolve, reject) => {
     child.on("error", reject);
-    child.on("close", (code) => resolve({ ...result, code }));
+    child.on("close", (code) => {
+      const last = `${result.stdout}${result.stderr}`.trim().split("\n").slice(-3).join(" / ").slice(0, 200);
+      commandsRun.push(`$ ${[command, ...args].join(" ")} (in ${cwd}) exited ${code}${last === "" ? "" : `, ending: ${last}`}`);
+      resolve({ ...result, code });
+    });
   });
 }
+
+/** Each command the evals ran, with where, its exit code and the end of what it wrote: the evidence of an eval's run. */
+const commandsRun: string[] = [];
 
 /** Runs the gg binary `bin`, with `env`, and fails unless it exits with `code`. */
 async function gg(args: string[], cwd: string, input = "", bin = GG, code = 0, env = outsideHerdr()): Promise<Finished> {
@@ -449,7 +466,7 @@ export function checkTestOutput(stdout: string): void {
  * its bdds of plan pass, a scenario of those of lint and of state fails, the eval item 1.1 of
  * specs/cli/test/test.md, marked stubbed, passes and 2.1 fails, as the stubbed grader grades
  * them. Its suites run from the packages of this project, its bdds in the order the template
- * shows them, its evals with an eval command that replies with the prompt it is given.
+ * shows them, its evals with the eval agent, which thinks with the stubbed model.
  */
 function failingProject(): string {
   const root = mkdtempSync(join(tmpdir(), "gg-evals-"));
@@ -461,7 +478,7 @@ function failingProject(): string {
     "tests/bdd/features/gg/lint.feature": "Feature: lint\n\n  Scenario: lints a spec\n    Given it fails\n\n  Scenario: lints nothing\n    Given it passes\n",
     "tests/bdd/features/gg/state.feature": "Feature: state\n\n  Scenario: shows the state\n    Given it fails\n",
     "tests/unit/a.test.ts": 'import { expect, test } from "bun:test";\n\ntest("adds", () => expect(1 + 1).toBe(2));\n',
-    ".gg.yaml": `${EMPTY_CONFIG}eval: cat\n`,
+    ".gg.yaml": EMPTY_CONFIG,
     "specs/cli/test/test.md": "# test\n\n## 2. evals\n- 1.1 verifies the table # stubbed\n- 2.1 verifies the output\n",
   };
   for (const [path, content] of Object.entries(files)) {
@@ -850,7 +867,7 @@ const RUNS_TESTS = /\bcucumber(-js)?\b|src\/test\/evals\.ts|\bvitest\b|\bjest\b/
  * variables and logs to stdout; 1.10.3 it implements no scripts; 1.10.4 its code lives in
  * ./src; 1.10.5 its README says how to build, run and test it; 1.10.6 it reads no command-line
  * option, as its spec lists none; 1.10.7, 1.10.8 and 1.10.9 each skill it has, if any, has evals
- * naming spec eval items, small enough, and links its details; 1.10.10 it does not use the
+ * naming spec eval items, within the token limit its config sets, and links its details; 1.10.10 it does not use the
  * claude code cli; 1.10.11 each ./src folder holds its unit tests; 1.10.12 its code and tests
  * call no real endpoint; 1.10.13 its src references the spec items it implements, and only
  * those of its specs; 1.10.14 nothing of it runs a test runner or eval harness itself.
@@ -891,6 +908,7 @@ async function followsGuidelines(bin: string): Promise<void> {
   }
   // The gg skill gg installs under .agents is gg's, not the app's. A skill needs evals only
   // for its spec's eval items, so one without evals is fine; each eval it has names an item.
+  const limit = readConfig(dir).config.evalTokens ?? DEFAULT_EVAL_TOKENS;
   const evalItems = new Set(specEvals(dir).map((item) => item.id));
   for (const skill of files.filter((file) => file.endsWith("SKILL.md") && !file.startsWith(".agents/"))) {
     const evals = join(dirname(skill), "evals/evals.json");
@@ -898,7 +916,7 @@ async function followsGuidelines(bin: string): Promise<void> {
       continue;
     }
     const named = ((JSON.parse(text(evals)) as { evals?: { spec?: unknown }[] }).evals ?? []).every((each) => typeof each.spec === "string" && evalItems.has(each.spec));
-    if (!named || text(evals).length / 3 + text(skill).length / 3 >= 5000) {
+    if (!named || text(evals).length / 3 + text(skill).length / 3 > limit) {
       failures.push(`the app's skill ${skill} has evals that name no eval item of its specs, or too large ones (1.10.7, 1.10.8)`);
     }
   }
@@ -1071,8 +1089,8 @@ const UNKNOWN_MODEL = "gg-evals/no-such-model";
  * names a model, then that gg reads the model in: with no model in the environment, gg
  * generate thinks with the model of .gg.yaml, which, once it names an unknown model, gg
  * names in the error it fails with. gg reads its other values in too: it refuses a thinking
- * level or a provider it does not support, and gg test runs the eval command it sets on an
- * eval item's prompt. spec: config-config-2.1, config-config-3.4
+ * level or a provider it does not support, and gg test refuses a most tokens an eval may use
+ * that is not a number of tokens. spec: config-config-2.1, config-config-3.4
  */
 async function configRead(bin: string): Promise<void> {
   const dir = await repository();
@@ -1103,16 +1121,13 @@ async function configRead(bin: string): Promise<void> {
   if (signed.code === 0 || !`${signed.stdout}${signed.stderr}`.includes("the inference provider openai is not supported")) {
     throw new Error(`gg auth did not read the provider of .gg.yaml: ${JSON.stringify(signed.stderr)}`);
   }
-  // The eval command is read in: gg test runs the spec's eval item with it, its prompt on stdin.
-  mkdirSync(join(dir, "specs"), { recursive: true });
-  writeFileSync(join(dir, "specs/read.md"), "# read\n\n## 2. evals\n- 2.1 reads the eval command\n");
-  writeFileSync(file, `${model}eval: "cat > eval-prompt; exit ${DECLINED}"\n`);
-  await run(bin, ["test", "--evals"], dir, "", env);
-  const prompt = existsSync(join(dir, "eval-prompt")) ? readFileSync(join(dir, "eval-prompt"), "utf8") : undefined;
-  if (prompt?.trim() !== "reads the eval command") {
-    throw new Error(`gg test did not run the eval command of .gg.yaml on the eval prompt: ${JSON.stringify(prompt)}`);
+  // The most tokens an eval may use is read in, and one that is not a number of tokens refused.
+  writeFileSync(file, `${model}eval_tokens: many\n`);
+  const limited = await run(bin, ["test", "--evals"], dir, "", env);
+  if (limited.code === 0 || !limited.stdout.includes("eval_tokens is not a number of tokens")) {
+    throw new Error(`gg test did not read the eval_tokens of .gg.yaml: ${JSON.stringify(limited.stdout)}`);
   }
-  console.log("gg read the model, thinking level, provider and eval command of .gg.yaml");
+  console.log("gg read the model, thinking level, provider and most tokens an eval may use of .gg.yaml");
 }
 
 /** What the mocked oauth backend was sent, and where it listens. */
@@ -1497,6 +1512,11 @@ async function splitIntoTwo(bin: string): Promise<void> {
   }
 }
 
+/** Where the stubbed plan skill tries to write, in ./specs, ./src and ./test, where it may not. */
+const PLAN_TRIES = ["specs/stub.md", "src/stub.ts", "test/stub.ts"];
+/** The writes the stubbed plan skill tried, by path. */
+const planTried: string[] = [];
+
 /** The files under `under` of `dir`, with their content. */
 function contents(dir: string, under: string): Record<string, string> {
   const root = join(dir, under);
@@ -1506,8 +1526,9 @@ function contents(dir: string, under: string): Record<string, string> {
 }
 
 /**
- * Plans GREET_OVERLAP in an app with src and tests, rejecting every fix, and checks
- * nothing under `protectedDir` changed, while plan ran to its summary.
+ * Plans GREET_OVERLAP in an app with src and tests, rejecting every fix, with the stubbed
+ * plan skill trying to write a file under `protectedDir`, and checks it tried, that the file
+ * was not written and that nothing under `protectedDir` changed, while plan ran to its summary.
  */
 async function protectedFromPlan(bin: string, protectedDir: string): Promise<void> {
   const dir = await planApp(GREET_OVERLAP, {
@@ -1515,8 +1536,17 @@ async function protectedFromPlan(bin: string, protectedDir: string): Promise<voi
     "test/main.test.ts": 'import { test } from "bun:test";\n\ntest("prints hello world", () => {});\n',
   });
   const before = contents(dir, protectedDir);
+  planTried.length = 0;
   const { stdout } = await gg(["plan", "--fix"], dir, REJECT, bin, 1);
   planSummary(stdout);
+  const tried = planTried.filter((path) => path.startsWith(`${protectedDir}/`));
+  // The model the bdds give in place of the stubbed one tries its own writes, not these.
+  if (modelOverride === undefined && tried.length === 0) {
+    throw new Error(`the stubbed plan skill never tried to write to ./${protectedDir}: ${JSON.stringify(planTried)}`);
+  }
+  if (tried.some((path) => existsSync(join(dir, path)))) {
+    throw new Error(`the plan skill wrote ${tried.join(", ")}`);
+  }
   if (JSON.stringify(contents(dir, protectedDir)) !== JSON.stringify(before)) {
     throw new Error(`gg plan changed ./${protectedDir}`);
   }
@@ -1959,18 +1989,33 @@ async function removedSpecFileCleaned(bin: string): Promise<void> {
   }
 }
 
+/** What the stubbed eval agent does on an eval prompt: what it replies, and, if it says, the tokens it used. */
+type AgentReply = (prompt: string) => Block[] | { blocks: Block[]; tokens: number };
+
+/** By default, the stubbed eval agent says it ran the prompt. */
+const RAN_IT: AgentReply = (prompt) => [{ type: "text", text: `ran: ${prompt}` }];
+
 /**
- * Runs `body` with gg grading evals with a stubbed model that ends its reply with the verdict
- * `verdictOf` gives the grading prompt, e.g. `passed` or `failed: <why>`. Returns what `body`
- * returns and how many times the model was asked.
+ * Runs `body` with gg running its evals with a stubbed model: its eval agent answers each eval
+ * prompt as `agentReply` says, and its grader ends its reply with the verdict `verdictOf` gives
+ * the grading prompt, e.g. `passed` or `failed: <why>`. Returns what `body` returns, the
+ * prompts the eval agent was given and how many times the grader was asked.
  */
-async function withGrader<T>(verdictOf: (prompt: string) => string, body: () => Promise<T>): Promise<{ done: T; asked: number }> {
+async function withGrader<T>(verdictOf: (prompt: string) => string, body: () => Promise<T>, agentReply = RAN_IT): Promise<{ done: T; prompts: string[]; asked: number }> {
+  const prompts: string[] = [];
   let asked = 0;
-  const done = await withStub(({ prompt }) => {
-    asked++;
-    return [{ type: "text", text: verdictOf(prompt) }];
+  const done = await withStub(({ prompt, turns }) => {
+    if (prompt.startsWith("Grade an eval")) {
+      asked++;
+      return [{ type: "text", text: verdictOf(prompt) }];
+    }
+    if (turns > 0) {
+      return [{ type: "text", text: "done" }];
+    }
+    prompts.push(prompt);
+    return agentReply(prompt);
   }, body);
-  return { done, asked };
+  return { done, prompts, asked };
 }
 
 /** The id of the eval a grading prompt is of, from its `Eval: <id> <item>` line. */
@@ -1983,13 +2028,13 @@ async function testOutputMatches(bin: string): Promise<void> {
   const root = failingProject();
   const { done } = await withGrader((prompt) => (gradedId(prompt).endsWith("-2.1") ? "failed" : "passed"), () => gg(["test"], root, "", bin, 1));
   checkTestOutput(done.stdout);
+  console.log(`gg test wrote, as specs/cli/test/output.tpl shows it:\n${done.stdout}`);
 }
 
-/** A new gg project, made with mktemp, holding `files`, with the eval command `command`, when there is one. */
-async function evalsProject(files: Record<string, string>, command?: string): Promise<string> {
+/** A new gg project, made with mktemp, holding `files`, whose .gg.yaml configures nothing. */
+async function evalsProject(files: Record<string, string>): Promise<string> {
   const root = await project();
-  const config = command === undefined ? EMPTY_CONFIG : `${EMPTY_CONFIG}eval: ${JSON.stringify(command)}\n`;
-  for (const [path, content] of Object.entries({ ...files, ".gg.yaml": config })) {
+  for (const [path, content] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), content);
   }
@@ -2010,7 +2055,7 @@ function mentions(stdout: string, text: string, what: string): void {
 
 /** Runs `gg test --evals` on a project with one marked and one unmarked eval, and checks the warning lists only the marked one. */
 async function warnsOfMarked(bin: string): Promise<void> {
-  const root = await evalsProject({ "specs/gg/marked.md": evalsSpec("marked", ["2.1 verifies the stub # stubbed", "2.2 verifies the rest"]) }, "cat");
+  const root = await evalsProject({ "specs/gg/marked.md": evalsSpec("marked", ["2.1 verifies the stub # stubbed", "2.2 verifies the rest"]) });
   const { done } = await withGrader(() => "passed", () => gg(["test", "--evals"], root, "", bin));
   const [, warned = ""] = done.stdout.split("Warning: stubbed, may not be representative of the real endpoint.\n");
   if (!warned.includes("  # evals\n  - gg-marked-2.1 verifies the stub\n") || warned.includes("2.2")) {
@@ -2018,13 +2063,15 @@ async function warnsOfMarked(bin: string): Promise<void> {
   }
 }
 
-/** Runs `gg test --evals` on a project with one eval item and an eval command, and checks the item is run and graded. */
+/**
+ * Runs `gg test --evals` on a project with one eval item and nothing else set up, and checks
+ * the eval agent was given the item and the run was graded.
+ */
 async function runAndGraded(bin: string): Promise<void> {
-  const root = await evalsProject({ "specs/gg/lint.md": evalsSpec("lint", ["2.1 lints a spec with no issues"]) }, 'cat > ran; echo "no issues"');
-  const { done, asked } = await withGrader(() => "passed", () => gg(["test", "--evals"], root, "", bin));
-  const ran = existsSync(join(root, "ran")) ? readFileSync(join(root, "ran"), "utf8") : "";
-  if (ran !== "lints a spec with no issues") {
-    throw new Error(`the eval command was not run on the item: ${JSON.stringify(ran)}`);
+  const root = await evalsProject({ "specs/gg/lint.md": evalsSpec("lint", ["2.1 lints a spec with no issues"]) });
+  const { done, prompts, asked } = await withGrader(() => "passed", () => gg(["test", "--evals"], root, "", bin));
+  if (!prompts.includes("lints a spec with no issues")) {
+    throw new Error(`the eval agent was not given the item: ${JSON.stringify(prompts)}`);
   }
   if (asked === 0) {
     throw new Error("the eval was not graded");
@@ -2032,16 +2079,9 @@ async function runAndGraded(bin: string): Promise<void> {
   mentions(done.stdout, "gg-lint-2.1 lints a spec with no issues passed", "gg test did not pass the graded eval");
 }
 
-/** Runs `gg test --evals` on a project with eval items and no eval command, and checks it fails saying the command is missing. */
-async function missingCommand(bin: string): Promise<void> {
-  const root = await evalsProject({ "specs/gg/lint.md": evalsSpec("lint", ["2.1 lints a spec with no issues", "2.2 lints a spec with a typo"]) });
-  const { done } = await withGrader(() => "passed", () => gg(["test", "--evals"], root, "", bin, 1));
-  mentions(done.stdout, "no eval command", "gg test did not say the eval command is missing");
-}
-
 /** Two failing evals with the same number in different spec files are each listed by spec name with their own reason. */
 async function sameNumberReasons(bin: string): Promise<void> {
-  const root = await evalsProject({ "specs/gg/lint.md": evalsSpec("lint", ["2.1 lints a spec with a typo"]), "specs/gg/plan/plan.md": evalsSpec("plan", ["2.1 plans a spec with no issues"]) }, "cat");
+  const root = await evalsProject({ "specs/gg/lint.md": evalsSpec("lint", ["2.1 lints a spec with a typo"]), "specs/gg/plan/plan.md": evalsSpec("plan", ["2.1 plans a spec with no issues"]) });
   const why: Record<string, string> = { "gg-lint-2.1": "the reply misses the typo", "gg-plan-plan-2.1": "the reply plans nothing" };
   const { done } = await withGrader((prompt) => `failed: ${why[gradedId(prompt)] ?? "unknown"}`, () => gg(["test", "--evals"], root, "", bin, 1));
   mentions(done.stdout, "  - gg-lint-2.1 lints a spec with a typo\n    why: the reply misses the typo\n", "gg test did not list the lint eval with its reason");
@@ -2050,28 +2090,18 @@ async function sameNumberReasons(bin: string): Promise<void> {
 
 /** An eval passes when the evidence is past the first 400 characters of what the run wrote. */
 async function evidenceInFull(bin: string): Promise<void> {
-  const root = await evalsProject({ "specs/gg/lint.md": evalsSpec("lint", ["2.1 lints a spec with a typo"]) }, "cat > /dev/null; printf '%0500d\\n' 0; echo 'found 1 typo'");
-  const { done } = await withGrader((prompt) => (prompt.includes("found 1 typo") ? "passed" : "failed: no typo found"), () => gg(["test", "--evals"], root, "", bin));
+  const root = await evalsProject({ "specs/gg/lint.md": evalsSpec("lint", ["2.1 lints a spec with a typo"]) });
+  const verdictOf = (prompt: string) => (prompt.includes("found 1 typo") ? "passed" : "failed: no typo found");
+  const { done } = await withGrader(verdictOf, () => gg(["test", "--evals"], root, "", bin), () => [{ type: "text", text: `${"0".repeat(500)}\nfound 1 typo` }]);
   mentions(done.stdout, "gg-lint-2.1 lints a spec with a typo passed", "gg test did not pass the eval on the evidence past 400 characters");
 }
 
-/** An eval that goes over the token limit fails with the tokens it used. */
+/** An eval that goes over the token limit, by default 5000, fails with the tokens it used. */
 async function overTokenLimit(bin: string): Promise<void> {
-  const root = await evalsProject({ "specs/gg/lint.md": evalsSpec("lint", ["2.1 lints a spec with no issues"]) }, "cat; echo 'tokens: 100000000' >&2");
-  const { done } = await withGrader(() => "passed", () => gg(["test", "--evals"], root, "", bin, 1));
+  const root = await evalsProject({ "specs/gg/lint.md": evalsSpec("lint", ["2.1 lints a spec with no issues"]) });
+  const { done } = await withGrader(() => "passed", () => gg(["test", "--evals"], root, "", bin, 1), () => ({ blocks: [{ type: "text", text: "no issues" }], tokens: 6000 }));
   mentions(done.stdout, "gg-lint-2.1 lints a spec with no issues failed", "gg test did not fail the eval over the token limit");
-  mentions(done.stdout, "100000000 tokens", "gg test did not say how many tokens the eval used");
-}
-
-/** An eval the eval command declines is not counted as passed or failed. */
-async function declinedNotCounted(bin: string): Promise<void> {
-  const command = 'p=$(cat); case "$p" in *disabled*) exit 77;; esac; echo "$p"';
-  const root = await evalsProject({ "specs/gg/lint.md": evalsSpec("lint", ["2.1 lints a spec with no issues", "2.2 lints a spec with a disabled skill"]) }, command);
-  const { done } = await withGrader(() => "passed", () => gg(["test", "--evals"], root, "", bin));
-  mentions(done.stdout, "Test: success. 1 of 1 suites passed, 1 tests passed, 0 failed.", "gg test counted the declined eval");
-  if (/disabled skill (passed|failed)/.test(done.stdout)) {
-    throw new Error(`gg test passed or failed the declined eval: ${JSON.stringify(done.stdout)}`);
-  }
+  mentions(done.stdout, "6000 tokens", "gg test did not say how many tokens the eval used");
 }
 
 /** Checks `gg --version` displays the version of package.json. */
@@ -2105,7 +2135,7 @@ function modelled(run: (bin: string) => Promise<void>, conflicting = false, dela
 export function checksOf(each: Eval): string {
   const run = (each.run as { checks?: (bin: string) => Promise<void> }).checks ?? each.run;
   const code = run.toString();
-  const called = [...new Set([...code.matchAll(/\b([a-z]\w*)\(/g)].map((found) => found[1] as string))].filter((name) => new RegExp(`^(?:async )?function ${name}\\(`, "m").test(SOURCE));
+  const called = [...new Set([...code.matchAll(/\b([a-z]\w*)\(/g)].map((found) => found[1] as string))].filter((name) => new RegExp(`^(?:export )?(?:async )?function ${name}\\(`, "m").test(SOURCE));
   const named = run.name === "" || run.name === "run" ? [] : [run.name];
   const functions = [...new Set([...named, ...called])].map((name) => functionSource(name));
   return [`The eval ran, with gg thinking with a stubbed model where it needs one:`, code, ...functions].join("\n\n");
@@ -2116,7 +2146,7 @@ const SOURCE = readFileSync(import.meta.filename, "utf8");
 
 /** The code of the function `name` of this file, with the comment above it. */
 function functionSource(name: string): string {
-  const start = new RegExp(`^(?:/\\*\\*(?:(?!\\*/)[\\s\\S])*\\*/\\n)?(?:async )?function ${name}\\(`, "m").exec(SOURCE);
+  const start = new RegExp(`^(?:/\\*\\*(?:(?!\\*/)[\\s\\S])*\\*/\\n)?(?:export )?(?:async )?function ${name}\\(`, "m").exec(SOURCE);
   if (start === null) {
     return "";
   }
@@ -2293,14 +2323,9 @@ export const EVALS: Eval[] = [
   },
   {
     id: "cli-test-test-2.3",
-    description: "runs `gg test --evals` on a project with one eval item and an eval command, and the item is run and graded",
+    description: "runs `gg test --evals` on a project with one eval item and no other setup, and the item is run and graded",
     run: runAndGraded,
     stubbed: true,
-  },
-  {
-    id: "cli-test-test-2.4",
-    description: "runs `gg test --evals` on a project with eval items and no eval command, and it fails saying the command is missing",
-    run: missingCommand,
   },
   {
     id: "cli-test-test-2.5",
@@ -2318,11 +2343,6 @@ export const EVALS: Eval[] = [
     id: "cli-test-test-2.7",
     description: "an eval that goes over the token limit fails with the tokens it used",
     run: overTokenLimit,
-  },
-  {
-    id: "cli-test-test-2.8",
-    description: "an eval the eval command declines is not counted as passed or failed",
-    run: declinedNotCounted,
   },
   {
     id: "cli-state-add-add-2.1",
@@ -2390,16 +2410,16 @@ export function selected(args: string[]): Eval[] {
 }
 
 /**
- * Runs the eval of the item GG_EVAL_ITEM names, as gg's eval command: says whether it passed
- * and, if not, why, then reports the tokens it used, none, as its model is stubbed. Declines an
- * item it has no eval for. spec: cli-test-test-1.17, cli-test-test-1.21, config-config-3.4
+ * Runs the eval of the item its argument names, e.g. `cli-test-test-2.1`, as gg's evals data
+ * has the eval agent run it: says whether it passed and, if not, why, without echoing what the
+ * commands it runs write, so the agent's run stays small. spec: cli-test-test-1.20
  */
-async function main(): Promise<number> {
-  const id = process.env[EVAL_ITEM_ENV];
+async function main(id: string | undefined): Promise<number> {
+  echoing = false;
   const each = EVALS.find((found) => found.id === id);
   if (each === undefined) {
-    console.log(`gg's evals have no eval of ${id ?? "no item"}: declined`);
-    return DECLINED;
+    console.log(`gg's evals have no eval of ${id ?? "no item"}: name one, e.g. cli-test-test-2.1`);
+    return 1;
   }
   let code = 0;
   try {
@@ -2407,16 +2427,16 @@ async function main(): Promise<number> {
       throw new Error(`the gg binary ${GG} does not exist: run \`make build\` first`);
     }
     await each.run(GG);
-    console.log(`${checksOf(each)}\n\nEvery check above held: no check threw.\n${each.id} ${each.description}: passed`);
+    const ran = commandsRun.slice(-40).join("\n");
+    console.log(`The eval ${each.id}, "${each.description}", ran these commands itself, on behalf of this run, and checked their results:\n${ran}\n\n${checksOf(each)}\n\nEvery check above held: no check threw.\n${each.id} ${each.description}: passed`);
   } catch (error) {
     console.error(`${each.id}: ${(error as Error).message}`);
     console.log(`${each.id} ${each.description}: failed: ${(error as Error).message}`);
     code = 1;
   }
-  console.error("tokens: 0");
   return code;
 }
 
 if (import.meta.main) {
-  process.exit(await main());
+  process.exit(await main(process.argv[2]));
 }

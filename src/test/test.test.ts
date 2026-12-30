@@ -169,13 +169,13 @@ unit("test runs just the suites named, and fails a suite that fails without nami
   });
   const out = sink();
   expect(await test(run, root, ["evals", "unit"], out.write)).toBe(1);
-  // spec: cli-test-test-1.13, cli-test-test-1.19
+  // spec: cli-test-test-1.13
   expect(ran).toEqual([`${root}: bun test`]);
   expect(out.text()).toContain("⏺ unit   failed  1 passed, 0 failed (");
-  expect(out.text()).toContain("⏺ evals  running 1 evals\n⏺ evals  failed  0 passed, 0 failed (");
+  expect(out.text()).toContain("⏺ evals  running 1 evals\n⏺ evals  a-2.1 does a failed (");
   expect(out.text()).toContain("  # unit\n  - `bun test` exited with 1: coverage threshold not met\n");
-  expect(out.text()).toContain("  # evals\n  - no eval command: set `eval` in .gg.yaml");
-  expect(out.text()).toEndWith("Test: failure. 0 of 2 suites passed, 1 tests passed, 0 failed.\n");
+  expect(out.text()).toContain("  # evals\n  - a-2.1 does a\n    why: gg has no agent to run it with\n");
+  expect(out.text()).toEndWith("Test: failure. 0 of 2 suites passed, 1 tests passed, 1 failed.\n");
 });
 
 unit("test fails the bdds when cucumber reports nothing", async () => {
@@ -200,13 +200,19 @@ unit("test runs each suite with its temporary files in a directory of the run, a
     return { code: 1, stdout: "", stderr: "" };
   };
   const root = tempDir();
-  files(root, { ".gg.yaml": "eval: make eval\n", "specs/a.md": "## 2. evals\n- 2.1 a\n" });
-  expect(await test(run, root, [], sink().write)).toBe(1);
+  files(root, { "specs/a.md": "## 2. evals\n- 2.1 a\n" });
+  const agent: Agent = async (task) => {
+    if (task.env !== undefined) {
+      await run("sh", ["eval"], root, undefined, task.env);
+    }
+    return { failure: undefined, output: "passed" };
+  };
+  expect(await test(run, root, [], sink().write, Date.now, undefined, { agent, model: undefined, agentDir: undefined })).toBe(1);
   expect(made).toHaveLength(3);
   const dir = envs[0]?.TMPDIR as string;
   expect(dir).toContain("gg-test-");
   const temp = { TMPDIR: dir, TMP: dir, TEMP: dir };
-  expect(envs).toEqual([temp, temp, { ...temp, GG_EVAL_SPEC: "specs/a.md", GG_EVAL_ITEM: "a-2.1" }]);
+  expect(envs).toEqual([temp, temp, { ...temp, GG_BIN: "", GG_EVAL: "1" }]);
   expect(made.filter((path) => existsSync(path))).toEqual([]);
   expect(existsSync(dir)).toBe(false);
 });
@@ -265,7 +271,6 @@ unit("test, given a spec, runs only its unit tests without coverage, its bdd and
   const root = tempDir();
   files(root, {
     "bunfig.toml": "[test]\nroot = \"src\"\ncoverage = true\ncoverageThreshold = 1.0\n",
-    ".gg.yaml": "eval: make eval\n",
     "specs/gg/lint.md": "- 1.1 a\n\n## 2. evals\n- 2.1 b\n",
     "specs/gg/plan.md": "## 2. evals\n- 2.1 c\n",
     "src/lint/lint.test.ts": "",
@@ -277,10 +282,8 @@ unit("test, given a spec, runs only its unit tests without coverage, its bdd and
   const args: string[][] = [];
   let config = "";
   let cucumber = "";
-  const told: string[] = [];
-  const run: Run = async (_command, given, _cwd, _onStdout, env) => {
+  const run: Run = async (_command, given) => {
     args.push(given);
-    told.push(`${env?.GG_EVAL_ITEM}`);
     if (given[0]?.startsWith("--config=")) {
       config = readFileSync(given[0].slice("--config=".length), "utf8");
     }
@@ -289,15 +292,16 @@ unit("test, given a spec, runs only its unit tests without coverage, its bdd and
     }
     return ok(" 1 pass\n 0 fail\n");
   };
-  const agent: Agent = async () => ({ failure: undefined, output: "passed" });
+  const prompts: string[] = [];
+  const agent: Agent = async (task) => (prompts.push(task.prompt), { failure: undefined, output: "passed" });
   expect(await test(run, root, ["unit", "bdd", "evals"], sink().write, Date.now, spec, { agent, model: undefined, agentDir: undefined })).toBe(0);
   expect(args[0]?.slice(1)).toEqual(["test", "./src/lint/lint.test.ts"]);
   expect(config).toBe("[test]\nroot = \"src\"\n");
   expect(args[1]?.[2]).toBe("--config");
   expect(JSON.parse(cucumber)).toEqual({ default: { paths: ["tests/bdd/features/gg/lint.feature"] } });
-  expect(args[2]).toEqual(["-c", "make eval"]);
-  expect(told[2]).toBe("gg-lint-2.1");
-  expect(args).toHaveLength(3);
+  expect(prompts[0]).toBe("b");
+  expect(prompts).toHaveLength(2);
+  expect(args).toHaveLength(2);
 });
 
 unit("test, given a spec without unit tests or a bdd, runs no unit tests and fails its bdds", async () => {
@@ -369,27 +373,23 @@ unit("writable skips what is gone", () => {
 });
 
 // spec: cli-test-test-1.9, cli-test-test-1.12
-unit("test runs the specs' evals with the project's eval command, graded, when the project configures one", async () => {
+unit("test runs the specs' evals as prompts to the agent, graded, with no other setup", async () => {
   const root = tempDir();
-  files(root, { ".gg.yaml": "eval: make eval\n", "specs/a.md": "# a\n\n## 2. evals\n- 2.1 does a\n" });
+  files(root, { "specs/a.md": "# a\n\n## 2. evals\n- 2.1 does a\n" });
   const prompts: string[] = [];
-  const run: Run = async (command, args, _cwd, _onStdout, _env, input) => {
-    prompts.push(`${command} ${args.join(" ")}: ${input}`);
-    return ok("did a");
-  };
-  const agent: Agent = async () => ({ failure: undefined, output: "passed" });
+  const agent: Agent = async (task) => (prompts.push(task.prompt), { failure: undefined, output: "passed" });
   const out = sink();
-  expect(await test(run, root, ["evals"], out.write, clock(1000), undefined, { agent, model: undefined, agentDir: undefined })).toBe(0);
-  expect(prompts).toEqual(["sh -c make eval: does a"]);
+  expect(await test(fakeRun({}).run, root, ["evals"], out.write, clock(1000), undefined, { agent, model: undefined, agentDir: undefined })).toBe(0);
+  expect(prompts[0]).toBe("does a");
   expect(out.text()).toContain("⏺ evals  running 1 evals\n⏺ evals  a-2.1 does a passed (1.0s)\n");
   expect(out.text()).toEndWith("Test: success. 1 of 1 suites passed, 1 tests passed, 0 failed.\n");
 });
 
 unit("test fails the evals when the project's config cannot be read", async () => {
   const root = tempDir();
-  files(root, { ".gg.yaml": "eval: [1]\n" });
+  files(root, { ".gg.yaml": "eval_tokens: [1]\n" });
   const out = sink();
   expect(await test(fakeRun({}).run, root, ["evals"], out.write)).toBe(1);
   expect(out.text()).toContain("⏺ evals  running 0 evals\n");
-  expect(out.text()).toContain("eval is not a command");
+  expect(out.text()).toContain("eval_tokens is not a number of tokens above zero");
 });

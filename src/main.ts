@@ -5,6 +5,7 @@ import { execute } from "crustjs";
 
 import { piAgent } from "./agent/agent";
 import { cli } from "./cli/cli";
+import { inEval, stubbed } from "./stub/stub";
 import { CUCUMBER_ENV, runBddsOf } from "./test/cucumber";
 import { run } from "./test/run";
 
@@ -16,4 +17,5 @@ if (process.env[CUCUMBER_ENV] !== undefined) {
 
 // A compiled binary holds pi's sign in flows itself: pi cannot load them from its files.
 registerBunOAuthFlows();
-await execute(cli(piAgent, run));
+// In an eval, gg answers from its stubs: its agent thinks with the stubbed model. spec: cli-test-test-1.17.1
+await execute(cli(inEval(process.env) ? stubbed(piAgent) : piAgent, run));

@@ -338,7 +338,7 @@ export function cli(agent: Agent, run: Run) {
           })
           .action(async ({ flags, stdout, stderr, exitCode }) => {
             const only = SUITES.filter((suite: Suite) => flags[SUITE_FLAGS[suite] as keyof typeof flags] === true);
-            // The evals the project's eval command runs are graded by gg's agent. spec: cli-test-test-1.12
+            // gg's agent runs each eval, as a prompt, and grades it. spec: cli-test-test-1.9, cli-test-test-1.12
             const grader = { agent, model: config(MODEL_ENV), agentDir: config(AGENT_DIR_ENV) };
             if (flags.spec === undefined) {
               exitCode(await test(run, process.cwd(), only, stdout.write, Date.now, undefined, grader));

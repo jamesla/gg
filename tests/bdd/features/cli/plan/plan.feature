@@ -2244,6 +2244,111 @@ Feature: gg plan
       - 1.3 two things
       """
 
+  @cli-plan-plan-1.24
+  Scenario: gg plan writes a prompt for an eval item that has none to tests/evals/evals.json, named as bdd tags do
+    Given a file "specs/a.md" containing:
+      """
+      # a
+
+      ## 1. requirements
+      - 1.1 one thing
+
+      ## 2. evals
+      - 2.1 does one thing well
+      """
+    And a file "tests/bdd/features/a.feature" containing:
+      """
+      Feature: a
+
+        @a-1.1
+        Scenario: one thing
+
+        @a-2.1
+        Scenario: eval 2.1
+      """
+    And a fake model whose plan output is:
+      """
+      []
+      """
+    When I run "gg plan"
+    Then the exit code is 0
+    And the file "tests/evals/evals.json" mentions "a-2.1"
+    And the file "tests/evals/evals.json" mentions "prompt"
+    And the file "tests/evals/evals.json" does not mention "a-1.1"
+
+  @cli-plan-plan-1.24
+  Scenario: gg plan keeps the prompt tests/evals/evals.json already gives an eval item
+    Given a file "specs/a.md" containing:
+      """
+      # a
+
+      ## 1. requirements
+      - 1.1 one thing
+
+      ## 2. evals
+      - 2.1 does one thing well
+      """
+    And a file "tests/bdd/features/a.feature" containing:
+      """
+      Feature: a
+
+        @a-1.1
+        Scenario: one thing
+
+        @a-2.1
+        Scenario: eval 2.1
+      """
+    And a file "tests/evals/evals.json" containing:
+      """
+      {"evals": [{"id": 1, "spec": "a-2.1", "prompt": "do the one thing and report it"}]}
+      """
+    And a fake model whose plan output is:
+      """
+      []
+      """
+    When I run "gg plan"
+    Then the exit code is 0
+    And the file "tests/evals/evals.json" mentions "do the one thing and report it"
+
+  @cli-plan-plan-1.24
+  Scenario: gg plan writes a prompt only for the eval items tests/evals/evals.json gives none
+    Given a file "specs/a.md" containing:
+      """
+      # a
+
+      ## 1. requirements
+      - 1.1 one thing
+
+      ## 2. evals
+      - 2.1 does one thing well
+      - 2.2 does another thing well
+      """
+    And a file "tests/bdd/features/a.feature" containing:
+      """
+      Feature: a
+
+        @a-1.1
+        Scenario: one thing
+
+        @a-2.1
+        Scenario: eval 2.1
+
+        @a-2.2
+        Scenario: eval 2.2
+      """
+    And a file "tests/evals/evals.json" containing:
+      """
+      {"evals": [{"id": 1, "spec": "a-2.1", "prompt": "do the one thing and report it"}]}
+      """
+    And a fake model whose plan output is:
+      """
+      []
+      """
+    When I run "gg plan"
+    Then the exit code is 0
+    And the file "tests/evals/evals.json" mentions "do the one thing and report it"
+    And the file "tests/evals/evals.json" mentions "a-2.2"
+
   @cli-plan-plan-2.17
   Scenario: the evals have an eval of plan output ending with the output of gg state ls
     Then the eval harness has the eval "cli-plan-plan-2.17" "plan output ends with the output of `gg state ls`, on a clean plan and on one with a rejected change"

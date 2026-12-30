@@ -187,7 +187,7 @@ Feature: config
     And the comments of the file ".gg.yaml" mention "provider: anthropic"
 
   @config-config-3.4
-  Scenario: the eval command the config sets is the one gg test runs each eval prompt with, on its stdin
+  Scenario: an eval may use up to 5000 tokens when the config sets no limit
     Given a project whose suites hold:
       | unit | adds numbers | passes |
     And a file "specs/gg/greet.md" containing:
@@ -199,40 +199,27 @@ Feature: config
 
       ## 2. evals
       - 2.1 greet Ann
+      - 2.2 greet Bob
       """
-    And the project's eval command runs the prompt "greet Ann" by replying "Hello Ann"
+    And the eval agent replies to the prompt "greet Ann" with "Hello Ann", using 4999 tokens
+    And the eval agent replies to the prompt "greet Bob" with "Hello Bob", using 5001 tokens
     And a fake model that grades each eval as:
       | greet Ann | passed |
-    When I run "gg test --evals"
-    Then the exit code is 0
-    And the project's eval command was run on the prompt "greet Ann"
-    And stdout mentions "Test: success. 1 of 1 suites passed, 1 tests passed, 0 failed."
-
-  @config-config-3.4
-  Scenario: gg test reads the tokens the eval command reports it used
-    Given a project whose suites hold:
-      | unit | adds numbers | passes |
-    And a file "specs/gg/greet.md" containing:
-      """
-      # greet
-
-      ## 1. requirements
-      - 1.1 greets by name
-
-      ## 2. evals
-      - 2.1 greet Ann
-      """
-    And the project's eval command runs the prompt "greet Ann" by replying "Hello Ann", reporting 100000000 tokens used
-    And a fake model that grades each eval as:
-      | greet Ann | passed |
+      | greet Bob | passed |
     When I run "gg test --evals"
     Then the exit code is 1
-    And stdout mentions "100000000 tokens"
+    And stdout mentions "gg-greet-2.1 greet Ann passed"
+    And stdout mentions "gg-greet-2.2 greet Bob failed"
+    And stdout mentions "5001 tokens"
 
   @config-config-3.4
-  Scenario: gg test runs no eval prompt when the config sets no eval command
+  Scenario: the config sets the most tokens an eval may use
     Given a project whose suites hold:
       | unit | adds numbers | passes |
+    And a file ".gg.yaml" containing:
+      """
+      eval_tokens: 20000
+      """
     And a file "specs/gg/greet.md" containing:
       """
       # greet
@@ -242,18 +229,22 @@ Feature: config
 
       ## 2. evals
       - 2.1 greet Ann
+      - 2.2 greet Bob
       """
+    And the eval agent replies to the prompt "greet Ann" with "Hello Ann", using 19999 tokens
+    And the eval agent replies to the prompt "greet Bob" with "Hello Bob", using 20001 tokens
     And a fake model that grades each eval as:
       | greet Ann | passed |
+      | greet Bob | passed |
     When I run "gg test --evals"
     Then the exit code is 1
-    And stdout mentions "evals  failed"
-    And stdout mentions "Test: failure. 0 of 1 suites passed"
-    And the model was not asked
+    And stdout mentions "gg-greet-2.1 greet Ann passed"
+    And stdout mentions "gg-greet-2.2 greet Bob failed"
+    And stdout mentions "20001 tokens"
 
   @config-config-3.4
-  Scenario: the config gg init creates tells a user how to configure the eval command
+  Scenario: the config gg init creates tells a user how to configure the most tokens an eval may use
     Given a new temporary directory that I navigate into
     When I run "gg init"
     Then the exit code is 0
-    And the comments of the file ".gg.yaml" mention "eval:"
+    And the comments of the file ".gg.yaml" mention "eval_tokens:"

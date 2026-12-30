@@ -27,7 +27,7 @@ Feature: gg init
       - 1.5 src follows twelve-factor app principles
       - 1.6 never implements scripts
       - 1.7 skills follow the agentskills.io format, including evals
-      - 1.8 each eval consumes under 5000 tokens
+      - 1.8 each eval stays within the configured token limit
       - 1.9 skills use progressive disclosure
       """
 

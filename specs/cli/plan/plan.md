@@ -38,6 +38,7 @@ creates a plan subcommand callable via `gg plan`
 - 1.21 ends its stdout, on success or failure, with the output of `gg state ls`
 - 1.22 updates the bdd scenarios of modified items and adds scenarios for added items
 - 1.23 a fix can replace one item with several (e.g. splitting an item flagged under 1.9.13)
+- 1.24 writes a prompt for each eval item that has none to `tests/evals/evals.json`, naming the item as bdd tags do
 
 ## 2. evals
 - 2.1 can succesfully plan spec file with no issues

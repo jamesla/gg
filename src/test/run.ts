@@ -9,6 +9,7 @@ import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { EVAL_ENV } from "../stub/stub";
 import { CUCUMBER_ENV } from "./cucumber";
 
 /** What a program that ran wrote, and the code it exited with: null when it did not run. */
@@ -71,10 +72,11 @@ export const GG_BIN = "GG_BIN";
 /**
  * The environment a suite runs with: gg's own, `parent`, without the `GG_BIN` it inherited,
  * so the bdds and evals run the gg built from the project, never one a gg running them names,
- * then `env` over it. spec: cli-test-test-1.7
+ * nor the `GG_EVAL` it inherited, so the gg they run answers from the stubs they give it, not
+ * from its own, unless they set it; then `env` over it. spec: cli-test-test-1.7, cli-test-test-1.17
  */
 export function suiteEnv(parent: Record<string, string | undefined>, env: Record<string, string>): Record<string, string | undefined> {
-  const { [GG_BIN]: _inherited, ...rest } = parent;
+  const { [GG_BIN]: _inherited, [EVAL_ENV]: _inEval, ...rest } = parent;
   return { ...rest, ...env };
 }
 

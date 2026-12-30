@@ -14,6 +14,6 @@ model: anthropic/claude-opus-5-5
 # thinking: medium
 # The inference provider gg auth signs in to. Only anthropic (oauth) is supported.
 # provider: anthropic
-
-# gg test runs each eval of the specs with gg's own eval command.
-eval: bun src/test/evals.ts
+# The most tokens each eval gg test runs may use. Without it, 5000.
+# gg's evals data has the eval agent run each eval with gg's eval harness, which takes more.
+eval_tokens: 50000

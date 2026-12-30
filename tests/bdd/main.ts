@@ -11,7 +11,7 @@ import { After, BeforeAll, type DataTable, Given, setDefaultTimeout, Then, When 
 import { AstBuilder, GherkinClassicTokenMatcher, Parser } from "@cucumber/gherkin";
 import { IdGenerator } from "@cucumber/messages";
 
-import { type Answers, type Block, type Model, startModel } from "./support/model.ts";
+import { type Answers, type Block, type Model, type Reply, startModel } from "./support/model.ts";
 
 /** The project the bdds are of. */
 const PROJECT = join(import.meta.dirname, "../..");
@@ -106,20 +106,14 @@ interface World {
   interactive?: boolean;
   /** What gg wrote to stdout in the scenario's first run of it. */
   first?: string;
-  /** How the project's eval command answers each prompt it runs. */
-  evalReplies?: Record<string, EvalReply>;
-  /** How many prompts the project's eval command waits to be running at once before it replies. */
+  /** What the eval agent of gg test does on each prompt it is given: its replies, in turn. */
+  evalAgent?: Record<string, Reply[]>;
+  /** How many prompts the eval agent waits to be running at once before it replies. */
   evalsAtOnce?: number;
+  /** The prompts the eval agent is running on, waiting for the others. */
+  evalsWaiting?: { prompts: Set<string>; arrived: () => void; all: Promise<void> };
   /** The prompt the project's evals data gives each item, by its id. */
   evalsData?: Record<string, string>;
-}
-
-/** How the project's eval command answers a prompt: what it replies, after how many characters, the tokens it reports, or that it declines. */
-interface EvalReply {
-  reply: string;
-  before?: number;
-  tokens?: number;
-  declines?: boolean;
 }
 
 interface Lockfile {
@@ -328,7 +322,8 @@ function replies(w: World, table: DataTable): Block[][] {
 async function fakeModel(w: World, answers: Answers): Promise<void> {
   await w.model?.close();
   w.answers = answers;
-  w.model = await startModel(answers);
+  // The eval agent of gg test is answered as the scenario says it does, the rest as `answers` say.
+  w.model = await startModel({ ...answers, answer: async (body) => (await evalAgentReply(w, body)) ?? answers.answer?.(body) });
   const fake = { baseUrl: w.model.url, api: "anthropic-messages", apiKey: "fake", models: [{ id: "fake", reasoning: true }] };
   writeFileSync(join(aside(w, "pi"), "models.json"), JSON.stringify({ providers: { fake } }));
 }
@@ -531,7 +526,7 @@ Then("the model was asked as pi asks a model", function (this: World) {
  */
 function toldModel(w: World): string {
   const requests = w.model?.requests ?? [];
-  return (requests[0]?.includes("Grade an eval of the project") ? requests : requests.slice(1)).join("\n");
+  return requests.filter((body, at) => at > 0 || body.includes("Grade an eval of the project")).join("\n");
 }
 
 Then("the model was told {string}", function (this: World, expected: string) {
@@ -1394,8 +1389,7 @@ Then("the eval harness's eval {string} passes with the gg under test, when make 
  * Writes a project whose suites hold the tests the table names, each passing or failing:
  * a unit test by its name, a bdd scenario as `<feature file>: <name>` and an eval as
  * `<id> <text>`. An eval whose id names its spec, e.g. `gg-lint-2.1`, is an item of the
- * evals section of that spec, `specs/gg/lint.md`, run with an eval command that replies with
- * its prompt and graded by a fake model as the table says: an eval that `fails because
+ * evals section of that spec, `specs/gg/lint.md`, run by the eval agent and graded by a fake model as the table says: an eval that `fails because
  * <reason>` is graded failed with that reason. An eval with a bare number, e.g. `2.1`, is one
  * of an eval harness of the project's own, `src/test/evals.ts`, which says why it fails on
  * stderr. A test whose fourth column is `stubbed` is marked stubbed where it is defined: a
@@ -1456,7 +1450,6 @@ async function suitesProject(w: World, table: DataTable, packages: boolean): Pro
     write(file, `# ${name}\n\n## 2. evals\n${items.join("")}`);
   }
   if (specItems.size > 0) {
-    write(".gg.yaml", "eval: cat\n");
     await gradingModel(w, (asked) => grades.get(gradedId(asked)) ?? "failed: not an eval of the table");
   }
   if (evals.length > 0) {
@@ -1492,99 +1485,102 @@ Given("a project with no packages installed whose suites hold:", async function 
   await suitesProject(this, table, false);
 });
 
-// The project's eval command, which gg test runs each eval of the specs with, and the model that grades each.
+// The eval agent of gg test, an agent of the pi sdk it gives each eval prompt to, and the
+// model that grades each eval: both ask the scenario's fake model, which answers the eval
+// agent as the scenario says it does.
 
-/** The file the project's eval command keeps each prompt it was run on in, one per line. */
-function evalCalls(w: World): string {
-  return join(aside(w, "eval"), "calls");
-}
-
-/** The file the project's eval command keeps, for each prompt it runs, the item and spec it is told it runs, then the prompt. */
-function evalTold(w: World): string {
-  return join(aside(w, "eval"), "told");
+/** What a request of the eval agent asks: its prompt, the first message, and how many replies it was given so far. */
+function evalAgentAsked(body: string): { prompt: string; turns: number } {
+  const { messages = [] } = JSON.parse(body) as { messages?: { role: string; content: unknown }[] };
+  const content = messages[0]?.content;
+  const prompt = typeof content === "string" ? content : Array.isArray(content) ? content.map((block) => block?.text ?? "").join("") : "";
+  return { prompt, turns: messages.filter((message) => message.role === "assistant").length };
 }
 
 /**
- * The project's eval command, configured in its .gg.yaml: it keeps the prompt it reads on
- * stdin, with the item and spec it is told it runs, and answers it as the scenario says.
- * Told to wait until it runs on several prompts at once, it waits up to 30 seconds, then
- * reports more tokens than any eval may use, so that the eval fails.
+ * The reply of the eval agent to the request `body`, as the scenario says it does: none to a
+ * request that is not of an eval prompt the scenario gives. Told to wait until it runs on
+ * several prompts at once, its first reply waits up to 30 seconds for them, then says it used
+ * more tokens than any eval may use, so that the eval fails.
  */
-function writeEvalCommand(w: World): void {
-  const bin = join(aside(w, "eval"), "eval");
-  const cases = Object.entries(w.evalReplies ?? {}).map(([prompt, answer]) => {
-    if (answer.declines) {
-      return `  ${quoted(prompt)}) exit 77 ;;\n`;
-    }
-    const before = answer.before === undefined ? "" : `printf '%*s\\n' ${answer.before} '' | tr ' ' x; `;
-    const tokens = answer.tokens === undefined ? "" : ` echo 'tokens: ${answer.tokens}' >&2;`;
-    return `  ${quoted(prompt)}) ${before}printf '%s\\n' ${quoted(answer.reply)};${tokens} ;;\n`;
-  });
-  const running = join(aside(w, "eval"), "running");
-  const wait =
-    w.evalsAtOnce === undefined
-      ? ""
-      : `mkdir -p ${quoted(running)}\ntouch ${quoted(running)}/$$\nn=0\nwhile [ "$(ls ${quoted(running)} | wc -l)" -lt ${w.evalsAtOnce} ]; do\n  n=$((n + 1))\n  if [ $n -gt 600 ]; then echo 'tokens: 999999999999' >&2; exit 1; fi\n  sleep 0.05\ndone\n`;
-  writeFileSync(
-    bin,
-    `#!/bin/sh\nprompt=$(cat)\nprintf '%s\\n' "$prompt" >> ${quoted(evalCalls(w))}\nprintf '%s %s %s\\n' "$GG_EVAL_ITEM" "$GG_EVAL_SPEC" "$prompt" >> ${quoted(evalTold(w))}\n${wait}case "$prompt" in\n${cases.join("")}esac\n`,
-  );
-  chmodSync(bin, 0o755);
-  writeFileSync(join(dir(w), ".gg.yaml"), `eval: ${JSON.stringify(bin)}\n`);
+async function evalAgentReply(w: World, body: string): Promise<Reply | undefined> {
+  const { prompt, turns } = evalAgentAsked(body);
+  const replies = w.evalAgent?.[prompt];
+  if (replies === undefined || prompt.startsWith("Grade an eval")) {
+    return undefined;
+  }
+  const reply = replies[turns] ?? { blocks: [{ type: "text", text: "done" }] };
+  const waiting = w.evalsWaiting;
+  if (turns > 0 || waiting === undefined) {
+    return reply;
+  }
+  waiting.prompts.add(prompt);
+  waiting.arrived();
+  const timedOut = await Promise.race([waiting.all.then(() => false), new Promise<boolean>((done) => setTimeout(() => done(true), 30_000))]);
+  return timedOut ? { ...reply, tokens: 999_999_999 } : reply;
 }
 
-/** Has the project's eval command answer `prompt` as `answer` says. */
-function evalAnswers(w: World, prompt: string, answer: EvalReply): void {
-  w.evalReplies = { ...w.evalReplies, [prompt]: answer };
-  writeEvalCommand(w);
+/** Has the eval agent answer `prompt` with `replies`, in turn. */
+function evalAgentDoes(w: World, prompt: string, replies: Reply[]): void {
+  w.evalAgent = { ...w.evalAgent, [prompt]: replies };
 }
 
-Given("the project's eval command runs the prompt {string} by replying {string}", function (this: World, prompt: string, reply: string) {
-  evalAnswers(this, prompt, { reply });
+/** Starts a fake model, for the eval agent, when the scenario has none yet. */
+async function withModel(w: World): Promise<void> {
+  if (w.model === undefined) {
+    await fakeModel(w, { replies: [] });
+  }
+}
+
+Given("the eval agent replies to the prompt {string} with {string}", async function (this: World, prompt: string, reply: string) {
+  evalAgentDoes(this, prompt, [{ blocks: [{ type: "text", text: reply }] }]);
+  await withModel(this);
 });
 
-Given("the project's eval command runs the prompt {string} by replying {string}, reporting {int} tokens used", function (this: World, prompt: string, reply: string, tokens: number) {
-  evalAnswers(this, prompt, { reply, tokens });
+Given("the eval agent replies to the prompt {string} with {string}, using {int} tokens", async function (this: World, prompt: string, reply: string, tokens: number) {
+  evalAgentDoes(this, prompt, [{ blocks: [{ type: "text", text: reply }], tokens }]);
+  await withModel(this);
 });
 
-Given("the project's eval command runs the prompt {string} by replying {int} characters, then {string}", function (this: World, prompt: string, before: number, reply: string) {
-  evalAnswers(this, prompt, { reply, before });
+Given("the eval agent replies to the prompt {string} with {int} characters, then {string}", async function (this: World, prompt: string, before: number, reply: string) {
+  evalAgentDoes(this, prompt, [{ blocks: [{ type: "text", text: `${"x".repeat(before)}\n${reply}` }] }]);
+  await withModel(this);
 });
 
-Given("the project's eval command declines to run the prompt {string}", function (this: World, prompt: string) {
-  evalAnswers(this, prompt, { reply: "", declines: true });
+/** The eval agent does on `prompt` what the table says, a row at a time, as the fake model does. */
+Given("the eval agent, on the prompt {string}, in turn:", async function (this: World, prompt: string, table: DataTable) {
+  evalAgentDoes(this, prompt, replies(this, table).map((blocks) => ({ blocks })));
+  await withModel(this);
 });
 
-Given("the project's eval command replies to each prompt only once it is running on {int} prompts at once", function (this: World, count: number) {
+Given("the eval agent replies to each prompt only once it is running on {int} prompts at once", function (this: World, count: number) {
+  let release = () => {};
+  const all = new Promise<void>((done) => (release = done));
+  const prompts = new Set<string>();
   this.evalsAtOnce = count;
-  writeEvalCommand(this);
+  this.evalsWaiting = { prompts, all, arrived: () => (prompts.size >= count ? release() : undefined) };
 });
 
-/** The project's evals data, as agentskills.io keeps a skill's evals, giving `prompt` for the eval item `id`. */
+/** The project's evals data, `tests/evals/evals.json`, giving `prompt` for the eval item `id`. */
 Given("the project's evals data gives the prompt {string} for the item {string}", function (this: World, prompt: string, id: string) {
   this.evalsData = { ...this.evalsData, [id]: prompt };
   const evals = Object.entries(this.evalsData).map(([spec, given], at) => ({ id: at + 1, spec, prompt: given, expected_output: "", assertions: [] }));
-  const file = join(dir(this), "src/lint/skill/evals/evals.json");
+  const file = join(dir(this), "tests/evals/evals.json");
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, JSON.stringify({ skill_name: "lint", evals }));
 });
 
-Then("the project's eval command was told it is running the item {string} of the spec {string} on the prompt {string}", function (this: World, item: string, spec: string, prompt: string) {
-  const told = existsSync(evalTold(this)) ? readFileSync(evalTold(this), "utf8").split("\n") : [];
-  assert.ok(told.includes(`${item} ${spec} ${prompt}`), `the eval command was told: ${JSON.stringify(told)}`);
-});
-
-/** The prompts the project's eval command was run on. */
-function evalPrompts(w: World): string[] {
-  return existsSync(evalCalls(w)) ? readFileSync(evalCalls(w), "utf8").split("\n").filter((line) => line !== "") : [];
+/** The prompts the eval agent was given: the first message of each of its first requests. */
+function evalAgentPrompts(w: World): string[] {
+  return (w.model?.requests ?? []).map(evalAgentAsked).filter((asked) => asked.turns === 0 && !asked.prompt.startsWith("Grade an eval")).map((asked) => asked.prompt);
 }
 
-Then("the project's eval command was run on the prompt {string}", function (this: World, prompt: string) {
-  assert.ok(evalPrompts(this).includes(prompt), `the eval command was run on: ${JSON.stringify(evalPrompts(this))}\nstdout: ${this.stdout}\nstderr: ${this.stderr}`);
+Then("the eval agent was prompted with {string}", function (this: World, prompt: string) {
+  assert.ok(evalAgentPrompts(this).includes(prompt), `the eval agent was prompted with: ${JSON.stringify(evalAgentPrompts(this))}\nstdout: ${this.stdout}\nstderr: ${this.stderr}`);
 });
 
-Then("the project's eval command was not run on the prompt {string}", function (this: World, prompt: string) {
-  assert.ok(!evalPrompts(this).includes(prompt), `the eval command was run on ${JSON.stringify(prompt)}`);
+Then("the eval agent was not prompted with {string}", function (this: World, prompt: string) {
+  assert.ok(!evalAgentPrompts(this).includes(prompt), `the eval agent was prompted with ${JSON.stringify(prompt)}`);
 });
 
 /**
@@ -1682,8 +1678,8 @@ Given("a project whose suites each create a read-only temporary file in a read-o
 });
 
 /**
- * The eval of such a project is an item of its specs, run with an eval command that makes the
- * temporary file and graded as passing or failing.
+ * The eval of such a project is an item of its specs, which the eval agent runs by making the
+ * temporary file, graded as passing or failing.
  */
 async function suitesMakingTemporaryFiles(w: World, passes: boolean, readOnly: boolean): Promise<void> {
   const root = dir(w);
@@ -1704,15 +1700,11 @@ async function suitesMakingTemporaryFiles(w: World, passes: boolean, readOnly: b
   write("tests/bdd/features/a.feature", "Feature: a\n\n  Scenario: makes a temporary file\n    Given it makes a temporary file\n");
   write("tests/unit/a.test.ts", `${imports}import { test } from "bun:test";\ntest("makes a temporary file", () => {\n${make("unit")}  if (${!passes}) throw new Error("it fails");\n});\n`);
   write("specs/a.md", "# a\n\n## 2. evals\n- 2.1 makes a temporary file\n");
-  const command = join(aside(w, "eval"), "eval");
-  writeFileSync(
-    command,
-    "#!/bin/sh\ncat > /dev/null\nmade=$(mktemp -d \"${TMPDIR:-/tmp}/made-by-evals-XXXXXX\")\necho temporary > \"$made/file\"\n" +
-      (readOnly ? 'chmod 400 "$made/file"\nchmod 500 "$made"\n' : "") +
-      `echo "$made" >> ${quoted(join(root, "temporary-files"))}\necho kept > ${quoted(join(root, "kept-evals"))}\n`,
-  );
-  chmodSync(command, 0o755);
-  write(".gg.yaml", `eval: ${JSON.stringify(command)}\n`);
+  const command =
+    'made=$(mktemp -d "${TMPDIR:-/tmp}/made-by-evals-XXXXXX")\necho temporary > "$made/file"\n' +
+    (readOnly ? 'chmod 400 "$made/file"\nchmod 500 "$made"\n' : "") +
+    `echo "$made" >> ${quoted(join(root, "temporary-files"))}\necho kept > ${quoted(join(root, "kept-evals"))}\n`;
+  evalAgentDoes(w, "makes a temporary file", [{ blocks: [{ type: "tool", name: "bash", input: { command } }] }, { blocks: [{ type: "text", text: "done" }] }]);
   await gradingModel(w, () => (passes ? "passed" : "failed: it fails"));
 }
 
@@ -2220,9 +2212,12 @@ Then("the project runs its unit tests, bdds and evals only through {string}", fu
 /**
  * Bounds the tokens each eval consumes: the eval itself, its skill's instructions and,
  * as the worst case of progressive disclosure, every other file of the skill. Tokens are
- * counted conservatively, as one per 3 characters, so the bound holds for any tokenizer.
+ * counted conservatively, as one per 3 characters, so the bound holds for any tokenizer. The
+ * bound is the token limit the project's .gg.yaml sets in `eval_tokens`, 5000 when it sets none.
  */
-Then("every eval of the project's skills, with its skill and the files the skill links, is under {int} tokens", function (limit: number) {
+Then("every eval of the project's skills, with its skill and the files the skill links, is within the token limit the project's config sets", function () {
+  const configured = (Bun.YAML.parse(projectFile(".gg.yaml")) ?? {}) as { eval_tokens?: number };
+  const limit = configured.eval_tokens ?? 5000;
   const tokens = (text: string): number => Math.ceil([...text].length / 3);
   for (const name of skills()) {
     const root = join(PROJECT, skillDir(name));
@@ -2232,7 +2227,7 @@ Then("every eval of the project's skills, with its skill and the files the skill
     const { evals } = existsSync(join(PROJECT, file)) ? JSON.parse(projectFile(file)) : { evals: [] };
     for (const each of evals) {
       const used = skill + tokens(JSON.stringify(each));
-      assert.ok(used < limit, `${name} eval ${each.id}: ${used} tokens`);
+      assert.ok(used <= limit, `${name} eval ${each.id}: ${used} tokens, more than ${limit}`);
     }
   }
 });

@@ -47,6 +47,8 @@ export interface Task {
   check?: (output: string) => string | undefined;
   /** Asks the agent, every so often while it works, to say how it is getting on. */
   progress?: Progress;
+  /** Variables the commands the agent runs are given, over gg's own: one given as nothing is unset. */
+  env?: Record<string, string>;
 }
 
 /** How often, in milliseconds, the agent is asked how it is getting on, and what it is asked. */
@@ -63,6 +65,8 @@ export interface Done {
   failure: string | undefined;
   /** The last thing the agent said. */
   output: string;
+  /** The tokens the agent's model used over the whole run. */
+  tokens?: number;
 }
 
 /** What the agent does while it works, as it happens. */
@@ -73,6 +77,8 @@ export interface Watcher {
   tool(name: string, input: unknown): void;
   /** The agent said `text`: one whole message. */
   says(text: string): void;
+  /** A tool the agent called gave its result, `output`. */
+  result?(name: string, output: string): void;
 }
 
 /** The instructions of a skill: its file without the frontmatter that names and describes it. */
@@ -86,18 +92,39 @@ export type Agent = (task: Task, watcher: Watcher) => Promise<Done>;
 /** Runs a pi agent on `task` until it is done, telling `watcher` what it does. */
 export const piAgent: Agent = async (task, watcher) => {
   let output = "";
+  const used = { tokens: 0 };
   const failure = await run(task, {
     ...watcher,
     says: (text) => {
       output = text;
       watcher.says(text);
     },
-  }, () => output);
-  return { failure, output };
+  }, () => output, used);
+  return { failure, output, tokens: used.tokens };
 };
 
-/** Runs a pi agent on `task`. `output` is what it said last. Returns why it failed, if it did. */
-async function run(task: Task, watcher: Watcher, output: () => string): Promise<string | undefined> {
+/** The environment `env` with the variables `given` over it: one given as nothing is unset. */
+export function withEnv(env: NodeJS.ProcessEnv, given: Record<string, string> = {}): NodeJS.ProcessEnv {
+  const merged = { ...env, ...given };
+  for (const [name, value] of Object.entries(given)) {
+    if (value === "") {
+      delete merged[name];
+    }
+  }
+  return merged;
+}
+
+/** The text of what a tool gave back: the text of its result's content. */
+export function resultText(result: unknown): string {
+  const content = (result as { content?: unknown } | undefined)?.content;
+  return Array.isArray(content) ? content.flatMap((block) => (typeof block?.text === "string" ? [block.text] : [])).join("\n") : "";
+}
+
+/**
+ * Runs a pi agent on `task`. `output` is what it said last; `used` counts the tokens its model
+ * used. Returns why it failed, if it did.
+ */
+async function run(task: Task, watcher: Watcher, output: () => string, used: { tokens: number }): Promise<string | undefined> {
   const { cwd, prompt } = task;
   const agentDir = task.agentDir ?? getAgentDir();
   // What the agent's commands leave running, such as tests, is stopped before it ends.
@@ -139,7 +166,8 @@ async function run(task: Task, watcher: Watcher, output: () => string): Promise<
             const told = `gg reverted what this call wrote to ${reverts.map((dir) => `${dir}/`).join(", ")}, which the agent may not write to: ${reverted.join(", ")}`;
             return { content: [...event.content, { type: "text" as const, text: told }], isError: true };
           });
-          pi.registerTool(createBashToolDefinition(cwd, { spawnHook: shells.hook }));
+          const spawnHook = (context: Parameters<typeof shells.hook>[0]) => shells.hook({ ...context, env: withEnv(context.env, task.env) });
+          pi.registerTool(createBashToolDefinition(cwd, { spawnHook }));
         },
       ],
     });
@@ -162,8 +190,11 @@ async function run(task: Task, watcher: Watcher, output: () => string): Promise<
         watcher.thinking();
       } else if (event.type === "tool_execution_start") {
         watcher.tool(event.toolName, event.args);
+      } else if (event.type === "tool_execution_end") {
+        watcher.result?.(event.toolName, resultText(event.result));
       } else if (event.type === "message_end" && event.message.role === "assistant") {
-        const { content, stopReason, errorMessage } = event.message;
+        const { content, stopReason, errorMessage, usage } = event.message;
+        used.tokens += usage?.totalTokens ?? 0;
         const text = content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n");
         if (text.trim() !== "") {
           watcher.says(text);

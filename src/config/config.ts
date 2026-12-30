@@ -22,6 +22,9 @@ export type Thinking = (typeof THINKING_LEVELS)[number];
 /** The inference provider gg signs in to, and the only one it supports: anthropic, through oauth. */
 export const PROVIDER = "anthropic";
 
+/** The most tokens an eval may use when the config sets no limit. spec: config-config-3.4 */
+export const DEFAULT_EVAL_TOKENS = 5000;
+
 /** The config `gg init` creates: the defaults, with comments that tell a user how to get started. */
 export const CONFIG = `# gg's config for this project. gg runs in this directory and the directories under it.
 #
@@ -39,10 +42,8 @@ model: ${DEFAULT_MODEL}
 # thinking: medium
 # The inference provider gg auth signs in to. Only ${PROVIDER} (oauth) is supported.
 # provider: ${PROVIDER}
-# The eval command gg test runs each eval with: it reads one eval prompt on stdin, is told the spec
-# and item in GG_EVAL_SPEC and GG_EVAL_ITEM, reports the tokens it used as a line \`tokens: <n>\`,
-# and exits 77 to decline an eval.
-# eval: make eval
+# The most tokens each eval gg test runs may use. Without it, ${DEFAULT_EVAL_TOKENS}.
+# eval_tokens: ${DEFAULT_EVAL_TOKENS}
 `;
 
 /** What `.gg.yaml` configures. What it does not set has no value. */
@@ -53,8 +54,8 @@ export interface Config {
   thinking?: Thinking;
   /** The inference provider gg signs in to. */
   provider?: typeof PROVIDER;
-  /** The eval command: it reads one eval prompt on stdin and reports the tokens it used. spec: config-config-3.4 */
-  eval?: string;
+  /** The most tokens an eval may use. spec: config-config-3.4 */
+  evalTokens?: number;
 }
 
 /** Whether `value` is a thinking level. */
@@ -105,7 +106,7 @@ export function readConfig(dir: string): { config: Config; failure?: string } {
   if (typeof parsed !== "object" || Array.isArray(parsed)) {
     return { config: {}, failure: `cannot read ${file}: it is not a mapping of keys to values` };
   }
-  const { model, thinking, provider, eval: command } = parsed as Record<string, unknown>;
+  const { model, thinking, provider, eval_tokens: evalTokens } = parsed as Record<string, unknown>;
   if (isSet(model) && typeof model !== "string") {
     return { config: {}, failure: `cannot read ${file}: model is not a <provider>/<id>` };
   }
@@ -115,12 +116,12 @@ export function readConfig(dir: string): { config: Config; failure?: string } {
   if (isSet(provider) && provider !== PROVIDER) {
     return { config: {}, failure: `cannot read ${file}: the inference provider ${String(provider)} is not supported: only ${PROVIDER} (oauth) is` };
   }
-  if (isSet(command) && typeof command !== "string") {
-    return { config: {}, failure: `cannot read ${file}: eval is not a command` };
+  if (isSet(evalTokens) && !(Number.isSafeInteger(evalTokens) && (evalTokens as number) > 0)) {
+    return { config: {}, failure: `cannot read ${file}: eval_tokens is not a number of tokens above zero` };
   }
   return {
     config: {
-      ...(command ? { eval: command as string } : {}),
+      ...(isSet(evalTokens) ? { evalTokens: evalTokens as number } : {}),
       ...(model ? { model: model as string } : {}),
       ...(isThinking(thinking) ? { thinking } : {}),
       ...(provider === PROVIDER ? { provider } : {}),

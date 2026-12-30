@@ -4,8 +4,8 @@
 // failed in each, then a summary. The suites keep their temporary files in a directory of
 // the run, which is deleted once they complete. Given a spec, each suite runs only the
 // tests of that spec: its bdd feature, its evals, and the unit tests of its feature folder.
-// The evals are those of the specs' evals sections, run with the project's eval command and
-// graded, never by an eval harness of the project's own.
+// The evals are those of the specs' evals sections, each a prompt to an agent of the pi sdk,
+// graded, never run by an eval harness of the project's own.
 
 import { chmodSync, existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -341,8 +341,8 @@ async function runBdds(root: string, run: Run, say: Say, now: Clock, temp: Temp,
 
 /**
  * Runs a suite of the project in `root`, as the project's stack runs it, showing its progress.
- * The evals are those of the specs' evals sections, run with the project's eval command and
- * graded by `grader`; an eval harness of the project's own is never run. spec: cli-test-test-1.13
+ * The evals are those of the specs' evals sections, each a prompt to the eval agent of
+ * `grader`, which grades them; an eval harness of the project's own is never run. spec: cli-test-test-1.13
  */
 async function runSuite(suite: Suite, root: string, run: Run, say: Say, now: Clock, temp: Temp, spec?: Spec, grader?: Grader): Promise<Result> {
   if (suite === "unit") {
@@ -366,8 +366,8 @@ async function runSuite(suite: Suite, root: string, run: Run, say: Say, now: Clo
     say("running 0 evals");
     return { suite, passed: 0, failed: 0, failures: [configured.failure] };
   }
-  const runner = { run, say, now, since: (start: number) => seconds(now, start), env: temp.env };
-  return runGraded(root, configured.config.eval, configured.config, runner, grader, spec?.file);
+  const runner = { say, now, since: (start: number) => seconds(now, start), env: temp.env };
+  return runGraded(root, configured.config, runner, grader, spec?.file);
 }
 
 /** How long gg test waits for the programs a suite started to stop writing temporary files, in milliseconds. */
@@ -461,7 +461,7 @@ export function report(results: Result[]): string {
 /**
  * Runs the suites `only` names, or every suite when it names none, of the project in
  * `root`, streaming their progress, then shows their results; given `spec`, each runs only
- * the tests of that spec. `grader` grades the evals the project's eval command runs. The
+ * the tests of that spec. `grader` runs the evals, as prompts to its agent, and grades them. The
  * temporary files the suites create are deleted once they complete. Returns the exit code:
  * failure unless every suite passed.
  */

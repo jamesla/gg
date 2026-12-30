@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { project, tempDir } from "../../tests/unit/helpers";
-import { CONFIG, CONFIG_FILE, DEFAULT_MODEL, findConfig, outsideProject, PROVIDER, readConfig, THINKING_LEVELS } from "./config";
+import { CONFIG, CONFIG_FILE, DEFAULT_EVAL_TOKENS, DEFAULT_MODEL, findConfig, outsideProject, PROVIDER, readConfig, THINKING_LEVELS } from "./config";
 
 test("the config gg init creates sets only the default model, with comments on how to get started", () => {
   const lines = CONFIG.split("\n").filter((line) => line.trim() !== "" && !line.startsWith("#"));
@@ -50,7 +50,9 @@ test("a config that is not yaml, not a mapping or whose model is not text cannot
     ["thinking: very\n", "thinking is not one of off, minimal, low, medium, high, xhigh, max"],
     ["thinking: 1\n", "thinking is not one of"],
     ["provider: openai\n", "the inference provider openai is not supported: only anthropic (oauth) is"],
-    ["eval: [a]\n", "eval is not a command"],
+    ["eval_tokens: [a]\n", "eval_tokens is not a number of tokens above zero"],
+    ["eval_tokens: 0\n", "eval_tokens is not a number of tokens above zero"],
+    ["eval_tokens: 1.5\n", "eval_tokens is not a number of tokens above zero"],
   ] as const) {
     const root = project(content);
     const read = readConfig(root);
@@ -64,15 +66,15 @@ test("a config configures how hard the agent thinks and the inference provider",
     expect(readConfig(project(`thinking: ${thinking}\n`))).toEqual({ config: { thinking } });
   }
   expect(readConfig(project(`model: a/b\nthinking: high\nprovider: ${PROVIDER}\n`))).toEqual({ config: { model: "a/b", thinking: "high", provider: "anthropic" } });
-  expect(readConfig(project("thinking:\nprovider:\neval:\n"))).toEqual({ config: {} });
+  expect(readConfig(project("thinking:\nprovider:\neval_tokens:\n"))).toEqual({ config: {} });
 });
 
 // spec: config-config-3.4
-test("a config configures the eval command, and tells how in its comments", () => {
-  expect(readConfig(project("eval: make eval\n"))).toEqual({ config: { eval: "make eval" } });
-  expect(CONFIG).toContain("reads one eval prompt on stdin");
-  expect(CONFIG).toContain("reports the tokens it used");
-  expect(CONFIG).toContain("\n# eval: make eval\n");
+test("a config configures the most tokens an eval may use, 5000 unless it says, and tells how in its comments", () => {
+  expect(readConfig(project("eval_tokens: 20000\n"))).toEqual({ config: { evalTokens: 20000 } });
+  expect(DEFAULT_EVAL_TOKENS).toBe(5000);
+  expect(CONFIG).toContain("The most tokens each eval gg test runs may use. Without it, 5000.");
+  expect(CONFIG).toContain("\n# eval_tokens: 5000\n");
 });
 
 test("the config gg init creates tells how to set the thinking level and the inference provider, in comments", () => {

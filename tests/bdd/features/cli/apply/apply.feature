@@ -1088,8 +1088,12 @@ Feature: gg apply
     And the skill "generate" mentions "a skill whose spec has no eval items needs no evals"
 
   @cli-apply-apply-1.10 @cli-apply-apply-1.10.8
-  Scenario: each eval of the project's skills fits in 5000 tokens
-    Then every eval of the project's skills, with its skill and the files the skill links, is under 5000 tokens
+  Scenario: each eval of the project's skills stays within the token limit the project's config sets
+    Then every eval of the project's skills, with its skill and the files the skill links, is within the token limit the project's config sets
+
+  @cli-apply-apply-1.10 @cli-apply-apply-1.10.8
+  Scenario: the generate skill keeps each eval within the configured token limit
+    Then the skill "generate" mentions "each eval stays within the configured token limit"
 
   @cli-apply-apply-1.10 @cli-apply-apply-1.10.9
   Scenario: the project's skills disclose their details progressively

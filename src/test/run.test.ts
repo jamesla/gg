@@ -63,6 +63,12 @@ test("a suite runs without the GG_BIN gg inherited, so it runs the gg built from
   expect(ran.stdout).toBe("unset");
 });
 
+// spec: cli-test-test-1.17
+test("a suite runs without the GG_EVAL gg inherited, so the gg it runs answers from the suite's stubs, unless the suite sets it", () => {
+  expect(suiteEnv({ GG_EVAL: "1", HOME: "/h" }, { A: "1" })).toEqual({ HOME: "/h", A: "1" });
+  expect(suiteEnv({ GG_EVAL: "1" }, { GG_EVAL: "1" })).toEqual({ GG_EVAL: "1" });
+});
+
 test("run writes the input it is given to the program's stdin", async () => {
   const ran = await run("sh", ["-c", "cat"], tempDir(), undefined, {}, "an eval prompt");
   expect(ran.stdout).toBe("an eval prompt");

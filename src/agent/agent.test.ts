@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { type Answers, type Model, startModel } from "../../tests/bdd/support/model.ts";
 import { tempDir } from "../../tests/unit/helpers";
-import { CHECK_RETRIES, instructions, piAgent, type Task } from "./agent";
+import { CHECK_RETRIES, instructions, piAgent, resultText, type Task, withEnv } from "./agent";
 
 const models: Model[] = [];
 afterAll(() => Promise.all(models.map((model) => model.close())));
@@ -17,15 +17,16 @@ async function run(answers: Answers, options: { model?: string; apiKey?: string;
   const fake = { baseUrl: model.url, api: "anthropic-messages", apiKey: options.apiKey ?? "fake", models: [{ id: "fake", reasoning: true }] };
   writeFileSync(join(agentDir, "models.json"), JSON.stringify({ providers: { fake } }));
   const seen: string[] = [];
-  const { failure, output } = await piAgent(
+  const { failure, output, tokens } = await piAgent(
     { cwd, prompt: "/generate the project", model: options.model ?? "fake/fake", agentDir, protects: ["specs"], ...options.task },
     {
       thinking: () => seen.push("thinking"),
       tool: (name, input) => seen.push(`${name} ${JSON.stringify(input)}`),
       says: (text) => seen.push(`says ${text}`),
+      result: (name, text) => seen.push(`result ${name} ${text}`),
     },
   );
-  return { failure, output, seen, cwd, requests: model.requests.map((request) => JSON.parse(request)) };
+  return { failure, output, tokens, seen, cwd, requests: model.requests.map((request) => JSON.parse(request)) };
 }
 
 test("the agent works on its prompt with its tools until it is done", async () => {
@@ -34,7 +35,7 @@ test("the agent works on its prompt with its tools until it is done", async () =
   const ran = await run({ replies: [first, [{ type: "text", text: "  " }], [{ type: "text", text: "never said" }]] });
   expect(ran.failure).toBeUndefined();
   expect(ran.output).toBe("one\nmore");
-  expect(ran.seen).toEqual(["thinking", "says one\nmore", `write ${JSON.stringify(write.input)}`]);
+  expect(ran.seen).toEqual(["thinking", "says one\nmore", `write ${JSON.stringify(write.input)}`, "result write Successfully wrote to a.txt"]);
   expect(readFileSync(join(ran.cwd, "a.txt"), "utf8")).toBe("written\n");
   expect(ran.requests).toHaveLength(2);
   expect(ran.requests[0].messages[0].content[0].text).toBe("/generate the project");
@@ -140,4 +141,24 @@ test("what the agent's background commands write to where its task reverts, once
   const ran = await run({ replies: [[{ type: "tool" as const, name: "bash", input: { command } }], says("done")] }, { task: { reverts: ["specs"] } });
   expect(ran.failure).toBeUndefined();
   expect(existsSync(join(ran.cwd, "specs/late.md"))).toBe(false);
+});
+
+// spec: cli-test-test-1.11, cli-test-test-1.15, cli-test-test-1.17
+test("the agent's commands run with the variables its task gives, and it counts the tokens its model used", async () => {
+  const runs = { type: "tool" as const, name: "bash", input: { command: "echo \"eval is $GG_EVAL\"" } };
+  const ran = await run({ replies: [], answer: (body) => (body.includes("tool_result") ? { blocks: says("done"), tokens: 40 } : { blocks: [runs], tokens: 60 }) }, { task: { env: { GG_EVAL: "1" } } });
+  expect(ran.failure).toBeUndefined();
+  expect(ran.seen).toContain("result bash eval is 1\n");
+  expect(ran.tokens).toBe(100);
+});
+
+test("the variables a task gives are set over the environment, those given as nothing unset", () => {
+  expect(withEnv({ A: "1", B: "2", GG_BIN: "/gg" }, { B: "3", GG_BIN: "" })).toEqual({ A: "1", B: "3" });
+  expect(withEnv({ A: "1" })).toEqual({ A: "1" });
+});
+
+test("the text of a tool's result is the text of its content", () => {
+  expect(resultText({ content: [{ type: "text", text: "a" }, { type: "image" }, { type: "text", text: "b" }] })).toBe("a\nb");
+  expect(resultText(undefined)).toBe("");
+  expect(resultText({ content: "x" })).toBe("");
 });

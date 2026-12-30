@@ -10,6 +10,12 @@ export type Block =
   | { type: "text"; text: string }
   | { type: "tool"; name: string; input: Record<string, unknown> };
 
+/** A reply, with the tokens the model says it used for it: by default 2. */
+export interface Reply {
+  blocks: Block[];
+  tokens?: number;
+}
+
 export interface Model {
   /** Where the model listens. */
   url: string;
@@ -22,9 +28,9 @@ function event(data: Record<string, unknown>): string {
   return `event: ${data.type}\ndata: ${JSON.stringify(data)}\n\n`;
 }
 
-/** A reply as the anthropic messages api streams it. */
-function stream(reply: Block[], n: number): string {
-  const usage = { input_tokens: 1, output_tokens: 1 };
+/** A reply as the anthropic messages api streams it, saying it used `tokens` tokens. */
+function stream(reply: Block[], n: number, tokens = 2): string {
+  const usage = { input_tokens: tokens - 1, output_tokens: 1 };
   const message = { id: `msg_${n}`, type: "message", role: "assistant", content: [], model: "fake", stop_reason: null, stop_sequence: null, usage };
   const blocks = reply.map((block, index) => {
     const [start, delta] = {
@@ -63,8 +69,8 @@ export interface Answers {
   after?: number;
   /** Resolves when the model may give its replies after the first. */
   released?: Promise<void>;
-  /** The reply to a request, from its body, in place of the replies in turn. */
-  answer?: (body: string) => Block[];
+  /** The reply to a request, from its body, in place of the replies in turn: none to give the next of those. */
+  answer?: (body: string) => Block[] | Reply | undefined | Promise<Block[] | Reply | undefined>;
 }
 
 /** Starts a model that gives its replies in turn, then only says "done". */
@@ -74,20 +80,22 @@ export async function startModel(answers: Answers): Promise<Model> {
     let body = "";
     request.on("data", (chunk) => (body += chunk));
     request.on("end", async () => {
-      const reply = answers.answer?.(body) ?? answers.replies[requests.length] ?? [{ type: "text", text: "done" }];
-      requests.push(body);
-      const failing = answers.failures === undefined || requests.length <= answers.failures;
-      if (answers.error !== undefined && failing && requests.length > (answers.after ?? 0)) {
+      const n = requests.push(body);
+      const answered = await answers.answer?.(body);
+      const given = answered ?? answers.replies[n - 1] ?? [{ type: "text", text: "done" }];
+      const { blocks: reply, tokens } = Array.isArray(given) ? { blocks: given, tokens: undefined } : given;
+      const failing = answers.failures === undefined || n <= answers.failures;
+      if (answers.error !== undefined && failing && n > (answers.after ?? 0)) {
         const error = { type: "invalid_request_error", message: answers.error };
         response.writeHead(400, { "content-type": "application/json" });
         response.end(JSON.stringify({ type: "error", error }));
         return;
       }
-      if (requests.length > 1) {
+      if (n > 1) {
         await answers.released;
       }
       response.writeHead(200, { "content-type": "text/event-stream" });
-      response.end(stream(reply, requests.length));
+      response.end(stream(reply, n, tokens));
     });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
