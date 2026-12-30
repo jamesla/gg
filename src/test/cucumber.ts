@@ -23,10 +23,14 @@ export function provideCucumber(): void {
   });
 }
 
-/** What the runner is given: `--format <format>`, any number of times, and `--config <file>`, as cucumber's command line takes them. */
-export function options(args: string[]): { formats: string[]; config?: string } {
+/**
+ * What the runner is given: `--format <format>`, any number of times, `--config <file>` and
+ * `--tags <expression>`, as cucumber's command line takes them.
+ */
+export function options(args: string[]): { formats: string[]; config?: string; tags?: string } {
   const formats: string[] = [];
   let config: string | undefined;
+  let tags: string | undefined;
   for (let at = 0; at < args.length; at++) {
     const value = args[at + 1];
     if (args[at] === "--format" && value !== undefined) {
@@ -35,19 +39,25 @@ export function options(args: string[]): { formats: string[]; config?: string } 
     } else if (args[at] === "--config" && value !== undefined) {
       config = value;
       at++;
+    } else if (args[at] === "--tags" && value !== undefined) {
+      // spec: cli-test-test-3.5
+      tags = value;
+      at++;
     }
   }
-  return { formats, config };
+  return { formats, config, ...(tags === undefined ? {} : { tags }) };
 }
 
 /**
  * Runs the bdds of the project in `cwd` as its cucumber config says, reporting also in the
- * formats `args` names, showing on `stdout` what it shows. Returns the exit code: failure unless every scenario passed.
+ * formats `args` names, only the scenarios the tags it is given name, showing on `stdout` what it shows. Returns the exit code: failure unless every scenario passed.
  */
 export async function runBddsOf(args: string[], cwd: string, stdout: Writable = process.stdout): Promise<number> {
   provideCucumber();
-  const { formats, config } = options(args);
-  const { runConfiguration } = await loadConfiguration({ file: config, provided: { format: formats } }, { cwd, stdout });
+  const { formats, config, tags } = options(args);
+  // The tags given run only the scenarios they name, of those the config runs.
+  const provided = { format: formats, ...(tags === undefined ? {} : { tags }) };
+  const { runConfiguration } = await loadConfiguration({ file: config, provided }, { cwd, stdout });
   const { success } = await runCucumber(runConfiguration, { cwd, stdout });
   return success ? EXIT_OK : EXIT_FAILURE;
 }

@@ -36,6 +36,8 @@ test("options reads the formats and the config file the runner is given, as cucu
     config: "c.json",
   });
   expect(options([])).toEqual({ formats: [], config: undefined });
+  // spec: cli-test-test-3.5
+  expect(options(["--tags", "@a-1.1"])).toEqual({ formats: [], config: undefined, tags: "@a-1.1" });
 });
 
 test("runBddsOf runs the project's bdds with its cucumber config, the step definitions importing the cucumber compiled into gg", async () => {
@@ -50,4 +52,13 @@ test("runBddsOf fails when a scenario fails, and takes the config file it is giv
   writeFileSync(join(root, "other.json"), JSON.stringify({ default: { paths: ["features/*.feature"], import: ["steps.ts"], format: ["summary:other.txt"] } }));
   expect(await runBddsOf(["--config", "other.json"], root, quiet())).toBe(1);
   expect(readFileSync(join(root, "other.txt"), "utf8")).toContain("1 scenario (1 failed)");
+});
+
+// spec: cli-test-test-3.5
+test("runBddsOf runs only the scenarios the tags it is given name", async () => {
+  const root = bddProject(false);
+  writeFileSync(join(root, "features/b.feature"), "Feature: b\n\n  @b-1.1\n  Scenario: two\n    Given it fails\n");
+  writeFileSync(join(root, "steps.ts"), 'import { Given } from "@cucumber/cucumber";\nGiven("it fails", () => {});\n');
+  expect(await runBddsOf(["--tags", "@b-1.1"], root, quiet())).toBe(0);
+  expect(readFileSync(join(root, "summary.txt"), "utf8")).toContain("1 scenario (1 passed)");
 });

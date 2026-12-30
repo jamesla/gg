@@ -256,25 +256,23 @@ test("test runs the suites its flags name, or every suite, running and grading t
   expect(await gg(["test", "--evals-full-suite"])).toMatchObject({ exitCode: 2, stdout: "" });
 });
 
-test("test --spec runs only that spec's tests of the suites its flags name", async () => {
+// spec: cli-test-test-3.5
+test("test --spec runs only the single test it names", async () => {
   const root = project();
   mkdirSync(join(root, "specs/gg"), { recursive: true });
   writeFileSync(join(root, "specs/gg/lint.md"), "- 1.1 lints\n\n## 2. evals\n- 2.1 lints a\n");
   writeFileSync(join(root, "specs/gg/plan.md"), "## 2. evals\n- 2.1 plans a\n");
   said = "passed";
   ran.length = 0;
-  const evals = await gg(["test", "--evals", "--spec", "specs/gg/lint.md"], root);
+  const evals = await gg(["test", "--spec", "gg-lint-2.1"], root);
   said = "done";
   expect(evals).toMatchObject({ exitCode: 0, stderr: "" });
   expect(ran).toEqual([]);
   expect(evals.stdout).toContain("gg-lint-2.1 lints a passed");
   expect(evals.stdout).not.toContain("plans a");
-  const untyped = await gg(["test", "--spec", "specs/gg/lint.md"], root);
-  expect(untyped).toMatchObject({ exitCode: 1, stdout: "" });
-  expect(untyped.stderr).toStartWith("gg: --spec runs only that spec's tests of a test type");
-  const missing = await gg(["test", "--bdd", "--spec", "specs/nope.md"], root);
+  const missing = await gg(["test", "--spec", "gg-nope-1.1"], root);
   expect(missing).toMatchObject({ exitCode: 1, stdout: "" });
-  expect(missing.stderr).toContain("specs/nope.md is not a spec file of the project");
+  expect(missing.stderr).toContain("gg-nope-1.1 is not a test of the project");
 });
 
 test("every command but init and help refuses to run outside a gg project", async () => {

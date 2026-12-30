@@ -221,7 +221,7 @@ export interface Runner {
   since: (start: number) => string;
   /** The variables the eval agent's commands run with. */
   env: Record<string, string>;
-  /** How many evals run at once; by default as many as the machine runs in parallel, at least 2. */
+  /** How many evals run at once, as the config allows; by default as many as the machine runs in parallel, at least 2. spec: cli-test-test-1.14, config-config-1.5 */
   parallel?: number;
 }
 
@@ -255,15 +255,15 @@ async function runOne(root: string, found: SpecEval, prompt: string, config: Con
 }
 
 /**
- * Runs each eval of the specs of the project `root`, or only of the spec file `only`, as a
+ * Runs each eval of the specs of the project `root`, or only the eval of the id `only`, as a
  * prompt to the eval agent, in parallel, then has `grader` grade each, showing each, in the
  * order of the specs, once it and those before it have ended. Each eval that failed is listed
  * by its id with why, even when another shares its number.
- * spec: cli-test-test-1.9, cli-test-test-1.10, cli-test-test-1.12, cli-test-test-1.13, cli-test-test-1.14
+ * spec: cli-test-test-1.9, cli-test-test-1.10, cli-test-test-1.12, cli-test-test-1.13, cli-test-test-1.14, cli-test-test-3.5
  */
 export async function runGraded(root: string, config: Config, runner: Runner, grader: Grader | undefined, only?: string): Promise<Result> {
   const result: Result = { suite: "evals", passed: 0, failed: 0, failures: [], stubbed: [] };
-  const evals = specEvals(root, only);
+  const evals = specEvals(root).filter((found) => only === undefined || found.id === only);
   runner.say(`running ${evals.length} evals`);
   const prompts = evalPrompts(root);
   const outcomes: (Outcome | undefined)[] = evals.map(() => undefined);

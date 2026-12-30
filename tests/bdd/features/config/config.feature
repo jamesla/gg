@@ -47,6 +47,45 @@ Feature: config
     And the comments of the file ".gg.yaml" mention "gg auth"
     And the comments of the file ".gg.yaml" mention "gg apply"
 
+  @config-config-1.5
+  Scenario: the config sets the most tests that may run in parallel at once
+    Given a project whose suites hold:
+      | unit | adds numbers | passes |
+    And a file ".gg.yaml" containing:
+      """
+      parallel: 2
+      """
+    And a file "specs/gg/lint.md" containing:
+      """
+      # lint
+
+      ## 1. requirements
+      - 1.1 lints a spec
+
+      ## 2. evals
+      - 2.1 lints spec one
+      - 2.2 lints spec two
+      - 2.3 lints spec three
+      """
+    And the eval agent replies to the prompt "lints spec one" with "linted"
+    And the eval agent replies to the prompt "lints spec two" with "linted"
+    And the eval agent replies to the prompt "lints spec three" with "linted"
+    And the eval agent replies to each prompt only once it is running on 3 prompts at once
+    And a fake model that grades each eval as:
+      | lints spec one   | passed |
+      | lints spec two   | passed |
+      | lints spec three | passed |
+    When I run "gg test --evals"
+    Then the exit code is 1
+    And stdout mentions "Test: failure. 0 of 1 suites passed, 1 tests passed, 2 failed."
+
+  @config-config-1.5
+  Scenario: the config gg init creates tells a user how to configure the most tests that may run in parallel
+    Given a new temporary directory that I navigate into
+    When I run "gg init"
+    Then the exit code is 0
+    And the comments of the file ".gg.yaml" mention "parallel:"
+
   @config-config-2.1
   Scenario: the evals have an eval checking the config is there and its values are read in
     Then the eval harness has the eval "config-config-2.1" "checks the config is there and the values are being read in"

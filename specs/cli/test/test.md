@@ -20,7 +20,7 @@ custom test harness to run evals, bdd and unit tests
 - 1.11 the grader sees every call, result and reply of the run in full
 - 1.12 grades each eval it runs
 - 1.13 never runs an eval harness of the project's own
-- 1.14 runs evals in parallel
+- 1.14 runs tests in parallel, at most as many at once as the config allows
 - 1.15 fails an eval that used more tokens than the configured limit, saying how many
 - 1.16 names each eval by its spec and number, as bdd tags do (e.g. `cli-test-test-2.1`)
 - 1.17 sets `GG_EVAL` for each run
@@ -40,5 +40,5 @@ custom test harness to run evals, bdd and unit tests
 ## 3. options
 - 3.1 `--evals` runs only evals; test it without running the full test suite
 - 3.2 `--bdd` runs only bdds; test it without running the full test suite
-- 3.5 `--spec` used with a test type option, runs only that spec's tests; test it without running the full test suite
+- 3.5 `--spec` runs only a single test; test it without running the full test suite
 - 3.6 `--unit` runs only unit tests; test it without running the full test suite

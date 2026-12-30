@@ -25,7 +25,7 @@ import { Keys, planSpecs } from "../plan/plan";
 import { scaffold } from "../scaffold/scaffold";
 import { installSkill } from "../skill/skill";
 import type { Run } from "../test/run";
-import { specOf, type Suite, SUITE_FLAGS, SUITES, test } from "../test/test";
+import { singleOf, type Suite, SUITE_FLAGS, SUITES, test } from "../test/test";
 import { VERSION } from "../version/version";
 
 /** Environment variable naming the model gg's agent thinks with, as `<provider>/<id>`; it wins over the model of .gg.yaml. */
@@ -333,7 +333,7 @@ export function cli(agent: Agent, run: Run) {
             unit: { type: "boolean", description: "runs only the unit tests" },
             spec: {
               type: "string",
-              description: "used with a test type option, runs only that spec's tests, e.g. --bdd --spec specs/cli/plan/plan.md",
+              description: "runs only a single test: the eval of that id or the bdd scenario of that tag, e.g. --spec cli-test-test-2.1",
             },
           })
           .action(async ({ flags, stdout, stderr, exitCode }) => {
@@ -344,12 +344,13 @@ export function cli(agent: Agent, run: Run) {
               exitCode(await test(run, process.cwd(), only, stdout.write, Date.now, undefined, grader));
               return;
             }
-            const found = specOf(process.cwd(), flags.spec, only);
+            // spec: cli-test-test-3.5
+            const found = singleOf(process.cwd(), flags.spec, only);
             if ("failure" in found) {
               changed(found.failure, { stderr, exitCode, stdout });
               return;
             }
-            exitCode(await test(run, process.cwd(), only, stdout.write, Date.now, found.spec, grader));
+            exitCode(await test(run, process.cwd(), only, stdout.write, Date.now, found.single, grader));
           }),
     )
     .command("hook", { description: "runs a claude hook of the project on the hook input on stdin", hidden: true }, (hook) =>

@@ -1099,7 +1099,8 @@ const UNKNOWN_MODEL = "gg-evals/no-such-model";
  * generate thinks with the model of .gg.yaml, which, once it names an unknown model, gg
  * names in the error it fails with. gg reads its other values in too: it refuses a thinking
  * level or a provider it does not support, and gg test refuses a most tokens an eval may use
- * that is not a number of tokens. spec: config-config-2.1, config-config-3.4
+ * that is not a number of tokens, and a most tests that may run at once that is not a number
+ * of tests. spec: config-config-2.1, config-config-3.4, config-config-1.5
  */
 async function configRead(bin: string): Promise<void> {
   const dir = await repository();
@@ -1136,7 +1137,13 @@ async function configRead(bin: string): Promise<void> {
   if (limited.code === 0 || !limited.stdout.includes("eval_tokens is not a number of tokens")) {
     throw new Error(`gg test did not read the eval_tokens of .gg.yaml: ${JSON.stringify(limited.stdout)}`);
   }
-  console.log("gg read the model, thinking level, provider and most tokens an eval may use of .gg.yaml");
+  // The most tests that may run at once is read in, and one that is not a number of tests refused.
+  writeFileSync(file, `${model}parallel: many\n`);
+  const parallel = await run(bin, ["test", "--evals"], dir, "", env);
+  if (parallel.code === 0 || !parallel.stdout.includes("parallel is not a number of tests")) {
+    throw new Error(`gg test did not read the parallel of .gg.yaml: ${JSON.stringify(parallel.stdout)}`);
+  }
+  console.log("gg read the model, thinking level, provider, most tokens an eval may use and most tests that may run at once of .gg.yaml");
 }
 
 /** What the mocked oauth backend was sent, and where it listens. */
@@ -2404,19 +2411,6 @@ export const EVALS: Eval[] = [
     run: showsVersion,
   },
 ];
-
-/** The evals of the spec file `spec`, e.g. `specs/cli/plan/plan.md`: those whose id is its name, then a number. */
-export function evalsOf(spec: string): Eval[] {
-  const name = spec.replace(/^(\.\/)?specs\//, "").replace(/\.md$/, "").split("/").join("-");
-  return EVALS.filter((each) => each.id.startsWith(`${name}-`) && /^\d/.test(each.id.slice(name.length + 1)));
-}
-
-/** The evals the harness's arguments `args` say to run: those of the spec after `--spec`, or every eval. */
-export function selected(args: string[]): Eval[] {
-  const at = args.indexOf("--spec");
-  const spec = at < 0 ? undefined : args[at + 1];
-  return spec === undefined ? EVALS : evalsOf(spec);
-}
 
 /**
  * Runs the eval of the item its argument names, e.g. `cli-test-test-2.1`, as gg's evals data

@@ -421,58 +421,18 @@ Feature: gg test
     And stderr mentions "--evals-full-suite"
 
   @cli-test-test-3.5
-  Scenario: gg test --bdd --spec runs only the bdd of that spec
+  Scenario: gg test --spec runs only the eval it names
     Given a project whose suites hold:
       | unit  | adds numbers                                     | fails  |
-      | bdd   | tests/bdd/features/gg/lint.feature: lints a spec | passes |
       | bdd   | tests/bdd/features/gg/plan.feature: plans a spec | fails  |
-      | evals | gg-suite-2.2 verifies the output                          | fails  |
-    And a file "specs/gg/lint.md" containing:
-      """
-      # lint
-      - 1.1 lints a spec
-      """
-    When I run "gg test --bdd --spec specs/gg/lint.md"
+      | evals | gg-lint-2.1 lints a spec                         | passes |
+      | evals | gg-lint-2.2 lints another spec                   | fails  |
+      | evals | gg-plan-2.1 plans a spec                         | fails  |
+    When I run "gg test --spec gg-lint-2.1"
     Then the exit code is 0
-    And stdout mentions "⏺ bdd    running 1 features"
-    And stdout does not mention "plan.feature"
-    And stdout, after its progress lines, is:
-      """
-      suite  result  passed  failed
-      bdd    passed  1       0
-
-      Test: success. 1 of 1 suites passed, 1 tests passed, 0 failed.
-      """
-
-  @cli-test-test-3.5
-  Scenario: gg test --bdd --spec fails a spec that has no bdd
-    Given a project whose suites hold:
-      | bdd   | tests/bdd/features/gg/plan.feature: plans a spec | passes |
-    And a file "specs/gg/lint.md" containing:
-      """
-      # lint
-      - 1.1 lints a spec
-      """
-    When I run "gg test --bdd --spec specs/gg/lint.md"
-    Then the exit code is 1
-    And stdout mentions "tests/bdd/features/gg/lint.feature does not exist"
-    And stdout mentions "Test: failure. 0 of 1 suites passed"
-
-  @cli-test-test-3.5
-  Scenario: gg test --evals --spec runs only the evals of that spec
-    Given a project whose suites hold:
-      | unit  | adds numbers              | fails  |
-      | evals | gg-lint-2.1 lints a spec  | passes |
-      | evals | gg-plan-2.1 plans a spec  | fails  |
-    And a file "specs/gg/lint.md" containing:
-      """
-      # lint
-
-      ## 2. evals
-      - 2.1 lints a spec
-      """
-    When I run "gg test --evals --spec specs/gg/lint.md"
-    Then the exit code is 0
+    And stdout mentions "gg-lint-2.1 lints a spec passed"
+    And stdout does not mention "gg-lint-2.2"
+    And stdout does not mention "gg-plan-2.1"
     And stdout, after its progress lines, is:
       """
       suite  result  passed  failed
@@ -482,70 +442,44 @@ Feature: gg test
       """
 
   @cli-test-test-3.5
-  Scenario: the eval harness runs only the evals of the spec it is given
-    Then the eval harness, given the spec "specs/cli/test/test.md", runs only the evals:
-      | cli-test-test-2.1 |
-      | cli-test-test-2.2 |
-      | cli-test-test-2.3 |
-      | cli-test-test-2.5 |
-      | cli-test-test-2.6 |
-      | cli-test-test-2.7 |
-    And the eval harness, given the spec "specs/cli/state/state.md", runs no evals
-    And the eval harness, given no spec, runs every eval
-
-  @cli-test-test-3.5
-  Scenario: gg test --unit --spec runs only the unit tests of that spec's feature folder
+  Scenario: gg test --spec runs only the bdd scenario tagged with the name it is given
     Given a project whose suites hold:
-      | bdd   | tests/bdd/features/gg/plan.feature: plans a spec | fails |
-    And a file "specs/gg/lint/lint.md" containing:
+      | unit  | adds numbers                                     | fails  |
+      | bdd   | tests/bdd/features/gg/plan.feature: plans a spec | fails  |
+      | evals | gg-plan-2.1 plans a spec                         | fails  |
+    And a file "tests/bdd/features/gg/lint.feature" containing:
       """
-      # lint
-      - 1.1 lints a spec
+      Feature: lint
+
+        @gg-lint-1.1
+        Scenario: lints a spec
+          Given it passes
+
+        @gg-lint-1.2
+        Scenario: lints another spec
+          Given it fails
       """
-    And a file "src/lint/lint.test.ts" containing:
-      """
-      import { test } from "bun:test";
-      test("lints a spec", () => {});
-      """
-    And a file "src/plan/plan.test.ts" containing:
-      """
-      import { test } from "bun:test";
-      test("plans a spec", () => {
-        throw new Error("it fails");
-      });
-      """
-    When I run "gg test --unit --spec specs/gg/lint/lint.md"
+    When I run "gg test --spec gg-lint-1.1"
     Then the exit code is 0
+    And stdout does not mention "plan.feature"
+    And stdout does not mention "lints another spec"
     And stdout, after its progress lines, is:
       """
       suite  result  passed  failed
-      unit   passed  1       0
+      bdd    passed  1       0
 
       Test: success. 1 of 1 suites passed, 1 tests passed, 0 failed.
       """
 
   @cli-test-test-3.5
-  Scenario: gg test --spec runs only with a test type option
+  Scenario: gg test --spec refuses a name that is no test of the project
     Given a project whose suites hold:
-      | unit  | adds numbers | passes |
-    And a file "specs/gg/lint.md" containing:
-      """
-      # lint
-      - 1.1 lints a spec
-      """
-    When I run "gg test --spec specs/gg/lint.md"
+      | unit  | adds numbers             | passes |
+      | evals | gg-lint-2.1 lints a spec | passes |
+    When I run "gg test --spec gg-nope-1.1"
     Then the exit code is 1
     And stdout is empty
-    And stderr mentions "--spec runs only that spec's tests of a test type"
-
-  @cli-test-test-3.5
-  Scenario: gg test --spec refuses what is not a spec file of the project
-    Given a project whose suites hold:
-      | unit  | adds numbers | passes |
-    When I run "gg test --bdd --spec specs/nope.md"
-    Then the exit code is 1
-    And stdout is empty
-    And stderr mentions "specs/nope.md is not a spec file of the project"
+    And stderr mentions "gg-nope-1.1 is not a test of the project"
 
   @cli-test-test-2.1
   Scenario: the evals have an eval running gg test and verifying its output matches the template
@@ -942,9 +876,13 @@ Feature: gg test
     And stdout mentions "Test: success. 1 of 1 suites passed, 1 tests passed, 0 failed."
 
   @cli-test-test-1.14
-  Scenario: gg test runs the evals in parallel
+  Scenario: gg test runs as many evals at once as the config allows
     Given a project whose suites hold:
       | unit | adds numbers | passes |
+    And a file ".gg.yaml" containing:
+      """
+      parallel: 3
+      """
     And a file "specs/gg/lint.md" containing:
       """
       # lint
@@ -953,18 +891,59 @@ Feature: gg test
       - 1.1 lints a spec
 
       ## 2. evals
-      - 2.1 lints a spec with no issues
-      - 2.2 lints a spec with a typo
+      - 2.1 lints spec one
+      - 2.2 lints spec two
+      - 2.3 lints spec three
+      - 2.4 lints spec four
       """
-    And the eval agent replies to the prompt "lints a spec with no issues" with "no issues"
-    And the eval agent replies to the prompt "lints a spec with a typo" with "1 typo"
-    And the eval agent replies to each prompt only once it is running on 2 prompts at once
+    And the eval agent replies to the prompt "lints spec one" with "linted"
+    And the eval agent replies to the prompt "lints spec two" with "linted"
+    And the eval agent replies to the prompt "lints spec three" with "linted"
+    And the eval agent replies to the prompt "lints spec four" with "linted"
+    And the eval agent replies to each prompt only once it is running on 3 prompts at once
     And a fake model that grades each eval as:
-      | lints a spec with no issues | passed |
-      | lints a spec with a typo    | passed |
+      | lints spec one   | passed |
+      | lints spec two   | passed |
+      | lints spec three | passed |
+      | lints spec four  | passed |
     When I run "gg test --evals"
     Then the exit code is 0
-    And stdout mentions "Test: success. 1 of 1 suites passed, 2 tests passed, 0 failed."
+    And stdout mentions "Test: success. 1 of 1 suites passed, 4 tests passed, 0 failed."
+
+  @cli-test-test-1.14
+  Scenario: gg test never runs more evals at once than the config allows
+    Given a project whose suites hold:
+      | unit | adds numbers | passes |
+    And a file ".gg.yaml" containing:
+      """
+      parallel: 3
+      """
+    And a file "specs/gg/lint.md" containing:
+      """
+      # lint
+
+      ## 1. requirements
+      - 1.1 lints a spec
+
+      ## 2. evals
+      - 2.1 lints spec one
+      - 2.2 lints spec two
+      - 2.3 lints spec three
+      - 2.4 lints spec four
+      """
+    And the eval agent replies to the prompt "lints spec one" with "linted"
+    And the eval agent replies to the prompt "lints spec two" with "linted"
+    And the eval agent replies to the prompt "lints spec three" with "linted"
+    And the eval agent replies to the prompt "lints spec four" with "linted"
+    And the eval agent replies to each prompt only once it is running on 4 prompts at once
+    And a fake model that grades each eval as:
+      | lints spec one   | passed |
+      | lints spec two   | passed |
+      | lints spec three | passed |
+      | lints spec four  | passed |
+    When I run "gg test --evals"
+    Then the exit code is 1
+    And stdout mentions "Test: failure. 0 of 1 suites passed, 1 tests passed, 3 failed."
 
   @cli-test-test-1.15 @cli-test-test-2.7
   Scenario: gg test fails an eval that used more tokens than the default limit, saying how many it used

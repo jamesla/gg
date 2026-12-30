@@ -44,6 +44,8 @@ model: ${DEFAULT_MODEL}
 # provider: ${PROVIDER}
 # The most tokens each eval gg test runs may use. Without it, ${DEFAULT_EVAL_TOKENS}.
 # eval_tokens: ${DEFAULT_EVAL_TOKENS}
+# The most tests gg test runs in parallel at once. Without it, as many as the machine runs in parallel, at least 2.
+# parallel: 4
 `;
 
 /** What `.gg.yaml` configures. What it does not set has no value. */
@@ -56,6 +58,13 @@ export interface Config {
   provider?: typeof PROVIDER;
   /** The most tokens an eval may use. spec: config-config-3.4 */
   evalTokens?: number;
+  /** The most tests that may run in parallel at once. spec: config-config-1.5 */
+  parallel?: number;
+}
+
+/** Whether `value` is a whole number above zero. */
+function isCount(value: unknown): value is number {
+  return Number.isSafeInteger(value) && (value as number) > 0;
 }
 
 /** Whether `value` is a thinking level. */
@@ -106,7 +115,7 @@ export function readConfig(dir: string): { config: Config; failure?: string } {
   if (typeof parsed !== "object" || Array.isArray(parsed)) {
     return { config: {}, failure: `cannot read ${file}: it is not a mapping of keys to values` };
   }
-  const { model, thinking, provider, eval_tokens: evalTokens } = parsed as Record<string, unknown>;
+  const { model, thinking, provider, eval_tokens: evalTokens, parallel } = parsed as Record<string, unknown>;
   if (isSet(model) && typeof model !== "string") {
     return { config: {}, failure: `cannot read ${file}: model is not a <provider>/<id>` };
   }
@@ -116,12 +125,17 @@ export function readConfig(dir: string): { config: Config; failure?: string } {
   if (isSet(provider) && provider !== PROVIDER) {
     return { config: {}, failure: `cannot read ${file}: the inference provider ${String(provider)} is not supported: only ${PROVIDER} (oauth) is` };
   }
-  if (isSet(evalTokens) && !(Number.isSafeInteger(evalTokens) && (evalTokens as number) > 0)) {
+  if (isSet(evalTokens) && !isCount(evalTokens)) {
     return { config: {}, failure: `cannot read ${file}: eval_tokens is not a number of tokens above zero` };
+  }
+  // spec: config-config-1.5
+  if (isSet(parallel) && !isCount(parallel)) {
+    return { config: {}, failure: `cannot read ${file}: parallel is not a number of tests above zero` };
   }
   return {
     config: {
-      ...(isSet(evalTokens) ? { evalTokens: evalTokens as number } : {}),
+      ...(isCount(evalTokens) ? { evalTokens } : {}),
+      ...(isCount(parallel) ? { parallel } : {}),
       ...(model ? { model: model as string } : {}),
       ...(isThinking(thinking) ? { thinking } : {}),
       ...(provider === PROVIDER ? { provider } : {}),

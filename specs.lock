@@ -1402,10 +1402,10 @@
     },
     {
       "specFile": "specs/cli/test/test.md",
-      "specHash": "9194816ce7f90f3d94a23ac792309bdf4a811d169e9e49250771a68337634255",
+      "specHash": "c12cb7b50abc0dd58e046a5b2cc1f4b396883e431315cf96099bc3ec6a8d5a6c",
       "specNumber": "1.14",
       "specPath": "test > 1. requirements",
-      "appliedHash": "9194816ce7f90f3d94a23ac792309bdf4a811d169e9e49250771a68337634255"
+      "appliedHash": "c12cb7b50abc0dd58e046a5b2cc1f4b396883e431315cf96099bc3ec6a8d5a6c"
     },
     {
       "specFile": "specs/cli/test/test.md",
@@ -1528,10 +1528,10 @@
     },
     {
       "specFile": "specs/cli/test/test.md",
-      "specHash": "656d30604e9fc85a024a31267de0742712ed09ed70de7a86c7f9acfd53fcbf1b",
+      "specHash": "ede8e5f0a8450f55c53ccf4495642867a686ff9f1bff980794bd099d90721d6f",
       "specNumber": "3.5",
       "specPath": "test > 3. options",
-      "appliedHash": "656d30604e9fc85a024a31267de0742712ed09ed70de7a86c7f9acfd53fcbf1b"
+      "appliedHash": "ede8e5f0a8450f55c53ccf4495642867a686ff9f1bff980794bd099d90721d6f"
     },
     {
       "specFile": "specs/cli/test/test.md",
@@ -1616,6 +1616,13 @@
       "specNumber": "1.4",
       "specPath": "config > 1. requirements",
       "appliedHash": "8a3a96067537c71f2cbed3ed66c1b63a9c8fad105d1250cbe4573ca8a3097fd9"
+    },
+    {
+      "specFile": "specs/config/config.md",
+      "specHash": "e512c830f285669cc883be2e2a3470e3dced935689a21ddd10556aada5c79522",
+      "specNumber": "1.5",
+      "specPath": "config > 1. requirements",
+      "appliedHash": "e512c830f285669cc883be2e2a3470e3dced935689a21ddd10556aada5c79522"
     },
     {
       "specFile": "specs/config/config.md",

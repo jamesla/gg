@@ -148,7 +148,7 @@ function evalPromptsOf(agent: { tasks: Task[] }): string[] {
   return agent.tasks.filter((task) => !task.prompt.startsWith("Grade")).map((task) => task.prompt);
 }
 
-// spec: cli-test-test-1.1, cli-test-test-1.4, cli-test-test-1.9, cli-test-test-1.10, cli-test-test-1.12, cli-test-test-1.13, cli-test-test-1.14, cli-test-test-1.16
+// spec: cli-test-test-1.1, cli-test-test-1.4, cli-test-test-1.9, cli-test-test-1.10, cli-test-test-1.12, cli-test-test-1.13, cli-test-test-1.14, cli-test-test-1.16, cli-test-test-3.5
 test("runGraded runs each eval as a prompt to the agent, in parallel, grades it, and lists each that failed by its id with why", async () => {
   const root = tempDir();
   files(root, { "specs/gg/lint.md": "# lint\n\n## 2. evals\n- 2.1 lints a spec with a typo\n- 2.2 lints a spec\n", "specs/gg/plan/plan.md": PLAN, "src/test/evals.ts": "" });
@@ -175,10 +175,10 @@ test("runGraded runs each eval as a prompt to the agent, in parallel, grades it,
     stubbed: [],
   });
   const failedRunner = fakeRunner(1);
-  const failedAll = await runGraded(root, {}, failedRunner, { ...grader, agent: fakeAgent(() => ({ output: "failed" })) }, "specs/gg/plan/plan.md");
+  const failedAll = await runGraded(root, {}, failedRunner, { ...grader, agent: fakeAgent(() => ({ output: "failed" })) }, "gg-plan-plan-2.1");
   expect(failedAll.failures).toEqual(["gg-plan-plan-2.1 plans a spec with no issues"]);
   expect(failedRunner.said).toContain(`⎿ ${NO_REASON}`);
-  const unrun = await runGraded(root, {}, fakeRunner(), undefined, "specs/gg/plan/plan.md");
+  const unrun = await runGraded(root, {}, fakeRunner(), undefined, "gg-plan-plan-2.1");
   expect(unrun.failures).toEqual(["gg-plan-plan-2.1 plans a spec with no issues\n    why: gg has no agent to run it with"]);
   expect(await runGraded(tempDir(), {}, fakeRunner(), grader)).toEqual({ suite: "evals", passed: 0, failed: 0, failures: [], stubbed: [] });
 });

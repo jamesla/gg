@@ -5,8 +5,7 @@ import { join } from "node:path";
 import { sink, tempDir } from "../../tests/unit/helpers";
 import type { Agent } from "../agent/agent";
 import type { Ran, Run } from "./run";
-import { BddProgress, detailed, lineFeed, remove, report, type Spec, specOf, stepError, specUnitTests, STUBBED_WARNING, test, unitError, unitResult, writable } from "./test";
-import { readFileSync } from "node:fs";
+import { BddProgress, detailed, lineFeed, remove, report, singleOf, stepError, STUBBED_WARNING, type Suite, test, unitError, unitResult, writable } from "./test";
 
 const ok = (stdout: string, stderr = ""): Ran => ({ code: 0, stdout, stderr });
 
@@ -316,101 +315,41 @@ function files(root: string, written: Record<string, string>): void {
   }
 }
 
-unit("specOf names a spec file of the project, its name, bdd and folders, and refuses anything else", () => {
+// spec: cli-test-test-3.5
+unit("singleOf names the suites that hold a test, an eval by its id or a bdd scenario by its tag, and refuses anything else", () => {
   const root = tempDir();
-  files(root, { "specs/cli/plan/plan.md": "- 1.1 a\n", "README.md": "# r\n", "specs/dir.md/x": "" });
-  expect(specOf(root, "./specs/cli/plan/plan.md", ["bdd"])).toEqual({
-    spec: { file: "specs/cli/plan/plan.md", name: "cli-plan-plan", feature: "tests/bdd/features/cli/plan/plan.feature", folders: ["plan", "cli"] },
+  files(root, {
+    "specs/gg/lint.md": "# lint\n\n## 2. evals\n- 2.1 lints\n",
+    "tests/bdd/features/gg/lint.feature": "@gg-lint\nFeature: lint\n\n  @gg-lint-1.1 @stubbed\n  Scenario: lints\n    Given it passes\n",
+    "tests/bdd/features/gg/both.feature": "Feature: both\n\n  @gg-lint-2.1\n  Scenario: lints\n    Given it passes # @gg-lint-1.2\n",
+    "node_modules/x/a.feature": "Feature: x\n\n  @gg-lint-1.3\n  Scenario: x\n",
   });
-  expect(specOf(root, "specs/cli/plan/plan.md", [])).toEqual({ failure: expect.stringContaining("--unit, --bdd, --evals") });
-  for (const file of ["README.md", "specs/nope.md", "specs/dir.md", "specs/cli/plan"]) {
-    expect(specOf(root, file, ["unit"])).toEqual({ failure: expect.stringContaining(`${file} is not a spec file of the project`) });
+  expect(singleOf(root, "gg-lint-1.1", [])).toEqual({ single: { name: "gg-lint-1.1", suites: ["bdd"] } });
+  expect(singleOf(root, "gg-lint", [])).toEqual({ single: { name: "gg-lint", suites: ["bdd"] } });
+  expect(singleOf(root, "gg-lint-2.1", [])).toEqual({ single: { name: "gg-lint-2.1", suites: ["bdd", "evals"] } });
+  expect(singleOf(root, "gg-lint-2.1", ["evals"])).toEqual({ single: { name: "gg-lint-2.1", suites: ["evals"] } });
+  const refused: [string, Suite[]][] = [["gg-lint-1.1", ["unit", "evals"]], ["gg-lint-1.2", []], ["gg-lint-1.3", []], ["gg-lint-1", []]];
+  for (const [name, only] of refused) {
+    expect(singleOf(root, name, only)).toEqual({ failure: expect.stringContaining(`${name} is not a test of the project`) });
   }
 });
 
-unit("specUnitTests finds the unit tests of the closest feature folder named after the spec", () => {
+// spec: cli-test-test-3.5
+unit("test, given a single test, runs only the suites that hold it: the bdd scenario of its tag and the eval of its id", async () => {
   const root = tempDir();
-  files(root, {
-    "src/state/lock.test.ts": "",
-    "src/state/lock.ts": "",
-    "src/add.spec.js": "",
-    "src/plan/plan_test.ts": "",
-    "node_modules/state/x.test.ts": "",
-    "tests/bdd/state/x.test.ts": "",
-    "tests/unit/state.test.ts": "",
-  });
-  const spec = (folders: string[]): Spec => ({ file: "", name: "", feature: "", folders });
-  expect(specUnitTests(root, spec(["add", "state", "cli"]))).toEqual(["src/add.spec.js"]);
-  expect(specUnitTests(root, spec(["rm", "state", "cli"])).sort()).toEqual(["src/state/lock.test.ts", "tests/unit/state.test.ts"]);
-  expect(specUnitTests(root, spec(["plan"]))).toEqual(["src/plan/plan_test.ts"]);
-  expect(specUnitTests(root, spec(["herdr-integration"]))).toEqual([]);
-});
-
-unit("test, given a spec, runs only its unit tests without coverage, its bdd and its evals", async () => {
-  const root = tempDir();
-  files(root, {
-    "bunfig.toml": "[test]\nroot = \"src\"\ncoverage = true\ncoverageThreshold = 1.0\n",
-    "specs/gg/lint.md": "- 1.1 a\n\n## 2. evals\n- 2.1 b\n",
-    "specs/gg/plan.md": "## 2. evals\n- 2.1 c\n",
-    "src/lint/lint.test.ts": "",
-    "src/plan/plan.test.ts": "",
-    "tests/bdd/features/gg/lint.feature": "Feature: lint\n",
-  });
-  const found = specOf(root, "specs/gg/lint.md", ["unit"]);
-  const spec = (found as { spec: Spec }).spec;
+  files(root, { "specs/gg/lint.md": "# lint\n\n## 2. evals\n- 2.1 b\n- 2.2 c\n" });
   const args: string[][] = [];
-  let config = "";
-  let cucumber = "";
-  const run: Run = async (_command, given) => {
-    args.push(given);
-    if (given[0]?.startsWith("--config=")) {
-      config = readFileSync(given[0].slice("--config=".length), "utf8");
-    }
-    if (given[0] === "--format") {
-      cucumber = readFileSync(join(root, given[3] as string), "utf8");
-    }
-    return ok(" 1 pass\n 0 fail\n");
-  };
+  const run: Run = async (_command, given) => (args.push(given), ok(""));
   const prompts: string[] = [];
   const agent: Agent = async (task) => (prompts.push(task.prompt), { failure: undefined, output: "passed" });
-  expect(await test(run, root, ["unit", "bdd", "evals"], sink().write, Date.now, spec, { agent, model: undefined, agentDir: undefined })).toBe(0);
-  expect(args[0]?.slice(1)).toEqual(["test", "./src/lint/lint.test.ts"]);
-  expect(config).toBe("[test]\nroot = \"src\"\n");
-  expect(args[1]?.[2]).toBe("--config");
-  expect(JSON.parse(cucumber)).toEqual({ default: { paths: ["tests/bdd/features/gg/lint.feature"] } });
+  const out = sink();
+  const single = { name: "gg-lint-2.1", suites: ["bdd", "evals"] as Suite[] };
+  expect(await test(run, root, [], out.write, Date.now, single, { agent, model: undefined, agentDir: undefined })).toBe(0);
+  expect(args).toHaveLength(1);
+  expect(args[0]?.slice(2)).toEqual(["--tags", "@gg-lint-2.1"]);
   expect(prompts[0]).toBe("b");
   expect(prompts).toHaveLength(2);
-  expect(args).toHaveLength(2);
-});
-
-unit("test, given a spec without unit tests or a bdd, runs no unit tests and fails its bdds", async () => {
-  const root = tempDir();
-  files(root, { "specs/gg/lint.md": "- 1.1 a\n" });
-  const spec = (specOf(root, "specs/gg/lint.md", ["unit"]) as { spec: Spec }).spec;
-  const { run, ran } = fakeRun({});
-  const out = sink();
-  expect(await test(run, root, ["unit", "bdd"], out.write, Date.now, spec)).toBe(1);
-  expect(ran).toEqual([]);
-  expect(out.text()).toContain("⏺ unit   passed  0 passed, 0 failed (");
-  expect(out.text()).toContain("⏺ bdd    running 0 features\n");
-  expect(out.text()).toContain("  - tests/bdd/features/gg/lint.feature does not exist: specs/gg/lint.md has no bdd\n");
-});
-
-unit("test, given a spec, runs its bdd with the project's cucumber config, only its feature", async () => {
-  const root = tempDir();
-  files(root, {
-    "cucumber.json": JSON.stringify({ default: { paths: ["tests/**/*.feature"], import: ["main.ts"] }, other: {} }),
-    "specs/gg/lint.md": "- 1.1 a\n",
-    "tests/bdd/features/gg/lint.feature": "Feature: lint\n",
-  });
-  const spec = (specOf(root, "specs/gg/lint.md", ["bdd"]) as { spec: Spec }).spec;
-  let cucumber = "";
-  const run: Run = async (_command, given) => {
-    cucumber = readFileSync(join(root, given[3] as string), "utf8");
-    return ok("");
-  };
-  await test(run, root, ["bdd"], sink().write, Date.now, spec);
-  expect(JSON.parse(cucumber)).toEqual({ default: { paths: ["tests/bdd/features/gg/lint.feature"], import: ["main.ts"] }, other: {} });
+  expect(out.text()).not.toContain("⏺ unit");
 });
 
 // spec: cli-test-test-1.2
@@ -462,6 +401,26 @@ unit("test runs the specs' evals as prompts to the agent, graded, with no other 
   expect(prompts[0]).toBe("does a");
   expect(out.text()).toContain("⏺ evals  running 1 evals\n⏺ evals  a-2.1 does a passed (1.0s, 0 tokens)\n");
   expect(out.text()).toEndWith("Test: success. 1 of 1 suites passed, 1 tests passed, 0 failed.\n");
+});
+
+// spec: cli-test-test-1.14, config-config-1.5
+unit("test runs at most as many evals at once as the project's config allows", async () => {
+  const root = tempDir();
+  files(root, { ".gg.yaml": "parallel: 2\n", "specs/a.md": "# a\n\n## 2. evals\n- 2.1 does a\n- 2.2 does b\n- 2.3 does c\n- 2.4 does d\n" });
+  let running = 0;
+  let most = 0;
+  const agent: Agent = async (task) => {
+    if (task.prompt.startsWith("Grade")) {
+      return { failure: undefined, output: "passed" };
+    }
+    most = Math.max(most, ++running);
+    await Bun.sleep(10);
+    running--;
+    return { failure: undefined, output: "" };
+  };
+  const out = sink();
+  expect(await test(fakeRun({}).run, root, ["evals"], out.write, clock(1000), undefined, { agent, model: undefined, agentDir: undefined })).toBe(0);
+  expect(most).toBe(2);
 });
 
 unit("test fails the evals when the project's config cannot be read", async () => {

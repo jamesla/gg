@@ -77,6 +77,17 @@ test("a config configures the most tokens an eval may use, 5000 unless it says, 
   expect(CONFIG).toContain("\n# eval_tokens: 5000\n");
 });
 
+// spec: config-config-1.5
+test("a config configures the most tests that may run in parallel at once, and tells how in its comments", () => {
+  expect(readConfig(project("parallel: 3\n"))).toEqual({ config: { parallel: 3 } });
+  expect(readConfig(project("parallel:\n"))).toEqual({ config: {} });
+  for (const value of ["0", "1.5", "many", "[2]"]) {
+    expect(readConfig(project(`parallel: ${value}\n`)).failure).toEndWith("parallel is not a number of tests above zero");
+  }
+  expect(CONFIG).toContain("\n# parallel: 4\n");
+  expect(CONFIG).toContain("The most tests gg test runs in parallel at once.");
+});
+
 test("the config gg init creates tells how to set the thinking level and the inference provider, in comments", () => {
   expect(CONFIG).toContain("\n# thinking: medium\n");
   expect(CONFIG).toContain("\n# provider: anthropic\n");

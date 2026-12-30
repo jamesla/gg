@@ -1310,22 +1310,6 @@ Then("the eval harness rejects as gg test output {string}", async function (outp
   assert.throws(() => checkTestOutput(`${output.replaceAll("\\n", "\n")}\n`));
 });
 
-Then("the eval harness, given the spec {string}, runs only the evals:", async function (spec: string, table: DataTable) {
-  const { selected } = (await harnessModule()) as unknown as { selected(args: string[]): Eval[] };
-  assert.deepEqual(selected(["--spec", spec]).map((each) => each.id), table.raw().map(([id]) => id));
-});
-
-Then("the eval harness, given the spec {string}, runs no evals", async function (spec: string) {
-  const { selected } = (await harnessModule()) as unknown as { selected(args: string[]): Eval[] };
-  assert.deepEqual(selected(["--spec", spec]), []);
-});
-
-Then("the eval harness, given no spec, runs every eval", async function () {
-  const module = await harnessModule();
-  const { selected } = module as unknown as { selected(args: string[]): Eval[] };
-  assert.deepEqual(selected([]), module.EVALS);
-});
-
 /** Runs the eval, against the gg binary the bdds test: it fails by throwing. */
 Then("the eval harness's eval {string} passes with the gg under test", async function (id: string) {
   await (await harnessEval(id)).run(GG);

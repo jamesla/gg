@@ -2,20 +2,20 @@
 // the project's stack runs them, streaming a progress line as each suite starts and ends,
 // as each bdd feature and each eval ends, then shows one table of their results, what
 // failed in each, then a summary. The suites keep their temporary files in a directory of
-// the run, which is deleted once they complete. Given a spec, each suite runs only the
-// tests of that spec: its bdd feature, its evals, and the unit tests of its feature folder.
+// the run, which is deleted once they complete. Given the name of a single test, an eval's
+// id or a bdd scenario's tag, only that test runs.
 // The evals are those of the specs' evals sections, each a prompt to an agent of the pi sdk,
 // graded, never run by an eval harness of the project's own.
 
-import { chmodSync, existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 
 import type { Write } from "../agent/log";
 import { EXIT_FAILURE, EXIT_OK } from "../cli/exit";
 import { readConfig } from "../config/config";
-import { type Grader, runGraded } from "./graded";
+import { type Grader, runGraded, specEvals } from "./graded";
 import type { Ran, Run } from "./run";
 
 /** The suites of a project, in the order gg test runs and shows them. */
@@ -25,94 +25,51 @@ export type Suite = (typeof SUITES)[number];
 /** The flag of `gg test` that runs each suite on its own. */
 export const SUITE_FLAGS: Record<Suite, string> = { unit: "unit", bdd: "bdd", evals: "evals" };
 
-/** A spec whose tests alone are run: its file, its name and its bdd feature. */
-export interface Spec {
-  /** The spec file, relative to the project root, e.g. `specs/cli/plan/plan.md`. */
-  file: string;
-  /** Its name: its path under `specs/` joined with `-`, e.g. `cli-plan-plan`, which its evals' ids start with. */
-  name: string;
-  /** Its bdd feature, e.g. `tests/bdd/features/cli/plan/plan.feature`. */
-  feature: string;
-  /** The names of the folders its unit tests may be in, the closest first: its own name, then its parent directories'. */
-  folders: string[];
-}
-
-/**
- * The spec `file` names in the project `root`, or why gg test cannot run only its tests: it
- * is not a spec file of the project, under `specs/`, or no suite is named to run it with.
- */
-export function specOf(root: string, file: string, only: Suite[]): { spec: Spec } | { failure: string } {
-  if (only.length === 0) {
-    return { failure: `--spec runs only that spec's tests of a test type: give it with ${SUITES.map((suite) => `--${SUITE_FLAGS[suite]}`).join(", ")}` };
-  }
-  const path = relative(root, join(root, file));
-  const under = path.startsWith("specs/") ? path.slice("specs/".length) : "";
-  if (!under.endsWith(".md") || !existsSync(join(root, path)) || !statSync(join(root, path)).isFile()) {
-    return { failure: `${file} is not a spec file of the project: name one under specs/, e.g. specs/specs.md` };
-  }
-  const parts = under.slice(0, -".md".length).split("/");
-  const folders = [...new Set([...parts].reverse())];
-  return { spec: { file: path, name: parts.join("-"), feature: `tests/bdd/features/${parts.join("/")}.feature`, folders } };
-}
-
-/** Folders the unit tests of a project are never in: what git, packages and builds leave. */
+/** Folders the tests of a project are never in: what git, packages and builds leave. */
 const NOT_TESTS = new Set([".git", "node_modules", "result", "tmp", "coverage", ".direnv"]);
 
-/** The unit test files of the project in `root`, under `under`, relative to `root`. */
-function unitTestFiles(root: string, under = ""): string[] {
+/** The bdd feature files of the project in `root`, under `under`, relative to `root`. */
+function featureFiles(root: string, under = ""): string[] {
   return readdirSync(join(root, under), { withFileTypes: true }).flatMap((entry) => {
     const path = under === "" ? entry.name : `${under}/${entry.name}`;
     if (entry.isDirectory()) {
-      return NOT_TESTS.has(entry.name) || path === "tests/bdd" ? [] : unitTestFiles(root, path);
+      return NOT_TESTS.has(entry.name) ? [] : featureFiles(root, path);
     }
-    return /[._](test|spec)\.[cm]?[jt]sx?$/.test(entry.name) ? [path] : [];
+    return entry.name.endsWith(".feature") ? [path] : [];
   });
 }
 
+/** Whether a bdd feature of the project in `root` tags a scenario, or itself, `@<name>`. */
+export function tagged(root: string, name: string): boolean {
+  return featureFiles(root).some((file) =>
+    readFileSync(join(root, file), "utf8")
+      .split("\n")
+      .some((line) => line.trim().startsWith("@") && line.trim().split(/\s+/).includes(`@${name}`)),
+  );
+}
+
+/** The single test gg test runs alone: its name, an eval's id or a bdd scenario's tag, and the suites that hold it. spec: cli-test-test-3.5 */
+export interface Single {
+  name: string;
+  suites: Suite[];
+}
+
 /**
- * The unit tests of `spec`: those in the closest folder named after it or one of its parent
- * directories, as src is grouped by feature, or a test file named after it. None when no
- * folder is.
+ * The single test `name` names in the project `root`, e.g. `cli-test-test-2.1`: the eval of
+ * that id, or the bdd scenario tagged with it, of the suites `only` names, or of any when it
+ * names none; or why gg test cannot run it: it is no test of the project. spec: cli-test-test-3.5
  */
-export function specUnitTests(root: string, spec: Spec): string[] {
-  const files = unitTestFiles(root);
-  for (const folder of spec.folders) {
-    const found = files.filter((file) => {
-      const parts = file.split("/");
-      const stem = (parts.pop() ?? "").split(".")[0];
-      return stem === folder || parts.includes(folder);
-    });
-    if (found.length > 0) {
-      return found;
-    }
+export function singleOf(root: string, name: string, only: Suite[]): { single: Single } | { failure: string } {
+  const held: Record<Suite, () => boolean> = {
+    unit: () => false,
+    bdd: () => tagged(root, name),
+    evals: () => specEvals(root).some((found) => found.id === name),
+  };
+  const suites = SUITES.filter((suite) => (only.length === 0 || only.includes(suite)) && held[suite]());
+  if (suites.length === 0) {
+    return { failure: `${name} is not a test of the project: name an eval or the tag of a bdd scenario, e.g. cli-test-test-2.1` };
   }
-  return [];
-}
-
-/**
- * The bun config the unit tests of one spec run with: the project's, without its coverage,
- * which only the whole suite can reach.
- */
-function configWithoutCoverage(root: string, temp: Temp): string {
-  const file = join(root, "bunfig.toml");
-  const config = existsSync(file) ? readFileSync(file, "utf8") : "";
-  const written = join(temp.dir, "bunfig.toml");
-  writeFileSync(written, config.split("\n").filter((line) => !/^\s*coverage/.test(line)).join("\n"));
-  return written;
-}
-
-/**
- * The cucumber config the bdd of one spec runs with: the project's `cucumber.json`, its
- * default profile running only the feature `feature`, as cucumber adds the features named on
- * its command line to those of its config. Its path is relative to the project.
- */
-function configOfFeature(root: string, feature: string, temp: Temp): string {
-  const file = join(root, "cucumber.json");
-  const config = (existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {}) as { default?: Record<string, unknown> };
-  const written = join(temp.dir, "cucumber.json");
-  writeFileSync(written, JSON.stringify({ ...config, default: { ...config.default, paths: [feature] } }));
-  // Cucumber reads its config file from a path relative to the project.
-  return relative(root, written);
+  return { single: { name, suites } };
 }
 
 /** How a suite ended: how many of its tests passed and failed, and what failed. */
@@ -413,13 +370,10 @@ export class BddProgress {
 }
 
 /** Runs cucumber, the bdd runner compiled into gg, following the messages it reports, as it reports them, from the file it writes them to. */
-async function runBdds(root: string, run: Run, say: Say, detail: Detail, now: Clock, temp: Temp, spec?: Spec): Promise<Result> {
-  if (spec !== undefined && !existsSync(join(root, spec.feature))) {
-    say("running 0 features");
-    return { suite: "bdd", passed: 0, failed: 0, failures: [`${spec.feature} does not exist: ${spec.file} has no bdd`] };
-  }
+async function runBdds(root: string, run: Run, say: Say, detail: Detail, now: Clock, temp: Temp, single?: Single): Promise<Result> {
   const report = join(temp.dir, "cucumber.ndjson");
-  const args = ["--format", `message:${report}`, ...(spec === undefined ? [] : ["--config", configOfFeature(root, spec.feature, temp)])];
+  // spec: cli-test-test-3.5
+  const args = ["--format", `message:${report}`, ...(single === undefined ? [] : ["--tags", `@${single.name}`])];
   const followed = new BddProgress(say, now, detail);
   const feed = lineFeed((line) => followed.message(line));
   const decoder = new StringDecoder("utf8");
@@ -448,30 +402,24 @@ async function runBdds(root: string, run: Run, say: Say, detail: Detail, now: Cl
  * The evals are those of the specs' evals sections, each a prompt to the eval agent of
  * `grader`, which grades them; an eval harness of the project's own is never run. spec: cli-test-test-1.13
  */
-async function runSuite(suite: Suite, root: string, run: Run, say: Say, detail: Detail, now: Clock, temp: Temp, spec?: Spec, grader?: Grader): Promise<Result> {
+async function runSuite(suite: Suite, root: string, run: Run, say: Say, detail: Detail, now: Clock, temp: Temp, single?: Single, grader?: Grader): Promise<Result> {
   if (suite === "unit") {
     say("running");
-    let args = ["test"];
-    if (spec !== undefined) {
-      const files = specUnitTests(root, spec);
-      if (files.length === 0) {
-        return { suite, passed: 0, failed: 0, failures: [] };
-      }
-      args = [`--config=${configWithoutCoverage(root, temp)}`, "test", ...files.map((file) => `./${file}`)];
-    }
+    const args = ["test"];
     const ran = await run("bun", args, root, undefined, temp.env);
     return ended(unitResult(ran), ran, "bun", args);
   }
   if (suite === "bdd") {
-    return runBdds(root, run, say, detail, now, temp, spec);
+    return runBdds(root, run, say, detail, now, temp, single);
   }
   const configured = readConfig(root);
   if (configured.failure !== undefined) {
     say("running 0 evals");
     return { suite, passed: 0, failed: 0, failures: [configured.failure] };
   }
-  const runner = { say, detail, now, since: (start: number) => seconds(now, start), env: temp.env };
-  return runGraded(root, configured.config, runner, grader, spec?.file);
+  // spec: cli-test-test-1.14, config-config-1.5
+  const runner = { say, detail, now, since: (start: number) => seconds(now, start), env: temp.env, parallel: configured.config.parallel };
+  return runGraded(root, configured.config, runner, grader, single?.name);
 }
 
 /** How long gg test waits for the programs a suite started to stop writing temporary files, in milliseconds. */
@@ -564,21 +512,22 @@ export function report(results: Result[]): string {
 
 /**
  * Runs the suites `only` names, or every suite when it names none, of the project in
- * `root`, streaming their progress, then shows their results; given `spec`, each runs only
- * the tests of that spec. `grader` runs the evals, as prompts to its agent, and grades them. The
+ * `root`, streaming their progress, then shows their results; given `single`, only that test
+ * runs, in the suites that hold it. `grader` runs the evals, as prompts to its agent, and grades them. The
  * temporary files the suites create are deleted once they complete. Returns the exit code:
  * failure unless every suite passed.
  */
-export async function test(run: Run, root: string, only: Suite[], out: Write, now: Clock = Date.now, spec?: Spec, grader?: Grader): Promise<number> {
+export async function test(run: Run, root: string, only: Suite[], out: Write, now: Clock = Date.now, single?: Single, grader?: Grader): Promise<number> {
   const results: Result[] = [];
   out("\n");
   const temp = tempOf();
   try {
-    for (const suite of SUITES.filter((suite) => only.length === 0 || only.includes(suite))) {
+    const suites = single?.suites ?? SUITES.filter((suite) => only.length === 0 || only.includes(suite));
+    for (const suite of suites) {
       const say = progress(suite, out);
       const detail = detailOf(out);
       const start = now();
-      const result = await runSuite(suite, root, run, say, detail, now, temp, spec, grader);
+      const result = await runSuite(suite, root, run, say, detail, now, temp, single, grader);
       say(`${(passed(result) ? "passed" : "failed").padEnd(8)}${result.passed} passed, ${result.failed} failed (${seconds(now, start)})`);
       (result.details ?? []).forEach(detail);
       results.push(result);
