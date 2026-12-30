@@ -15,4 +15,4 @@ creates a project .gg.yaml config
 - 3.1 allows a user to configure a model
 - 3.2 allows a user to configure a thinking level
 - 3.3 allows a user to configure an inference provider (currently only supports anthropic oauth)
-- 3.4 allows a user to configure the command that runs one eval prompt
+- 3.4 allows a user to configure the eval command, which reads one eval prompt on stdin and reports the tokens it used

@@ -68,9 +68,10 @@ test("a config configures how hard the agent thinks and the inference provider",
 });
 
 // spec: config-config-3.4
-test("a config configures the command that runs one eval prompt, and tells how in its comments", () => {
+test("a config configures the eval command, and tells how in its comments", () => {
   expect(readConfig(project("eval: make eval\n"))).toEqual({ config: { eval: "make eval" } });
-  expect(CONFIG).toContain("the command that runs one eval prompt");
+  expect(CONFIG).toContain("reads one eval prompt on stdin");
+  expect(CONFIG).toContain("reports the tokens it used");
   expect(CONFIG).toContain("\n# eval: make eval\n");
 });
 

@@ -267,6 +267,7 @@ export async function generate(agent: Agent, root: string, options: Options, out
     thinking: options.thinking,
     agentDir: options.agentDir,
     protects: GENERATE_PROTECTS,
+    reverts: GENERATE_PROTECTS,
     check: endsGenerating,
     progress,
   };

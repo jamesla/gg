@@ -124,3 +124,20 @@ test("the agent does not end while what its commands started in the background, 
   const pid = Number(readFileSync(join(ran.cwd, "tests.pid"), "utf8"));
   expect(() => process.kill(pid, 0)).toThrow();
 });
+
+test("whatever the agent writes to where its task reverts, however it writes it, is reverted and it is told", async () => {
+  // spec: cli-apply-apply-1.3
+  const runs = (command: string) => [{ type: "tool" as const, name: "bash", input: { command } }];
+  const ran = await run({ replies: [runs("mkdir specs && cd sp*s && echo sneaked > a.md"), says("done")] }, { task: { protects: [], reverts: ["specs"] } });
+  expect(ran.failure).toBeUndefined();
+  expect(existsSync(join(ran.cwd, "specs"))).toBe(false);
+  expect(JSON.stringify(ran.requests[1].messages)).toContain("gg reverted what this call wrote to specs/, which the agent may not write to: specs");
+});
+
+test("what the agent's background commands write to where its task reverts, once it is done, is reverted", async () => {
+  // spec: cli-apply-apply-1.3
+  const command = "sh -c 'while true; do mkdir -p specs; echo late > specs/late.md; sleep 0.05; done' > /dev/null 2>&1 &";
+  const ran = await run({ replies: [[{ type: "tool" as const, name: "bash", input: { command } }], says("done")] }, { task: { reverts: ["specs"] } });
+  expect(ran.failure).toBeUndefined();
+  expect(existsSync(join(ran.cwd, "specs/late.md"))).toBe(false);
+});

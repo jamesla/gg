@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { sink, tempDir } from "../../tests/unit/helpers";
 import type { Agent } from "../agent/agent";
 import type { Ran, Run } from "./run";
-import { BddProgress, EvalsProgress, evalsResult, lineFeed, remove, report, type Spec, specOf, specUnitTests, STUBBED_WARNING, test, unitResult, unmarked, writable } from "./test";
+import { BddProgress, lineFeed, remove, report, type Spec, specOf, specUnitTests, STUBBED_WARNING, test, unitResult, writable } from "./test";
 import { readFileSync } from "node:fs";
 
 const ok = (stdout: string, stderr = ""): Ran => ({ code: 0, stdout, stderr });
@@ -20,14 +20,6 @@ unit("unitResult counts bun test's passes and failures and names each failure", 
   const stderr = "a.test.ts:\n(pass) adds [0.03ms]\nerror: no\n(fail) subs [0.12ms]\n(fail) divides\n\n 1 pass\n 2 fail\n";
   expect(unitResult({ code: 1, stdout: "", stderr })).toEqual({ suite: "unit", passed: 1, failed: 2, failures: ["subs", "divides"] });
   expect(unitResult(ok(""))).toEqual({ suite: "unit", passed: 0, failed: 0, failures: [] });
-});
-
-unit("evalsResult reads the eval harness's table", () => {
-  const stdout = "2.1 failed  before the table\nEVAL  RESULT  DESCRIPTION\n2.1   failed  verifies a\n2.2   passed  verifies b\n";
-  expect(evalsResult(ok(stdout))).toEqual({ suite: "evals", passed: 1, failed: 1, failures: ["2.1 verifies a"], stubbed: [] });
-  expect(evalsResult(ok("no table"))).toEqual({ suite: "evals", passed: 0, failed: 0, failures: [], stubbed: [] });
-  const why = { code: 1, stdout: "EVAL  RESULT  DESCRIPTION\n2.1  failed  a\n2.2  failed  b\n2.3  failed  c", stderr: "2.1: it broke\nat x\n2.2: \n" };
-  expect(evalsResult(why).failures).toEqual(["2.1 a\n    why: it broke", "2.2 b", "2.3 c"]);
 });
 
 unit("lineFeed passes on each whole line once its end has come", () => {
@@ -91,33 +83,6 @@ unit("BddProgress counts only the features with a scenario to run, not those cuc
   expect(said[0]).toBe("running 1 features");
 });
 
-unit("EvalsProgress shows how many evals run, then each eval as its row comes", () => {
-  const said: string[] = [];
-  const followed = new EvalsProgress((text) => said.push(text), clock(2000));
-  for (const line of ["1..2", "x   failed  before the table", "EVAL  RESULT  DESCRIPTION", "1.1   passed  verifies a", "1..9", "2.1   failed  verifies b"]) {
-    followed.line(line);
-  }
-  followed.end();
-  expect(said).toEqual(["running 2 evals", "1.1 verifies a passed (2.0s)", "2.1 verifies b failed (2.0s)"]);
-  const unplanned: string[] = [];
-  const other = new EvalsProgress((text) => unplanned.push(text), clock());
-  ["EVAL  RESULT  DESCRIPTION", "1.1  passed  a"].forEach((line) => other.line(line));
-  other.end();
-  expect(unplanned).toEqual(["1.1 a passed (1.5s)", "running 1 evals"]);
-});
-
-// spec: cli-test-test-1.5, cli-test-test-1.6
-unit("an eval marked stubbed ends its description with # stubbed, which gg test leaves out", () => {
-  expect(unmarked("verifies a # stubbed")).toEqual({ description: "verifies a", stubbed: true });
-  expect(unmarked("verifies a")).toEqual({ description: "verifies a", stubbed: false });
-  const stdout = "EVAL  RESULT  DESCRIPTION\n1.1   passed  verifies a # stubbed\n2.1   failed  verifies b # stubbed\n2.2   passed  verifies c\n";
-  expect(evalsResult(ok(stdout))).toEqual({ suite: "evals", passed: 2, failed: 1, failures: ["2.1 verifies b"], stubbed: ["1.1 verifies a", "2.1 verifies b"] });
-  const said: string[] = [];
-  const followed = new EvalsProgress((text) => said.push(text), clock(2000));
-  ["1..1", "EVAL  RESULT  DESCRIPTION", "1.1   passed  verifies a # stubbed"].forEach((line) => followed.line(line));
-  expect(said).toEqual(["running 1 evals", "1.1 verifies a passed (2.0s)"]);
-});
-
 unit("BddProgress keeps the scenarios tagged @stubbed that ran", () => {
   const followed = new BddProgress(() => {}, clock());
   const lines = messages([
@@ -179,35 +144,37 @@ unit("test runs every suite in the project, in order, streaming their progress, 
   const root = tempDir();
   const cucumber = messages([["a.feature", "one", "PASSED"]]);
   const { run, ran } = fakeRun(
-    { test: ok("", " 2 pass\n 0 fail\n"), "src/test/evals.ts": ok("1..1\nEVAL  RESULT  DESCRIPTION\n2.1  passed  a") },
+    { test: ok("", " 2 pass\n 0 fail\n") },
     cucumber,
     250,
   );
   const out = sink();
   expect(await test(run, root, [], out.write, clock(1000))).toBe(0);
-  expect(ran).toEqual([`${root}: bun test`, `${root}: cucumber --format`, `${root}: bun src/test/evals.ts`]);
+  expect(ran).toEqual([`${root}: bun test`, `${root}: cucumber --format`]);
   expect(out.text()).toBe(
     "\n" +
       "⏺ unit   running\n⏺ unit   passed  2 passed, 0 failed (1.0s)\n" +
       "⏺ bdd    running 1 features\n⏺ bdd    a.feature passed (1.0s)\n⏺ bdd    passed  1 passed, 0 failed (3.0s)\n" +
-      "⏺ evals  running 1 evals\n⏺ evals  2.1 a passed (1.0s)\n⏺ evals  passed  1 passed, 0 failed (4.0s)\n" +
-      "\nsuite  result  passed  failed\nunit   passed  2       0\nbdd    passed  1       0\nevals  passed  1       0\n\n" +
-      "Test: success. 3 of 3 suites passed, 4 tests passed, 0 failed.\n",
+      "⏺ evals  running 0 evals\n⏺ evals  passed  0 passed, 0 failed (1.0s)\n" +
+      "\nsuite  result  passed  failed\nunit   passed  2       0\nbdd    passed  1       0\nevals  passed  0       0\n\n" +
+      "Test: success. 3 of 3 suites passed, 3 tests passed, 0 failed.\n",
   );
 });
 
 unit("test runs just the suites named, and fails a suite that fails without naming a test", async () => {
+  const root = tempDir();
+  files(root, { "specs/a.md": "# a\n\n## 2. evals\n- 2.1 does a\n", "src/test/evals.ts": "" });
   const { run, ran } = fakeRun({
     test: { code: 1, stdout: "", stderr: " 1 pass\n 0 fail\ncoverage threshold not met\n" },
-    "src/test/evals.ts": { code: null, stdout: "", stderr: "" },
   });
   const out = sink();
-  expect(await test(run, "/p", ["evals", "unit"], out.write)).toBe(1);
-  expect(ran).toEqual(["/p: bun test", "/p: bun src/test/evals.ts"]);
+  expect(await test(run, root, ["evals", "unit"], out.write)).toBe(1);
+  // spec: cli-test-test-1.13, cli-test-test-1.19
+  expect(ran).toEqual([`${root}: bun test`]);
   expect(out.text()).toContain("⏺ unit   failed  1 passed, 0 failed (");
-  expect(out.text()).toContain("⏺ evals  running 0 evals\n⏺ evals  failed  0 passed, 0 failed (");
+  expect(out.text()).toContain("⏺ evals  running 1 evals\n⏺ evals  failed  0 passed, 0 failed (");
   expect(out.text()).toContain("  # unit\n  - `bun test` exited with 1: coverage threshold not met\n");
-  expect(out.text()).toContain("  # evals\n  - `bun src/test/evals.ts` did not run\n");
+  expect(out.text()).toContain("  # evals\n  - no eval command: set `eval` in .gg.yaml");
   expect(out.text()).toEndWith("Test: failure. 0 of 2 suites passed, 1 tests passed, 0 failed.\n");
 });
 
@@ -226,16 +193,20 @@ unit("test runs each suite with its temporary files in a directory of the run, a
   const run: Run = async (command, args, cwd, onStdout, env) => {
     envs.push(env);
     const dir = env?.TMPDIR as string;
-    mkdirSync(join(dir, `${args[0]}-dir`), { recursive: true });
-    writeFileSync(join(dir, `${args[0]}-dir`, "file"), "temporary");
-    made.push(join(dir, `${args[0]}-dir`));
+    const made_ = join(dir, `${args[0]}-dir`.replace(/\W/g, ""));
+    mkdirSync(made_, { recursive: true });
+    writeFileSync(join(made_, "file"), "temporary");
+    made.push(made_);
     return { code: 1, stdout: "", stderr: "" };
   };
-  expect(await test(run, tempDir(), [], sink().write)).toBe(1);
+  const root = tempDir();
+  files(root, { ".gg.yaml": "eval: make eval\n", "specs/a.md": "## 2. evals\n- 2.1 a\n" });
+  expect(await test(run, root, [], sink().write)).toBe(1);
   expect(made).toHaveLength(3);
   const dir = envs[0]?.TMPDIR as string;
   expect(dir).toContain("gg-test-");
-  expect(envs).toEqual([{ TMPDIR: dir, TMP: dir, TEMP: dir }, { TMPDIR: dir, TMP: dir, TEMP: dir }, { TMPDIR: dir, TMP: dir, TEMP: dir }]);
+  const temp = { TMPDIR: dir, TMP: dir, TEMP: dir };
+  expect(envs).toEqual([temp, temp, { ...temp, GG_EVAL_SPEC: "specs/a.md", GG_EVAL_ITEM: "a-2.1" }]);
   expect(made.filter((path) => existsSync(path))).toEqual([]);
   expect(existsSync(dir)).toBe(false);
 });
@@ -294,7 +265,9 @@ unit("test, given a spec, runs only its unit tests without coverage, its bdd and
   const root = tempDir();
   files(root, {
     "bunfig.toml": "[test]\nroot = \"src\"\ncoverage = true\ncoverageThreshold = 1.0\n",
-    "specs/gg/lint.md": "- 1.1 a\n",
+    ".gg.yaml": "eval: make eval\n",
+    "specs/gg/lint.md": "- 1.1 a\n\n## 2. evals\n- 2.1 b\n",
+    "specs/gg/plan.md": "## 2. evals\n- 2.1 c\n",
     "src/lint/lint.test.ts": "",
     "src/plan/plan.test.ts": "",
     "tests/bdd/features/gg/lint.feature": "Feature: lint\n",
@@ -304,8 +277,10 @@ unit("test, given a spec, runs only its unit tests without coverage, its bdd and
   const args: string[][] = [];
   let config = "";
   let cucumber = "";
-  const run: Run = async (_command, given) => {
+  const told: string[] = [];
+  const run: Run = async (_command, given, _cwd, _onStdout, env) => {
     args.push(given);
+    told.push(`${env?.GG_EVAL_ITEM}`);
     if (given[0]?.startsWith("--config=")) {
       config = readFileSync(given[0].slice("--config=".length), "utf8");
     }
@@ -314,12 +289,15 @@ unit("test, given a spec, runs only its unit tests without coverage, its bdd and
     }
     return ok(" 1 pass\n 0 fail\n");
   };
-  expect(await test(run, root, ["unit", "bdd", "evals"], sink().write, Date.now, spec)).toBe(0);
+  const agent: Agent = async () => ({ failure: undefined, output: "passed" });
+  expect(await test(run, root, ["unit", "bdd", "evals"], sink().write, Date.now, spec, { agent, model: undefined, agentDir: undefined })).toBe(0);
   expect(args[0]?.slice(1)).toEqual(["test", "./src/lint/lint.test.ts"]);
   expect(config).toBe("[test]\nroot = \"src\"\n");
   expect(args[1]?.[2]).toBe("--config");
   expect(JSON.parse(cucumber)).toEqual({ default: { paths: ["tests/bdd/features/gg/lint.feature"] } });
-  expect(args[2]).toEqual(["src/test/evals.ts", "--spec", "specs/gg/lint.md"]);
+  expect(args[2]).toEqual(["-c", "make eval"]);
+  expect(told[2]).toBe("gg-lint-2.1");
+  expect(args).toHaveLength(3);
 });
 
 unit("test, given a spec without unit tests or a bdd, runs no unit tests and fails its bdds", async () => {
@@ -390,12 +368,6 @@ unit("writable skips what is gone", () => {
   expect(() => writable(join(tempDir(), "gone"))).not.toThrow();
 });
 
-// spec: cli-test-test-1.10
-unit("evalsResult gives each failed eval that shares a number its own reason", () => {
-  const ran = { code: 1, stdout: "EVAL  RESULT  DESCRIPTION\n2.1  failed  a\n2.1  failed  b\n2.1  failed  c", stderr: "2.1: a broke\n2.1: b broke\n" };
-  expect(evalsResult(ran).failures).toEqual(["2.1 a\n    why: a broke", "2.1 b\n    why: b broke", "2.1 c\n    why: a broke"]);
-});
-
 // spec: cli-test-test-1.9, cli-test-test-1.12
 unit("test runs the specs' evals with the project's eval command, graded, when the project configures one", async () => {
   const root = tempDir();
@@ -409,7 +381,7 @@ unit("test runs the specs' evals with the project's eval command, graded, when t
   const out = sink();
   expect(await test(run, root, ["evals"], out.write, clock(1000), undefined, { agent, model: undefined, agentDir: undefined })).toBe(0);
   expect(prompts).toEqual(["sh -c make eval: does a"]);
-  expect(out.text()).toContain("⏺ evals  running 1 evals\n⏺ evals  2.1 does a passed (1.0s)\n");
+  expect(out.text()).toContain("⏺ evals  running 1 evals\n⏺ evals  a-2.1 does a passed (1.0s)\n");
   expect(out.text()).toEndWith("Test: success. 1 of 1 suites passed, 1 tests passed, 0 failed.\n");
 });
 

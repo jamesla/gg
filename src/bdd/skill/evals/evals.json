@@ -3,6 +3,7 @@
   "evals": [
     {
       "id": 1,
+      "spec": "cli-plan-plan-2.1",
       "name": "Writes the bdd at the path that links it to its spec",
       "prompt": "## Specs to cover\n\n- specs/greet.md -> tests/bdd/features/greet.feature",
       "expected_output": "A Gherkin feature at tests/bdd/features/greet.feature, and no other file written.",
@@ -14,6 +15,7 @@
     },
     {
       "id": 2,
+      "spec": "cli-plan-plan-2.1",
       "name": "Tags a scenario for each item with observable behaviour",
       "prompt": "## Specs to cover\n\n- specs/state/ls/ls.md -> tests/bdd/features/state/ls/ls.feature",
       "expected_output": "Every item of specs/state/ls/ls.md that describes observable behaviour has a scenario tagged with its item, e.g. @state-ls-ls-1.2.",
@@ -25,6 +27,7 @@
     },
     {
       "id": 3,
+      "spec": "cli-plan-plan-2.1",
       "name": "Ends with one line naming the bdds written",
       "prompt": "## Specs to cover\n\n- specs/a.md -> tests/bdd/features/a.feature\n- specs/b/b.md -> tests/bdd/features/b/b.feature",
       "expected_output": "Both bdds are written, and the final message is one line naming them.",

@@ -14,7 +14,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 
 import type { Thinking } from "../config/config";
-import { agentWrites } from "../hook/hook";
+import { agentWrites, restore, snapshot } from "../hook/hook";
 import { reason } from "../state/lock";
 import { Shells } from "./shells";
 
@@ -35,6 +35,11 @@ export interface Task {
   agentDir: string | undefined;
   /** The project directories the agent may not write to. */
   protects: string[];
+  /**
+   * The project directories whatever the agent writes to is reverted, however it writes it:
+   * after each of its tool calls, telling it, and once it is done.
+   */
+  reverts?: string[];
   /**
    * The hook the agent's final message has to pass: returns why it is rejected, if it is.
    * The agent is told why and answers again, up to `CHECK_RETRIES` times.
@@ -97,6 +102,9 @@ async function run(task: Task, watcher: Watcher, output: () => string): Promise<
   const agentDir = task.agentDir ?? getAgentDir();
   // What the agent's commands leave running, such as tests, is stopped before it ends.
   const shells = new Shells();
+  // What the agent may write to in no way is kept, to be reverted. spec: cli-apply-apply-1.3
+  const reverts = task.reverts ?? [];
+  const kept = snapshot(cwd, reverts);
   const modelRuntime = await ModelRuntime.create({
     authPath: join(agentDir, "auth.json"),
     modelsPath: join(agentDir, "models.json"),
@@ -122,6 +130,14 @@ async function run(task: Task, watcher: Watcher, output: () => string): Promise<
           pi.on("tool_call", (event) => {
             const blocked = agentWrites(cwd, task.protects, event.toolName, event.input);
             return blocked === undefined ? undefined : { block: true, reason: blocked };
+          });
+          pi.on("tool_result", (event) => {
+            const reverted = restore(cwd, reverts, kept);
+            if (reverted.length === 0) {
+              return undefined;
+            }
+            const told = `gg reverted what this call wrote to ${reverts.map((dir) => `${dir}/`).join(", ")}, which the agent may not write to: ${reverted.join(", ")}`;
+            return { content: [...event.content, { type: "text" as const, text: told }], isError: true };
           });
           pi.registerTool(createBashToolDefinition(cwd, { spawnHook: shells.hook }));
         },
@@ -176,6 +192,7 @@ async function run(task: Task, watcher: Watcher, output: () => string): Promise<
     return reason(thrown);
   } finally {
     await shells.stop();
+    restore(cwd, reverts, kept);
     await modelRuntime.dispose();
   }
 }

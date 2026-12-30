@@ -2,8 +2,8 @@
 // `gg hook <name>` with the hook's input, as json, on stdin. A hook that returns a reason
 // blocks what the agent was about to do, and the reason tells the agent why.
 
-import { realpathSync } from "node:fs";
-import { dirname, relative, resolve as absolute, sep } from "node:path";
+import { chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, type Stats, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve as absolute, sep } from "node:path";
 
 import { schemaErrors } from "../plan/fixes";
 import { read, reason } from "../state/lock";
@@ -99,12 +99,148 @@ export const BDD_PROTECTS = ["specs", "src", "test"];
  * works in. Returns why the call is blocked, if it is.
  */
 export function agentWrites(root: string, protects: string[], tool: string, input: unknown): string | undefined {
+  if (tool === "bash") {
+    return bashWrites(root, protects, (input as Json | undefined)?.command);
+  }
   const path: unknown = (input as Json | undefined)?.path;
   if (!AGENT_WRITES.includes(tool) || typeof path !== "string" || path === "") {
     return undefined;
   }
   const blocked = holding(root, path, protects);
   return blocked === undefined ? undefined : `${blocked}/ is protected: the agent may not write to it`;
+}
+
+/**
+ * What in a shell command writes, or may write, files: a redirection of its output, a program
+ * that writes, moves or removes files, an in-place edit, or a git command that changes the
+ * working tree.
+ */
+const SHELL_WRITES =
+  /(?:^|[^<2&>])>|\b(?:rm|rmdir|mv|cp|tee|touch|truncate|ln|chmod|chown|mkdir|install|dd|patch|unlink|rsync)\b|\b(?:sed|perl)\b[^|;&]*\s-[a-zA-Z]*i|\bgit\s+(?:checkout|restore|rm|mv|clean|reset|stash|apply|am|pull|merge|rebase|switch)\b/;
+
+/**
+ * Why the agent's shell command `command` is blocked, if it is: it writes, or may write, and
+ * names a path in a protected directory, e.g. `echo x > specs/a.md` or `rm -rf specs`.
+ * spec: cli-apply-apply-1.3
+ */
+export function bashWrites(root: string, protects: string[], command: unknown): string | undefined {
+  if (typeof command !== "string" || !SHELL_WRITES.test(command)) {
+    return undefined;
+  }
+  for (const word of command.split(/[\s;&|<>()'"`=]+/)) {
+    const blocked = word === "" ? undefined : holding(root, word, protects);
+    if (blocked !== undefined) {
+      return `${blocked}/ is protected: the agent may not write to it`;
+    }
+  }
+  return undefined;
+}
+
+/** A file or directory of a protected directory, as it was: its mode and, for a file, its content. */
+interface Kept {
+  mode: number;
+  content?: Buffer;
+}
+
+/** The protected directories of a project as they were, by the absolute path of each file and directory in them. */
+export type Snapshot = Map<string, Kept>;
+
+/** What is at `path`, if anything is, without following a symlink. */
+function statOf(path: string): Stats | undefined {
+  try {
+    return lstatSync(path);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Keeps each directory and file under `path` in `kept`; symlinks and other kinds of file are not kept. */
+function keep(path: string, kept: Snapshot): void {
+  const stat = statOf(path);
+  if (stat?.isDirectory()) {
+    kept.set(path, { mode: stat.mode });
+    for (const name of readdirSync(path)) {
+      keep(join(path, name), kept);
+    }
+  } else if (stat?.isFile()) {
+    kept.set(path, { mode: stat.mode, content: readFileSync(path) });
+  }
+}
+
+/**
+ * The project directories `dirs` of the project `root` as they are now, so that whatever is
+ * later written to them can be reverted. spec: cli-apply-apply-1.3
+ */
+export function snapshot(root: string, dirs: string[]): Snapshot {
+  const kept: Snapshot = new Map();
+  for (const dir of dirs) {
+    keep(absolute(root, dir), kept);
+  }
+  return kept;
+}
+
+/** Removes what is under `path` and was not there, as it was, when `before` was taken, noting each path in `changed`. */
+function removeAdded(path: string, before: Snapshot, changed: Set<string>): void {
+  const stat = statOf(path);
+  if (stat === undefined) {
+    return;
+  }
+  const was = before.get(path);
+  const same = was !== undefined && (was.content === undefined ? stat.isDirectory() : stat.isFile());
+  if (!same) {
+    rmSync(path, { recursive: true, force: true });
+    changed.add(path);
+    return;
+  }
+  if (stat.isDirectory()) {
+    for (const name of readdirSync(path)) {
+      removeAdded(join(path, name), before, changed);
+    }
+  }
+}
+
+/**
+ * Reverts whatever was written to the project directories `dirs` of the project `root` since
+ * `before` was taken, however it was written: directories are given back their mode, what
+ * was added is removed, and each file that was changed or removed is written back as it was.
+ * Returns the paths it reverted, relative to `root`, sorted. spec: cli-apply-apply-1.3
+ */
+export function restore(root: string, dirs: string[], before: Snapshot): string[] {
+  const changed = new Set<string>();
+  const kept = [...before].sort(([a], [b]) => a.length - b.length);
+  // Directories first, parents before children, so that their files can be written back.
+  for (const [path, { mode, content }] of kept) {
+    if (content !== undefined) {
+      continue;
+    }
+    const stat = statOf(path);
+    if (stat !== undefined && !stat.isDirectory()) {
+      rmSync(path, { recursive: true, force: true });
+    }
+    if (stat === undefined || !stat.isDirectory() || stat.mode !== mode) {
+      mkdirSync(path, { recursive: true });
+      chmodSync(path, mode);
+      changed.add(path);
+    }
+  }
+  for (const dir of dirs) {
+    removeAdded(absolute(root, dir), before, changed);
+  }
+  for (const [path, { mode, content }] of kept) {
+    if (content === undefined) {
+      continue;
+    }
+    const stat = statOf(path);
+    if (stat === undefined || stat.mode !== mode || !readFileSync(path).equals(content)) {
+      if (stat !== undefined && (stat.mode & 0o200) === 0) {
+        chmodSync(path, stat.mode | 0o200);
+      }
+      writeFileSync(path, content);
+      chmodSync(path, mode);
+      changed.add(path);
+    }
+  }
+  return [...changed].map((path) => relative(root, path)).sort();
 }
 
 /**

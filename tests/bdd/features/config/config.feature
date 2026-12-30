@@ -187,33 +187,73 @@ Feature: config
     And the comments of the file ".gg.yaml" mention "provider: anthropic"
 
   @config-config-3.4
-  Scenario: the command the config sets to run one eval prompt is the one gg test runs each eval prompt with
-    Given a project whose skill "greet" has the evals:
-      | name           | spec | prompt    | assertion                    |
-      | greets by name | 1.1  | greet Ann | The reply greets Ann by name |
+  Scenario: the eval command the config sets is the one gg test runs each eval prompt with, on its stdin
+    Given a project whose suites hold:
+      | unit | adds numbers | passes |
+    And a file "specs/gg/greet.md" containing:
+      """
+      # greet
+
+      ## 1. requirements
+      - 1.1 greets by name
+
+      ## 2. evals
+      - 2.1 greet Ann
+      """
     And the project's eval command runs the prompt "greet Ann" by replying "Hello Ann"
     And a fake model that grades each eval as:
-      | greets by name | passed |
+      | greet Ann | passed |
     When I run "gg test --evals"
     Then the exit code is 0
     And the project's eval command was run on the prompt "greet Ann"
     And stdout mentions "Test: success. 1 of 1 suites passed, 1 tests passed, 0 failed."
 
   @config-config-3.4
-  Scenario: gg test runs no eval prompt when the config sets no command to run one
-    Given a project whose skill "greet" has the evals:
-      | name           | spec | prompt    | assertion                    |
-      | greets by name | 1.1  | greet Ann | The reply greets Ann by name |
+  Scenario: gg test reads the tokens the eval command reports it used
+    Given a project whose suites hold:
+      | unit | adds numbers | passes |
+    And a file "specs/gg/greet.md" containing:
+      """
+      # greet
+
+      ## 1. requirements
+      - 1.1 greets by name
+
+      ## 2. evals
+      - 2.1 greet Ann
+      """
+    And the project's eval command runs the prompt "greet Ann" by replying "Hello Ann", reporting 100000000 tokens used
     And a fake model that grades each eval as:
-      | greets by name | passed |
+      | greet Ann | passed |
+    When I run "gg test --evals"
+    Then the exit code is 1
+    And stdout mentions "100000000 tokens"
+
+  @config-config-3.4
+  Scenario: gg test runs no eval prompt when the config sets no eval command
+    Given a project whose suites hold:
+      | unit | adds numbers | passes |
+    And a file "specs/gg/greet.md" containing:
+      """
+      # greet
+
+      ## 1. requirements
+      - 1.1 greets by name
+
+      ## 2. evals
+      - 2.1 greet Ann
+      """
+    And a fake model that grades each eval as:
+      | greet Ann | passed |
     When I run "gg test --evals"
     Then the exit code is 1
     And stdout mentions "evals  failed"
     And stdout mentions "Test: failure. 0 of 1 suites passed"
+    And the model was not asked
 
   @config-config-3.4
-  Scenario: the config gg init creates tells a user how to configure the command that runs one eval prompt
+  Scenario: the config gg init creates tells a user how to configure the eval command
     Given a new temporary directory that I navigate into
     When I run "gg init"
     Then the exit code is 0
-    And the comments of the file ".gg.yaml" mention "the command that runs one eval prompt"
+    And the comments of the file ".gg.yaml" mention "eval:"

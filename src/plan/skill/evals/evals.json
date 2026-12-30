@@ -4,7 +4,7 @@
     {
       "id": 1,
       "name": "Flags a contradiction across files",
-      "spec": "1.9.2",
+      "spec": "cli-plan-plan-2.8",
       "prompt": "/plan",
       "files": [
         "evals/files/contradiction/specs/a.md",
@@ -21,7 +21,7 @@
     {
       "id": 2,
       "name": "Flags an overlap and wording that can be simplified",
-      "spec": "1.9.3, 1.9.4",
+      "spec": "cli-plan-plan-2.4",
       "prompt": "plan the specs",
       "files": [
         "evals/files/overlap/specs/a.md"
@@ -36,7 +36,7 @@
     {
       "id": 3,
       "name": "Passes specs that need no fix",
-      "spec": "2.1",
+      "spec": "cli-plan-plan-2.1",
       "prompt": "check the specs",
       "files": [
         "evals/files/pass/specs/a.md"
@@ -50,7 +50,7 @@
     {
       "id": 4,
       "name": "Plans only the specs that are not locked",
-      "spec": "1.9.1",
+      "spec": "cli-plan-plan-2.3",
       "prompt": "/plan",
       "files": [
         "evals/files/locked/specs/a.md",
@@ -66,7 +66,7 @@
     {
       "id": 5,
       "name": "Flags a misnumbered item",
-      "spec": "1.9",
+      "spec": "cli-plan-plan-2.4",
       "prompt": "/plan",
       "files": [
         "evals/files/misnumbered/specs/a.md"
@@ -81,7 +81,7 @@
     {
       "id": 6,
       "name": "Flags a feature spec that does not match the feature template",
-      "spec": "1.12",
+      "spec": "cli-plan-plan-2.2",
       "prompt": "/plan",
       "files": [
         "evals/files/format/specs/a.md"

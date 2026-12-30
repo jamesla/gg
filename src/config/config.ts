@@ -39,7 +39,9 @@ model: ${DEFAULT_MODEL}
 # thinking: medium
 # The inference provider gg auth signs in to. Only ${PROVIDER} (oauth) is supported.
 # provider: ${PROVIDER}
-# How gg test runs each eval: the command that runs one eval prompt against the project's stubbed endpoints.
+# The eval command gg test runs each eval with: it reads one eval prompt on stdin, is told the spec
+# and item in GG_EVAL_SPEC and GG_EVAL_ITEM, reports the tokens it used as a line \`tokens: <n>\`,
+# and exits 77 to decline an eval.
 # eval: make eval
 `;
 
@@ -51,7 +53,7 @@ export interface Config {
   thinking?: Thinking;
   /** The inference provider gg signs in to. */
   provider?: typeof PROVIDER;
-  /** The command that runs one eval prompt against the project's stubbed endpoints. spec: config-config-3.4 */
+  /** The eval command: it reads one eval prompt on stdin and reports the tokens it used. spec: config-config-3.4 */
   eval?: string;
 }
 

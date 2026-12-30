@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { tempDir } from "../../tests/unit/helpers";
-import { agentWrites, GENERATE_PROTECTS, holding, inGenerateSkill, invokesGenerate, PLAN_PROTECTS, planOutput, planRejects, preventWrites, resolve, texts } from "./hook";
+import { agentWrites, bashWrites, GENERATE_PROTECTS, holding, inGenerateSkill, invokesGenerate, PLAN_PROTECTS, planOutput, planRejects, preventWrites, resolve, restore, snapshot, texts } from "./hook";
 
 test("resolve drops dots and symlinks", () => {
   const root = tempDir();
@@ -146,6 +146,33 @@ test("the pi agent may not write to the specs while it generates", () => {
   expect(agentWrites(root, GENERATE_PROTECTS, "write", undefined)).toBeUndefined();
 });
 
+// spec: cli-apply-apply-1.3
+test("the pi agent may not write to the specs with its shell either", () => {
+  const root = tempDir();
+  mkdirSync(join(root, "specs"));
+  const blocked = "specs/ is protected: the agent may not write to it";
+  const writes = [
+    "echo x > specs/a.md",
+    "echo x>>specs/a.md",
+    "rm -rf specs",
+    "cd specs && rm a.md",
+    "mv README.md ./specs/b.md",
+    `cp a.md '${join(root, "specs")}/a.md'`,
+    "sed -i '' 's/a/b/' specs/a.md",
+    "printf x | tee specs/a.md",
+    "git checkout -- specs",
+  ];
+  for (const command of writes) {
+    expect(bashWrites(root, GENERATE_PROTECTS, command)).toBe(blocked);
+    expect(agentWrites(root, GENERATE_PROTECTS, "bash", { command })).toBe(blocked);
+  }
+  for (const command of ["cat specs/a.md", "grep -rn x specs 2>&1", "echo x > src/a.ts", "rm -rf src/specs", "ls specs | sort"]) {
+    expect(agentWrites(root, GENERATE_PROTECTS, "bash", { command })).toBeUndefined();
+  }
+  expect(agentWrites(root, GENERATE_PROTECTS, "bash", { command: 1 })).toBeUndefined();
+  expect(agentWrites(root, GENERATE_PROTECTS, "bash", undefined)).toBeUndefined();
+});
+
 test("the pi agent may not write to the specs, src or tests while it plans", () => {
   const root = tempDir();
   for (const dir of ["specs", "src", "test", "tests"]) {
@@ -158,4 +185,78 @@ test("holding names the protected directory that holds a path", () => {
   const root = tempDir();
   expect(holding(root, "src/a.ts", ["specs", "src"])).toBe("src");
   expect(holding(root, "srcs/a.ts", ["specs", "src"])).toBeUndefined();
+});
+
+/** A project with the spec `specs/a.md` and the folder `specs/b`, holding `specs/b/c.md`. */
+function protectedProject(): string {
+  const root = tempDir();
+  mkdirSync(join(root, "specs/b"), { recursive: true });
+  writeFileSync(join(root, "specs/a.md"), "# a\n");
+  writeFileSync(join(root, "specs/b/c.md"), "# c\n");
+  return root;
+}
+
+/** The files under `root/specs`, by path, with their content and mode. */
+function specsOf(root: string): Record<string, string> {
+  const found: Record<string, string> = {};
+  const walk = (path: string) => {
+    for (const name of readdirSync(join(root, path))) {
+      const at = `${path}/${name}`;
+      const stat = lstatSync(join(root, at));
+      found[at] = `${(stat.mode & 0o777).toString(8)} ${stat.isDirectory() ? "dir" : readFileSync(join(root, at), "utf8")}`;
+      if (stat.isDirectory()) {
+        walk(at);
+      }
+    }
+  };
+  walk("specs");
+  return found;
+}
+
+test("restore leaves the protected directories as they are when nothing was written to them", () => {
+  // spec: cli-apply-apply-1.3
+  const root = protectedProject();
+  const kept = snapshot(root, ["specs", "missing"]);
+  expect(restore(root, ["specs", "missing"], kept)).toEqual([]);
+});
+
+test("restore reverts whatever was written to the protected directories, however it was written", () => {
+  // spec: cli-apply-apply-1.3
+  const root = protectedProject();
+  const before = specsOf(root);
+  const kept = snapshot(root, ["specs"]);
+  writeFileSync(join(root, "specs/a.md"), "# changed\n");
+  chmodSync(join(root, "specs/a.md"), 0o400);
+  writeFileSync(join(root, "specs/added.md"), "# added\n");
+  symlinkSync(join(root, "specs/a.md"), join(root, "specs/link.md"));
+  rmSync(join(root, "specs/b"), { recursive: true });
+  writeFileSync(join(root, "specs/b"), "now a file\n");
+  chmodSync(join(root, "specs"), 0o500);
+  expect(restore(root, ["specs"], kept)).toEqual(["specs", "specs/a.md", "specs/added.md", "specs/b", "specs/b/c.md", "specs/link.md"]);
+  expect(specsOf(root)).toEqual(before);
+});
+
+test("restore puts back a protected directory that was removed, or replaced by a file, and removes one that was added", () => {
+  // spec: cli-apply-apply-1.3
+  const root = protectedProject();
+  const before = specsOf(root);
+  const kept = snapshot(root, ["specs", "new"]);
+  rmSync(join(root, "specs"), { recursive: true });
+  writeFileSync(join(root, "specs"), "a file\n");
+  mkdirSync(join(root, "new"));
+  writeFileSync(join(root, "specs-sibling"), "left alone\n");
+  expect(restore(root, ["specs", "new"], kept)).toEqual(["new", "specs", "specs/a.md", "specs/b", "specs/b/c.md"]);
+  expect(specsOf(root)).toEqual(before);
+  expect(existsSync(join(root, "new"))).toBe(false);
+  expect(existsSync(join(root, "specs-sibling"))).toBe(true);
+});
+
+test("restore writes back a file whose content changed and one whose mode did, and only those", () => {
+  // spec: cli-apply-apply-1.3
+  const root = protectedProject();
+  const kept = snapshot(root, ["specs"]);
+  writeFileSync(join(root, "specs/a.md"), "# a, changed\n");
+  chmodSync(join(root, "specs/b/c.md"), 0o600);
+  expect(restore(root, ["specs"], kept)).toEqual(["specs/a.md", "specs/b/c.md"]);
+  expect(readFileSync(join(root, "specs/a.md"), "utf8")).toBe("# a\n");
 });

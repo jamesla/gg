@@ -14,3 +14,6 @@ model: anthropic/claude-opus-5-5
 # thinking: medium
 # The inference provider gg auth signs in to. Only anthropic (oauth) is supported.
 # provider: anthropic
+
+# gg test runs each eval of the specs with gg's own eval command.
+eval: bun src/test/evals.ts

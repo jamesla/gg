@@ -13,7 +13,7 @@ Feature: gg test
       | bdd   | tests/bdd/features/gg/lint.feature: lints a spec    | fails  |
       | bdd   | tests/bdd/features/gg/lint.feature: lints nothing   | passes |
       | bdd   | tests/bdd/features/gg/state.feature: shows the state | fails  |
-      | evals | 2.1 verifies the output                             | fails  |
+      | evals | gg-suite-2.2 verifies the output                             | fails  |
     When I run "gg test"
     Then the exit code is 1
     And stderr is empty
@@ -29,7 +29,7 @@ Feature: gg test
         - tests/bdd/features/gg/state.feature: shows the state
 
         # evals
-        - 2.1 verifies the output
+        - gg-suite-2.2 verifies the output
 
       Test: failure. 1 of 3 suites passed, 2 tests passed, 3 failed.
       """
@@ -40,8 +40,8 @@ Feature: gg test
       | unit  | adds numbers                                     | passes |
       | bdd   | tests/bdd/features/gg/lint.feature: lints a spec | fails  |
       | bdd   | tests/bdd/features/gg/plan.feature: plans a spec | passes |
-      | evals | 1.1 verifies the table                           | passes |
-      | evals | 2.1 verifies the output                          | fails  |
+      | evals | gg-suite-2.1 verifies the table                           | passes |
+      | evals | gg-suite-2.2 verifies the output                          | fails  |
     When I run "gg test"
     Then the exit code is 1
     And the progress lines on stdout, with each duration as "<n>", are:
@@ -53,8 +53,8 @@ Feature: gg test
       ⏺ bdd    tests/bdd/features/gg/plan.feature passed (<n>s)
       ⏺ bdd    failed  1 passed, 1 failed (<n>s)
       ⏺ evals  running 2 evals
-      ⏺ evals  1.1 verifies the table passed (<n>s)
-      ⏺ evals  2.1 verifies the output failed (<n>s)
+      ⏺ evals  gg-suite-2.1 verifies the table passed (<n>s)
+      ⏺ evals  gg-suite-2.2 verifies the output failed (<n>s)
       ⏺ evals  failed  1 passed, 1 failed (<n>s)
       """
 
@@ -77,8 +77,8 @@ Feature: gg test
       | unit  | adds numbers                                     | passes |
       | unit  | subtracts numbers                                | passes |
       | bdd   | tests/bdd/features/gg/lint.feature: lints a spec | passes |
-      | evals | 2.1 verifies the output                          | passes |
-      | evals | 2.2 verifies the table                           | passes |
+      | evals | gg-suite-2.2 verifies the output                          | passes |
+      | evals | gg-suite-2.3 verifies the table                           | passes |
     When I run "gg test"
     Then the exit code is 0
     And stderr is empty
@@ -98,7 +98,7 @@ Feature: gg test
       | unit  | adds numbers                                     | fails  |
       | unit  | subtracts numbers                                | passes |
       | bdd   | tests/bdd/features/gg/lint.feature: lints a spec | passes |
-      | evals | 2.1 verifies the output                          | passes |
+      | evals | gg-suite-2.2 verifies the output                          | passes |
     When I run "gg test"
     Then the exit code is 1
     And stdout, after its progress lines, is:
@@ -119,6 +119,13 @@ Feature: gg test
     Given a project whose suites hold:
       | unit  | adds numbers                                     | passes |
       | bdd   | tests/bdd/features/gg/lint.feature: lints a spec | passes |
+    And a file "specs/gg/lint.md" containing:
+      """
+      # lint
+
+      ## 2. evals
+      - 2.1 lints a spec
+      """
     When I run "gg test --evals"
     Then the exit code is 1
     And stdout mentions "evals  failed"
@@ -130,7 +137,7 @@ Feature: gg test
     Given a project whose suites hold:
       | unit  | adds numbers                                     | passes |
       | bdd   | tests/bdd/features/gg/lint.feature: lints a spec | passes |
-      | evals | 2.1 verifies the output                          | passes |
+      | evals | gg-suite-2.2 verifies the output                          | passes |
     When I run "gg test" with "PATH" set to "/usr/bin:/bin"
     Then the exit code is 0
     And stdout mentions "Test: success. 3 of 3 suites passed, 3 tests passed, 0 failed."
@@ -141,7 +148,7 @@ Feature: gg test
       | unit  | adds numbers                                     | passes |
       | bdd   | tests/bdd/features/gg/lint.feature: lints a spec | passes |
       | bdd   | tests/bdd/features/gg/plan.feature: plans a spec | fails  |
-      | evals | 2.1 verifies the output                          | passes |
+      | evals | gg-suite-2.2 verifies the output                          | passes |
     When I run "gg test" with "PATH" set to "/usr/bin:/bin"
     Then the exit code is 1
     And stdout, after its progress lines, is:
@@ -220,7 +227,7 @@ Feature: gg test
       | unit  | subtracts numbers                                | fails  |
       | bdd   | tests/bdd/features/gg/lint.feature: lints a spec | passes |
       | bdd   | tests/bdd/features/gg/plan.feature: plans a spec | fails  |
-      | evals | 2.1 verifies the output                          | fails  |
+      | evals | gg-suite-2.2 verifies the output                          | fails  |
     When I run "gg test"
     And the project's packages are uninstalled
     And I run "gg test" with "PATH" set to "/usr/bin:/bin"
@@ -246,13 +253,23 @@ Feature: gg test
   Scenario: gg test runs the evals without the GG_BIN it inherits, so they run the gg built from the project
     Given a project whose suites hold:
       | unit | adds numbers | passes |
-    And a file "src/test/evals.ts" containing:
+    And a file "specs/gg/run.md" containing:
       """
-      const inherited = process.env.GG_BIN !== undefined;
-      console.log(`1..1\nEVAL  RESULT  DESCRIPTION\n2.1  ${inherited ? "failed" : "passed"}  runs the gg built from the project`);
-      if (inherited) console.error(`2.1: runs the gg named by GG_BIN: ${process.env.GG_BIN}`);
-      process.exit(inherited ? 1 : 0);
+      # run
+
+      ## 2. evals
+      - 2.1 runs the gg built from the project
       """
+    And a file "eval-command" containing:
+      """
+      cat > /dev/null
+      if [ -n "$GG_BIN" ]; then echo "runs the gg named by GG_BIN: $GG_BIN"; else echo "no GG_BIN"; fi
+      """
+    And a file ".gg.yaml" containing:
+      """
+      eval: sh eval-command
+      """
+    And a fake model that grades an eval passed only when it is told "no GG_BIN"
     When I run "gg test --evals" with "GG_BIN" set to "/elsewhere/gg"
     Then the exit code is 0
     And stdout mentions "Test: success. 1 of 1 suites passed, 1 tests passed, 0 failed."
@@ -260,8 +277,8 @@ Feature: gg test
   @cli-test-test-1.4
   Scenario: gg test reports why each eval that failed did
     Given a project whose suites hold:
-      | evals | 1.1 verifies the table  | passes                                       |
-      | evals | 2.1 verifies the output | fails because the output has no summary line |
+      | evals | gg-suite-2.1 verifies the table  | passes                                       |
+      | evals | gg-suite-2.2 verifies the output | fails because the output has no summary line |
     When I run "gg test --evals"
     Then the exit code is 1
     And stdout, after its progress lines, is:
@@ -270,7 +287,7 @@ Feature: gg test
       evals  failed  1       1
 
         # evals
-        - 2.1 verifies the output
+        - gg-suite-2.2 verifies the output
           why: the output has no summary line
 
       Test: failure. 0 of 1 suites passed, 1 tests passed, 1 failed.
@@ -330,7 +347,7 @@ Feature: gg test
     Given a project whose suites hold:
       | unit  | adds numbers                                     | fails  |
       | bdd   | tests/bdd/features/gg/lint.feature: lints a spec | fails  |
-      | evals | 2.1 verifies the output                          | passes |
+      | evals | gg-suite-2.2 verifies the output                          | passes |
     When I run "gg test --evals"
     Then the exit code is 0
     And stdout, after its progress lines, is:
@@ -346,7 +363,7 @@ Feature: gg test
     Given a project whose suites hold:
       | unit  | adds numbers                                     | fails  |
       | bdd   | tests/bdd/features/gg/lint.feature: lints a spec | fails  |
-      | evals | 2.1 verifies the output                          | fails  |
+      | evals | gg-suite-2.2 verifies the output                          | fails  |
     When I run "gg test --bdd"
     Then the exit code is 1
     And stdout, after its progress lines, is:
@@ -365,7 +382,7 @@ Feature: gg test
     Given a project whose suites hold:
       | unit  | adds numbers                                     | passes |
       | bdd   | tests/bdd/features/gg/lint.feature: lints a spec | fails  |
-      | evals | 2.1 verifies the output                          | fails  |
+      | evals | gg-suite-2.2 verifies the output                          | fails  |
     When I run "gg test --unit"
     Then the exit code is 0
     And stdout, after its progress lines, is:
@@ -381,7 +398,7 @@ Feature: gg test
     Given a project whose suites hold:
       | unit  | adds numbers                                     | passes |
       | bdd   | tests/bdd/features/gg/lint.feature: lints a spec | passes |
-      | evals | 2.1 verifies the output                          | fails  |
+      | evals | gg-suite-2.2 verifies the output                          | fails  |
     When I run "gg test --unit --bdd"
     Then the exit code is 0
     And stdout, after its progress lines, is:
@@ -408,7 +425,7 @@ Feature: gg test
       | unit  | adds numbers                                     | fails  |
       | bdd   | tests/bdd/features/gg/lint.feature: lints a spec | passes |
       | bdd   | tests/bdd/features/gg/plan.feature: plans a spec | fails  |
-      | evals | 2.1 verifies the output                          | fails  |
+      | evals | gg-suite-2.2 verifies the output                          | fails  |
     And a file "specs/gg/lint.md" containing:
       """
       # lint
@@ -449,6 +466,8 @@ Feature: gg test
     And a file "specs/gg/lint.md" containing:
       """
       # lint
+
+      ## 2. evals
       - 2.1 lints a spec
       """
     When I run "gg test --evals --spec specs/gg/lint.md"
@@ -466,6 +485,12 @@ Feature: gg test
     Then the eval harness, given the spec "specs/cli/test/test.md", runs only the evals:
       | cli-test-test-2.1 |
       | cli-test-test-2.2 |
+      | cli-test-test-2.3 |
+      | cli-test-test-2.4 |
+      | cli-test-test-2.5 |
+      | cli-test-test-2.6 |
+      | cli-test-test-2.7 |
+      | cli-test-test-2.8 |
     And the eval harness, given the spec "specs/cli/state/state.md", runs no evals
     And the eval harness, given no spec, runs every eval
 
@@ -541,8 +566,8 @@ Feature: gg test
       ⏺ bdd    tests/bdd/features/gg/state.feature failed (2s)
       ⏺ bdd    failed  2 passed, 2 failed (3.5s)
       ⏺ evals  running 2 evals
-      ⏺ evals  1.1 verifies the table passed (0.1s)
-      ⏺ evals  2.1 verifies the output failed (0.2s)
+      ⏺ evals  cli-test-test-1.1 verifies the table passed (0.1s)
+      ⏺ evals  cli-test-test-2.1 verifies the output failed (0.2s)
       ⏺ evals  failed  1 passed, 1 failed (0.3s)
 
       suite  result  passed  failed
@@ -555,7 +580,7 @@ Feature: gg test
         - tests/bdd/features/gg/state.feature: shows the state
 
         # evals
-        - 2.1 verifies the output
+        - cli-test-test-2.1 verifies the output
 
       Warning: stubbed, may not be representative of the real endpoint.
 
@@ -563,7 +588,7 @@ Feature: gg test
         - tests/bdd/features/gg/plan.feature: plans a spec
 
         # evals
-        - 1.1 verifies the table
+        - cli-test-test-1.1 verifies the table
 
       Test: failure. 1 of 3 suites passed, 15 tests passed, 3 failed.
       """
@@ -596,8 +621,8 @@ Feature: gg test
       | unit  | adds numbers                                         | passes |          |
       | bdd   | tests/bdd/features/gg/plan.feature: plans a spec     | passes | stubbed  |
       | bdd   | tests/bdd/features/gg/lint.feature: lints a spec     | fails  |          |
-      | evals | 1.1 verifies the table                               | passes | stubbed  |
-      | evals | 2.1 verifies the output                              | fails  |          |
+      | evals | gg-suite-2.1 verifies the table                               | passes | stubbed  |
+      | evals | gg-suite-2.2 verifies the output                              | fails  |          |
     When I run "gg test"
     Then the exit code is 1
     And stderr is empty
@@ -612,7 +637,7 @@ Feature: gg test
         - tests/bdd/features/gg/lint.feature: lints a spec
 
         # evals
-        - 2.1 verifies the output
+        - gg-suite-2.2 verifies the output
 
       Warning: stubbed, may not be representative of the real endpoint.
 
@@ -620,7 +645,7 @@ Feature: gg test
         - tests/bdd/features/gg/plan.feature: plans a spec
 
         # evals
-        - 1.1 verifies the table
+        - gg-suite-2.1 verifies the table
 
       Test: failure. 1 of 3 suites passed, 3 tests passed, 2 failed.
       """
@@ -628,7 +653,7 @@ Feature: gg test
   @cli-test-test-1.5 @cli-test-test-1.6
   Scenario: gg test lists a marked test that failed among the failures and in the warning
     Given a project whose suites hold:
-      | evals | 1.1 verifies the table | fails | stubbed |
+      | evals | gg-suite-2.1 verifies the table | fails | stubbed |
     When I run "gg test --evals"
     Then the exit code is 1
     And stdout, after its progress lines, is:
@@ -637,12 +662,12 @@ Feature: gg test
       evals  failed  0       1
 
         # evals
-        - 1.1 verifies the table
+        - gg-suite-2.1 verifies the table
 
       Warning: stubbed, may not be representative of the real endpoint.
 
         # evals
-        - 1.1 verifies the table
+        - gg-suite-2.1 verifies the table
 
       Test: failure. 0 of 1 suites passed, 0 tests passed, 1 failed.
       """
@@ -650,10 +675,10 @@ Feature: gg test
   @cli-test-test-1.5 @cli-test-test-1.6
   Scenario: gg test shows its progress lines without the mark of a marked eval
     Given a project whose suites hold:
-      | evals | 1.1 verifies the table | passes | stubbed |
+      | evals | gg-suite-2.1 verifies the table | passes | stubbed |
     When I run "gg test --evals"
     Then the exit code is 0
-    And stdout mentions "⏺ evals  1.1 verifies the table passed"
+    And stdout mentions "⏺ evals  gg-suite-2.1 verifies the table passed"
     And stdout does not mention "# stubbed"
 
   @cli-test-test-1.6
@@ -661,7 +686,7 @@ Feature: gg test
     Given a project whose suites hold:
       | unit  | adds numbers                                     | passes |
       | bdd   | tests/bdd/features/gg/lint.feature: lints a spec | passes |
-      | evals | 2.1 verifies the output                          | passes |
+      | evals | gg-suite-2.2 verifies the output                          | passes |
     When I run "gg test"
     Then the exit code is 0
     And stdout does not mention "Warning"
@@ -670,7 +695,7 @@ Feature: gg test
   Scenario: gg test warns only of the marked tests that ran
     Given a project whose suites hold:
       | bdd   | tests/bdd/features/gg/plan.feature: plans a spec | passes | stubbed |
-      | evals | 1.1 verifies the table                           | passes |         |
+      | evals | gg-suite-2.1 verifies the table                           | passes |         |
     When I run "gg test --evals"
     Then the exit code is 0
     And stdout does not mention "Warning"
@@ -846,3 +871,470 @@ Feature: gg test
     And stdout mentions "plans a spec with no issues"
     And stdout mentions "why: the reply plans nothing"
     And stdout mentions "Test: failure. 0 of 1 suites passed, 0 tests passed, 2 failed."
+
+  @cli-test-test-1.13
+  Scenario: gg test runs the evals of the specs with the eval command, never an eval harness of the project's own
+    Given a project whose suites hold:
+      | evals | 2.1 runs the project's own harness | fails |
+    And a file "specs/gg/lint.md" containing:
+      """
+      # lint
+
+      ## 1. requirements
+      - 1.1 lints a spec
+
+      ## 2. evals
+      - 2.1 lints a spec with no issues
+      """
+    And the project's eval command runs the prompt "lints a spec with no issues" by replying "no issues"
+    And a fake model that grades each eval as:
+      | lints a spec with no issues | passed |
+    When I run "gg test --evals"
+    Then the exit code is 0
+    And the project's eval command was run on the prompt "lints a spec with no issues"
+    And stdout does not mention "runs the project's own harness"
+    And stdout mentions "Test: success. 1 of 1 suites passed, 1 tests passed, 0 failed."
+
+  @cli-test-test-1.19
+  Scenario: gg test fails the evals, saying so, when the specs have eval items and the config sets no eval command
+    Given a project whose suites hold:
+      | unit | adds numbers | passes |
+    And a file "specs/gg/lint.md" containing:
+      """
+      # lint
+
+      ## 1. requirements
+      - 1.1 lints a spec
+
+      ## 2. evals
+      - 2.1 lints a spec with no issues
+      """
+    And a fake model that grades each eval as:
+      | lints a spec with no issues | passed |
+    When I run "gg test --evals"
+    Then the exit code is 1
+    And stdout mentions "evals  failed"
+    And stdout mentions "no eval command"
+    And stdout mentions "Test: failure. 0 of 1 suites passed"
+    And the model was not asked
+
+  @cli-test-test-1.14
+  Scenario: gg test runs the evals in parallel
+    Given a project whose suites hold:
+      | unit | adds numbers | passes |
+    And a file "specs/gg/lint.md" containing:
+      """
+      # lint
+
+      ## 1. requirements
+      - 1.1 lints a spec
+
+      ## 2. evals
+      - 2.1 lints a spec with no issues
+      - 2.2 lints a spec with a typo
+      """
+    And the project's eval command runs the prompt "lints a spec with no issues" by replying "no issues"
+    And the project's eval command runs the prompt "lints a spec with a typo" by replying "1 typo"
+    And the project's eval command replies to each prompt only once it is running on 2 prompts at once
+    And a fake model that grades each eval as:
+      | lints a spec with no issues | passed |
+      | lints a spec with a typo    | passed |
+    When I run "gg test --evals"
+    Then the exit code is 0
+    And stdout mentions "Test: success. 1 of 1 suites passed, 2 tests passed, 0 failed."
+
+  @cli-test-test-1.15 @cli-test-test-2.7
+  Scenario: gg test fails an eval that used more tokens than the inbuilt limit, saying how many it used
+    Given a project whose suites hold:
+      | unit | adds numbers | passes |
+    And a file "specs/gg/lint.md" containing:
+      """
+      # lint
+
+      ## 1. requirements
+      - 1.1 lints a spec
+
+      ## 2. evals
+      - 2.1 lints a spec with no issues
+      """
+    And the project's eval command runs the prompt "lints a spec with no issues" by replying "no issues", reporting 100000000 tokens used
+    And a fake model that grades each eval as:
+      | lints a spec with no issues | passed |
+    When I run "gg test --evals"
+    Then the exit code is 1
+    And stdout mentions "gg-lint-2.1 lints a spec with no issues failed"
+    And stdout mentions "100000000 tokens"
+    And stdout mentions "Test: failure. 0 of 1 suites passed, 0 tests passed, 1 failed."
+
+  @cli-test-test-1.15
+  Scenario: gg test passes an eval that used fewer tokens than the inbuilt limit
+    Given a project whose suites hold:
+      | unit | adds numbers | passes |
+    And a file "specs/gg/lint.md" containing:
+      """
+      # lint
+
+      ## 1. requirements
+      - 1.1 lints a spec
+
+      ## 2. evals
+      - 2.1 lints a spec with no issues
+      """
+    And the project's eval command runs the prompt "lints a spec with no issues" by replying "no issues", reporting 1000 tokens used
+    And a fake model that grades each eval as:
+      | lints a spec with no issues | passed |
+    When I run "gg test --evals"
+    Then the exit code is 0
+    And stdout mentions "Test: success. 1 of 1 suites passed, 1 tests passed, 0 failed."
+
+  @cli-test-test-1.16
+  Scenario: gg test names each eval by its spec and number, as bdd tags do
+    Given a project whose suites hold:
+      | unit | adds numbers | passes |
+    And a file "specs/gg/lint.md" containing:
+      """
+      # lint
+
+      ## 1. requirements
+      - 1.1 lints a spec
+
+      ## 2. evals
+      - 2.1 lints a spec with no issues
+      """
+    And a file "specs/gg/plan/plan.md" containing:
+      """
+      # plan
+
+      ## 1. requirements
+      - 1.1 plans a spec
+
+      ## 2. evals
+      - 2.1 plans a spec with no issues
+      """
+    And the project's eval command runs the prompt "lints a spec with no issues" by replying "no issues"
+    And the project's eval command runs the prompt "plans a spec with no issues" by replying "planned"
+    And a fake model that grades each eval as:
+      | lints a spec with no issues | passed |
+      | plans a spec with no issues | failed |
+    When I run "gg test --evals"
+    Then the exit code is 1
+    And stdout mentions "⏺ evals  gg-lint-2.1 lints a spec with no issues passed"
+    And stdout mentions "⏺ evals  gg-plan-plan-2.1 plans a spec with no issues failed"
+    And stdout mentions "  - gg-plan-plan-2.1 plans a spec with no issues"
+
+  @cli-test-test-1.17 @cli-test-test-2.8
+  Scenario: gg test skips an eval the eval command declines to run, counting it neither passed nor failed
+    Given a project whose suites hold:
+      | unit | adds numbers | passes |
+    And a file "specs/gg/lint.md" containing:
+      """
+      # lint
+
+      ## 1. requirements
+      - 1.1 lints a spec
+
+      ## 2. evals
+      - 2.1 lints a spec with no issues
+      - 2.2 lints a spec with a disabled skill
+      """
+    And the project's eval command runs the prompt "lints a spec with no issues" by replying "no issues"
+    And the project's eval command declines to run the prompt "lints a spec with a disabled skill"
+    And a fake model that grades each eval as:
+      | lints a spec with no issues       | passed |
+      | lints a spec with a disabled skill | failed |
+    When I run "gg test --evals"
+    Then the exit code is 0
+    And the model was asked 1 time
+    And stdout does not mention "lints a spec with a disabled skill passed"
+    And stdout does not mention "lints a spec with a disabled skill failed"
+    And stdout, after its progress lines, is:
+      """
+      suite  result  passed  failed
+      evals  passed  1       0
+
+      Test: success. 1 of 1 suites passed, 1 tests passed, 0 failed.
+      """
+
+  @cli-test-test-1.17
+  Scenario: gg test passes the evals when the eval command declines every one of them
+    Given a project whose suites hold:
+      | unit | adds numbers | passes |
+    And a file "specs/gg/lint.md" containing:
+      """
+      # lint
+
+      ## 1. requirements
+      - 1.1 lints a spec
+
+      ## 2. evals
+      - 2.1 lints a spec with a disabled skill
+      """
+    And the project's eval command declines to run the prompt "lints a spec with a disabled skill"
+    And a fake model that grades each eval as:
+      | lints a spec with a disabled skill | failed |
+    When I run "gg test --evals"
+    Then the exit code is 0
+    And the model was not asked
+    And stdout mentions "Test: success. 1 of 1 suites passed, 0 tests passed, 0 failed."
+
+  @cli-test-test-1.18
+  Scenario: gg test warns of an eval item whose text ends with " # stubbed", and of no other
+    Given a project whose suites hold:
+      | unit | adds numbers | passes |
+    And a file "specs/gg/lint.md" containing:
+      """
+      # lint
+
+      ## 1. requirements
+      - 1.1 lints a spec
+
+      ## 2. evals
+      - 2.1 lints a spec with no issues # stubbed
+      - 2.2 lints a spec with a typo
+      """
+    And the project's eval command runs the prompt "lints a spec with no issues" by replying "no issues"
+    And the project's eval command runs the prompt "lints a spec with a typo" by replying "1 typo"
+    And a fake model that grades each eval as:
+      | lints a spec with no issues | passed |
+      | lints a spec with a typo    | passed |
+    When I run "gg test --evals"
+    Then the exit code is 0
+    And the project's eval command was run on the prompt "lints a spec with no issues"
+    And stdout does not mention "# stubbed"
+    And stdout, after its progress lines, is:
+      """
+      suite  result  passed  failed
+      evals  passed  2       0
+
+      Warning: stubbed, may not be representative of the real endpoint.
+
+        # evals
+        - gg-lint-2.1 lints a spec with no issues
+
+      Test: success. 1 of 1 suites passed, 2 tests passed, 0 failed.
+      """
+
+  @cli-test-test-2.3
+  Scenario: gg test --evals runs and grades the one eval item of a project with an eval command
+    Given a project whose suites hold:
+      | unit | adds numbers | passes |
+    And a file "specs/gg/lint.md" containing:
+      """
+      # lint
+
+      ## 1. requirements
+      - 1.1 lints a spec
+
+      ## 2. evals
+      - 2.1 lints a spec with no issues
+      """
+    And the project's eval command runs the prompt "lints a spec with no issues" by replying "no issues"
+    And a fake model that grades each eval as:
+      | lints a spec with no issues | passed |
+    When I run "gg test --evals"
+    Then the exit code is 0
+    And the project's eval command was run on the prompt "lints a spec with no issues"
+    And the model was asked 1 time
+    And the model was told "no issues"
+    And stdout mentions "⏺ evals  gg-lint-2.1 lints a spec with no issues passed"
+    And stdout mentions "Test: success. 1 of 1 suites passed, 1 tests passed, 0 failed."
+
+  @cli-test-test-2.4
+  Scenario: gg test --evals fails, saying the eval command is missing, on a project with eval items and no eval command
+    Given a project whose suites hold:
+      | unit | adds numbers | passes |
+    And a file "specs/gg/lint.md" containing:
+      """
+      # lint
+
+      ## 1. requirements
+      - 1.1 lints a spec
+
+      ## 2. evals
+      - 2.1 lints a spec with no issues
+      - 2.2 lints a spec with a typo
+      """
+    When I run "gg test --evals"
+    Then the exit code is 1
+    And stdout mentions "no eval command"
+    And stdout mentions "Test: failure. 0 of 1 suites passed"
+
+  @cli-test-test-2.5
+  Scenario: gg test lists two failing evals with the same number in different spec files by spec name, each with its own reason
+    Given a project whose suites hold:
+      | unit | adds numbers | passes |
+    And a file "specs/gg/lint.md" containing:
+      """
+      # lint
+
+      ## 1. requirements
+      - 1.1 lints a spec
+
+      ## 2. evals
+      - 2.1 lints a spec with a typo
+      """
+    And a file "specs/gg/plan/plan.md" containing:
+      """
+      # plan
+
+      ## 1. requirements
+      - 1.1 plans a spec
+
+      ## 2. evals
+      - 2.1 plans a spec with no issues
+      """
+    And the project's eval command runs the prompt "lints a spec with a typo" by replying "no issues"
+    And the project's eval command runs the prompt "plans a spec with no issues" by replying "nothing planned"
+    And a fake model that grades each eval as:
+      | lints a spec with a typo    | failed | the reply misses the typo |
+      | plans a spec with no issues | failed | the reply plans nothing   |
+    When I run "gg test --evals"
+    Then the exit code is 1
+    And stdout mentions:
+      """
+        - gg-lint-2.1 lints a spec with a typo
+          why: the reply misses the typo
+      """
+    And stdout mentions:
+      """
+        - gg-plan-plan-2.1 plans a spec with no issues
+          why: the reply plans nothing
+      """
+    And stdout mentions "Test: failure. 0 of 1 suites passed, 0 tests passed, 2 failed."
+
+  @cli-test-test-2.6
+  Scenario: gg test passes an eval whose evidence is past the first 400 characters of what the run wrote
+    Given a project whose suites hold:
+      | unit | adds numbers | passes |
+    And a file "specs/gg/lint.md" containing:
+      """
+      # lint
+
+      ## 1. requirements
+      - 1.1 lints a spec
+
+      ## 2. evals
+      - 2.1 lints a spec with a typo
+      """
+    And the project's eval command runs the prompt "lints a spec with a typo" by replying 500 characters, then "found 1 typo"
+    And a fake model that grades an eval passed only when it is told "found 1 typo"
+    When I run "gg test --evals"
+    Then the exit code is 0
+    And the model was told "found 1 typo"
+    And stdout mentions "⏺ evals  gg-lint-2.1 lints a spec with a typo passed"
+    And stdout mentions "Test: success. 1 of 1 suites passed, 1 tests passed, 0 failed."
+
+  @cli-test-test-1.20
+  Scenario: gg test runs an eval on the prompt the project's evals data gives for its item
+    Given a project whose suites hold:
+      | unit | adds numbers | passes |
+    And a file "specs/gg/lint.md" containing:
+      """
+      # lint
+
+      ## 1. requirements
+      - 1.1 lints a spec
+
+      ## 2. evals
+      - 2.1 lints a spec with a typo
+      """
+    And the project's evals data gives the prompt "lint specs/gg/lint.md and report its typos" for the item "gg-lint-2.1"
+    And the project's eval command runs the prompt "lint specs/gg/lint.md and report its typos" by replying "1 typo"
+    And a fake model that grades each eval as:
+      | lints a spec with a typo | passed |
+    When I run "gg test --evals"
+    Then the exit code is 0
+    And the project's eval command was run on the prompt "lint specs/gg/lint.md and report its typos"
+    And the project's eval command was not run on the prompt "lints a spec with a typo"
+    And stdout mentions "⏺ evals  gg-lint-2.1 lints a spec with a typo passed"
+    And stdout mentions "Test: success. 1 of 1 suites passed, 1 tests passed, 0 failed."
+
+  @cli-test-test-1.20
+  Scenario: gg test runs an eval the project's evals data gives no prompt for on the item's text
+    Given a project whose suites hold:
+      | unit | adds numbers | passes |
+    And a file "specs/gg/lint.md" containing:
+      """
+      # lint
+
+      ## 1. requirements
+      - 1.1 lints a spec
+
+      ## 2. evals
+      - 2.1 lints a spec with a typo
+      - 2.2 lints a spec with no issues
+      """
+    And the project's evals data gives the prompt "lint specs/gg/lint.md and report its typos" for the item "gg-lint-2.1"
+    And the project's eval command runs the prompt "lint specs/gg/lint.md and report its typos" by replying "1 typo"
+    And the project's eval command runs the prompt "lints a spec with no issues" by replying "no issues"
+    And a fake model that grades each eval as:
+      | lints a spec with a typo    | passed |
+      | lints a spec with no issues | passed |
+    When I run "gg test --evals"
+    Then the exit code is 0
+    And the project's eval command was run on the prompt "lint specs/gg/lint.md and report its typos"
+    And the project's eval command was run on the prompt "lints a spec with no issues"
+    And stdout mentions "Test: success. 1 of 1 suites passed, 2 tests passed, 0 failed."
+
+  @cli-test-test-1.21
+  Scenario: gg test tells the eval command which spec and item it is running
+    Given a project whose suites hold:
+      | unit | adds numbers | passes |
+    And a file "specs/gg/lint.md" containing:
+      """
+      # lint
+
+      ## 1. requirements
+      - 1.1 lints a spec
+
+      ## 2. evals
+      - 2.1 lints a spec with no issues
+      """
+    And a file "specs/gg/plan/plan.md" containing:
+      """
+      # plan
+
+      ## 1. requirements
+      - 1.1 plans a spec
+
+      ## 2. evals
+      - 2.1 plans a spec with no issues
+      """
+    And the project's eval command runs the prompt "lints a spec with no issues" by replying "no issues"
+    And the project's eval command runs the prompt "plans a spec with no issues" by replying "planned"
+    And a fake model that grades each eval as:
+      | lints a spec with no issues | passed |
+      | plans a spec with no issues | passed |
+    When I run "gg test --evals"
+    Then the exit code is 0
+    And the project's eval command was told it is running the item "gg-lint-2.1" of the spec "specs/gg/lint.md" on the prompt "lints a spec with no issues"
+    And the project's eval command was told it is running the item "gg-plan-plan-2.1" of the spec "specs/gg/plan/plan.md" on the prompt "plans a spec with no issues"
+
+  @cli-test-test-1.22
+  Scenario: gg test has the grader check the run against the eval's item, not the prompt it was run on
+    Given a project whose suites hold:
+      | unit | adds numbers | passes |
+    And a file "specs/gg/lint.md" containing:
+      """
+      # lint
+
+      ## 1. requirements
+      - 1.1 lints a spec
+
+      ## 2. evals
+      - 2.1 lints a spec with a typo
+      """
+    And the project's evals data gives the prompt "lint specs/gg/lint.md" for the item "gg-lint-2.1"
+    And the project's eval command runs the prompt "lint specs/gg/lint.md" by replying "no issues"
+    And a fake model that grades each eval as:
+      | lints a spec with a typo | failed | the reply misses the typo |
+    When I run "gg test --evals"
+    Then the exit code is 1
+    And the model was told "lints a spec with a typo"
+    And the model was told "no issues"
+    And stdout mentions:
+      """
+        - gg-lint-2.1 lints a spec with a typo
+          why: the reply misses the typo
+      """
+    And stdout mentions "Test: failure. 0 of 1 suites passed, 0 tests passed, 1 failed."

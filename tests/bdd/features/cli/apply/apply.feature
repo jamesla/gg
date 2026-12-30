@@ -1075,12 +1075,17 @@ Feature: gg apply
       | test                     |
 
   @cli-apply-apply-1.10 @cli-apply-apply-1.10.7
-  Scenario: the project's skills follow the agentskills.io format
-    Then every skill of the project has a name and a description in the agentskills.io format
+  Scenario: each eval of the project's skills names an eval item of its skill's spec
+    Then every eval of the project's skills names an eval item of its skill's spec
 
   @cli-apply-apply-1.10 @cli-apply-apply-1.10.7
-  Scenario: the project's skills include evals
-    Then every skill of the project has evals in the agentskills.io format
+  Scenario: a skill whose spec has no eval items has no evals
+    Then every skill of the project whose spec has no eval items has no evals
+
+  @cli-apply-apply-1.10 @cli-apply-apply-1.10.7
+  Scenario: the generate skill gives a skill evals only for its spec's eval items
+    Then the skill "generate" mentions "a skill has evals only for its spec's eval items, each naming its item"
+    And the skill "generate" mentions "a skill whose spec has no eval items needs no evals"
 
   @cli-apply-apply-1.10 @cli-apply-apply-1.10.8
   Scenario: each eval of the project's skills fits in 5000 tokens
@@ -1560,9 +1565,13 @@ Feature: gg apply
   Scenario: gg's own src references only spec items its specs have
     Then every spec item the project's src references is in the project's specs
 
-  @cli-apply-apply-1.10.14
-  Scenario: the generate skill never generates an eval harness
-    Then the skill "generate" mentions "never generates an eval harness"
+  @cli-apply-apply-1.10 @cli-apply-apply-1.10.14
+  Scenario: the generate skill runs the unit tests, bdds and evals only through gg test
+    Then the skill "generate" mentions "unit tests, bdds and evals run only through `gg test`"
+
+  @cli-apply-apply-1.10 @cli-apply-apply-1.10.14
+  Scenario: the project runs its unit tests, bdds and evals only through gg test
+    Then the project runs its unit tests, bdds and evals only through "gg test"
 
   @cli-apply-apply-2.10
   Scenario: the evals have an eval of a standalone gg plan then gg apply

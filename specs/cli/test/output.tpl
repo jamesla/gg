@@ -8,8 +8,8 @@ $ gg test
 ⏺ bdd    tests/bdd/features/gg/state.feature failed (<n>s)
 ⏺ bdd    failed  <n> passed, <n> failed (<n>s)
 ⏺ evals  running <n> evals
-⏺ evals  1.1 <eval description> passed (<n>s)
-⏺ evals  2.1 <eval description> failed (<n>s)
+⏺ evals  cli-test-test-1.1 <eval description> passed (<n>s)
+⏺ evals  cli-test-test-2.1 <eval description> failed (<n>s)
 ⏺ evals  failed  <n> passed, <n> failed (<n>s)
 
 suite  result  passed  failed
@@ -22,7 +22,7 @@ evals  failed  <n>     <n>
   - tests/bdd/features/gg/state.feature: <scenario name>
 
   # evals
-  - 2.1 <eval description>
+  - cli-test-test-2.1 <eval description>
 
 Warning: stubbed, may not be representative of the real endpoint.
 
@@ -30,6 +30,6 @@ Warning: stubbed, may not be representative of the real endpoint.
   - tests/bdd/features/gg/plan.feature: <scenario name>
 
   # evals
-  - 1.1 <eval description>
+  - cli-test-test-1.1 <eval description>
 
 Test: failure. 1 of 3 suites passed, <n> tests passed, <n> failed.

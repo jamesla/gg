@@ -140,7 +140,7 @@ test("generate gives the agent the generate skill and outputs what it says as po
   expect(await run(agent, root)).toEqual({ code: 0, out: `⏺ one\n\n${SUMMARY}\n`, err: "" });
   const progress = { every: PROGRESS_SECONDS * 1000, ask: PROGRESS_ASK };
   const prompt = `${instructions(GENERATE_SKILL)}\n\n${testsToRun({ full: false, changed: [] })}`;
-  const task = { cwd: root, prompt, model: "fake/fake", agentDir: "/pi", protects: GENERATE_PROTECTS, check: endsGenerating, progress };
+  const task = { cwd: root, prompt, model: "fake/fake", agentDir: "/pi", protects: GENERATE_PROTECTS, reverts: GENERATE_PROTECTS, check: endsGenerating, progress };
   expect(agent.tasks).toEqual([task]);
 });
 

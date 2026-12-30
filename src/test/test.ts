@@ -4,8 +4,8 @@
 // failed in each, then a summary. The suites keep their temporary files in a directory of
 // the run, which is deleted once they complete. Given a spec, each suite runs only the
 // tests of that spec: its bdd feature, its evals, and the unit tests of its feature folder.
-// The evals are run with the project's eval command and graded, when it configures one, or
-// else by its eval harness.
+// The evals are those of the specs' evals sections, run with the project's eval command and
+// graded, never by an eval harness of the project's own.
 
 import { chmodSync, existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -127,16 +127,8 @@ export interface Result {
 
 /** The tag of a bdd scenario marked stubbed. spec: cli-test-test-1.5 */
 export const STUBBED_TAG = "@stubbed";
-/** What ends the description of an eval marked stubbed, in the eval harness's table. spec: cli-test-test-1.5 */
-export const STUBBED_EVAL = " # stubbed";
 /** The warning gg test shows above the marked tests that ran. spec: cli-test-test-1.6 */
 export const STUBBED_WARNING = "Warning: stubbed, may not be representative of the real endpoint.";
-
-/** The description of an eval, without its mark, and whether it is marked stubbed. */
-export function unmarked(description: string): { description: string; stubbed: boolean } {
-  const stubbed = description.endsWith(STUBBED_EVAL);
-  return { description: stubbed ? description.slice(0, -STUBBED_EVAL.length) : description, stubbed };
-}
 
 /** The time now, in milliseconds. */
 export type Clock = () => number;
@@ -183,43 +175,6 @@ export function unitResult(ran: Ran): Result {
   const count = (word: string) => Number(new RegExp(`^ *(\\d+) ${word}$`, "m").exec(output)?.[1] ?? 0);
   const failures = [...output.matchAll(/^\(fail\) (.+?)(?: \[[\d.]+m?s\])?$/gm)].map((found) => found[1] as string);
   return { suite: "unit", passed: count("pass"), failed: count("fail"), failures };
-}
-
-/**
- * Why the `nth` failed eval numbered `number` failed, from what the eval harness writes on
- * stderr, a line `<number>: <why>` for each, in order: evals that share a number each have
- * their own reason. spec: cli-test-test-1.4, cli-test-test-1.10
- */
-function whyFailed(stderr: string, number: string, nth: number): string | undefined {
-  const lines = stderr.split("\n").filter((each) => each.startsWith(`${number}: `));
-  const line = lines[nth] ?? lines[0];
-  return line?.slice(number.length + 2).trim() || undefined;
-}
-
-/**
- * The evals' results, from the table the eval harness writes: `<number>  <passed|failed>  <description>`,
- * each that failed with why it did, when the harness says.
- */
-export function evalsResult(ran: Ran): Result {
-  const result: Result = { suite: "evals", passed: 0, failed: 0, failures: [], stubbed: [] };
-  const [, table = ""] = ran.stdout.split(/^EVAL +RESULT +DESCRIPTION$/m);
-  const seen = new Map<string, number>();
-  for (const [, number = "", outcome, marked = ""] of table.matchAll(/^(\S+) +(passed|failed) +(.*)$/gm)) {
-    const { description, stubbed } = unmarked(marked);
-    if (stubbed) {
-      result.stubbed?.push(`${number} ${description}`);
-    }
-    if (outcome === "passed") {
-      result.passed++;
-    } else {
-      result.failed++;
-      const nth = seen.get(number) ?? 0;
-      seen.set(number, nth + 1);
-      const why = whyFailed(ran.stderr, number, nth);
-      result.failures.push(`${number} ${description}${why === undefined ? "" : `\n    why: ${why}`}`);
-    }
-  }
-  return result;
 }
 
 /** A feed of text, as it comes, that passes on each whole line once its end has come. */
@@ -353,50 +308,6 @@ export class BddProgress {
   }
 }
 
-/**
- * Follows the eval harness's stdout as it comes: shows how many evals run once the harness
- * says (`1..<n>`), and each eval once its row of the table comes.
- */
-export class EvalsProgress {
-  private count: number | undefined;
-  private rows = 0;
-  private table = false;
-  private last: number;
-
-  constructor(
-    private readonly say: Say,
-    private readonly now: Clock,
-  ) {
-    this.last = now();
-  }
-
-  /** Takes in a line of the harness's stdout. */
-  line(line: string): void {
-    const plan = /^1\.\.(\d+)$/.exec(line);
-    if (plan && this.count === undefined) {
-      this.count = Number(plan[1]);
-      this.say(`running ${this.count} evals`);
-    } else if (/^EVAL +RESULT +DESCRIPTION$/.test(line)) {
-      this.table = true;
-    } else {
-      const row = /^(\S+) +(passed|failed) +(.*)$/.exec(line);
-      if (row && this.table) {
-        this.rows++;
-        this.say(`${row[1]} ${unmarked(row[3] ?? "").description} ${row[2]} (${seconds(this.now, this.last)})`);
-        this.last = this.now();
-      }
-    }
-  }
-
-  /** Ends the run: shows how many evals ran if the harness never said. */
-  end(): void {
-    if (this.count === undefined) {
-      this.count = this.rows;
-      this.say(`running ${this.count} evals`);
-    }
-  }
-}
-
 /** Runs cucumber, the bdd runner compiled into gg, following the messages it reports, as it reports them, from the file it writes them to. */
 async function runBdds(root: string, run: Run, say: Say, now: Clock, temp: Temp, spec?: Spec): Promise<Result> {
   if (spec !== undefined && !existsSync(join(root, spec.feature))) {
@@ -431,7 +342,7 @@ async function runBdds(root: string, run: Run, say: Say, now: Clock, temp: Temp,
 /**
  * Runs a suite of the project in `root`, as the project's stack runs it, showing its progress.
  * The evals are those of the specs' evals sections, run with the project's eval command and
- * graded by `grader`, when the project configures one; otherwise its eval harness runs them.
+ * graded by `grader`; an eval harness of the project's own is never run. spec: cli-test-test-1.13
  */
 async function runSuite(suite: Suite, root: string, run: Run, say: Say, now: Clock, temp: Temp, spec?: Spec, grader?: Grader): Promise<Result> {
   if (suite === "unit") {
@@ -455,17 +366,8 @@ async function runSuite(suite: Suite, root: string, run: Run, say: Say, now: Clo
     say("running 0 evals");
     return { suite, passed: 0, failed: 0, failures: [configured.failure] };
   }
-  if (configured.config.eval !== undefined) {
-    const runner = { run, say, now, since: (start: number) => seconds(now, start), env: temp.env };
-    return runGraded(root, configured.config.eval, configured.config, runner, grader, spec?.file);
-  }
-  const args = ["src/test/evals.ts", ...(spec === undefined ? [] : ["--spec", spec.file])];
-  const followed = new EvalsProgress(say, now);
-  const feed = lineFeed((line) => followed.line(line));
-  const ran = await run("bun", args, root, feed, temp.env);
-  feed("\n");
-  followed.end();
-  return ended(evalsResult(ran), ran, "bun", args);
+  const runner = { run, say, now, since: (start: number) => seconds(now, start), env: temp.env };
+  return runGraded(root, configured.config.eval, configured.config, runner, grader, spec?.file);
 }
 
 /** How long gg test waits for the programs a suite started to stop writing temporary files, in milliseconds. */

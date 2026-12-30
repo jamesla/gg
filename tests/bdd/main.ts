@@ -106,8 +106,20 @@ interface World {
   interactive?: boolean;
   /** What gg wrote to stdout in the scenario's first run of it. */
   first?: string;
-  /** What the project's eval command replies to each prompt it runs. */
-  evalReplies?: Record<string, string>;
+  /** How the project's eval command answers each prompt it runs. */
+  evalReplies?: Record<string, EvalReply>;
+  /** How many prompts the project's eval command waits to be running at once before it replies. */
+  evalsAtOnce?: number;
+  /** The prompt the project's evals data gives each item, by its id. */
+  evalsData?: Record<string, string>;
+}
+
+/** How the project's eval command answers a prompt: what it replies, after how many characters, the tokens it reports, or that it declines. */
+interface EvalReply {
+  reply: string;
+  before?: number;
+  tokens?: number;
+  declines?: boolean;
 }
 
 interface Lockfile {
@@ -513,14 +525,22 @@ Then("the model was asked as pi asks a model", function (this: World) {
   }
 });
 
-/** What the agent told the model, after the model's first reply: its tools' results. */
+/**
+ * What the agent told the model, after the model's first reply: its tools' results. A grader
+ * of gg test is told the eval and its run in its first request, so all its requests count.
+ */
+function toldModel(w: World): string {
+  const requests = w.model?.requests ?? [];
+  return (requests[0]?.includes("Grade an eval of the project") ? requests : requests.slice(1)).join("\n");
+}
+
 Then("the model was told {string}", function (this: World, expected: string) {
-  const told = (this.model?.requests ?? []).slice(1).join("\n");
+  const told = toldModel(this);
   assert.ok(told.includes(expected), `the model was not told ${expected}: ${told}`);
 });
 
 Then("the model was not told {string}", function (this: World, unexpected: string) {
-  const told = (this.model?.requests ?? []).slice(1).join("\n");
+  const told = toldModel(this);
   assert.ok(!told.includes(unexpected), `the model was told ${unexpected}: ${told}`);
 });
 
@@ -1373,12 +1393,17 @@ Then("the eval harness's eval {string} passes with the gg under test, when make 
 /**
  * Writes a project whose suites hold the tests the table names, each passing or failing:
  * a unit test by its name, a bdd scenario as `<feature file>: <name>` and an eval as
- * `<number> <description>`; an eval that `fails because <reason>` says why on stderr, as
- * the eval harness does. A test whose fourth column is `stubbed` is marked stubbed where it
- * is defined: a scenario tagged `@stubbed`, an eval whose description ends `# stubbed`. With `packages`, the project has the packages of this project
- * installed, cucumber and bun's types among them; without, it has none.
+ * `<id> <text>`. An eval whose id names its spec, e.g. `gg-lint-2.1`, is an item of the
+ * evals section of that spec, `specs/gg/lint.md`, run with an eval command that replies with
+ * its prompt and graded by a fake model as the table says: an eval that `fails because
+ * <reason>` is graded failed with that reason. An eval with a bare number, e.g. `2.1`, is one
+ * of an eval harness of the project's own, `src/test/evals.ts`, which says why it fails on
+ * stderr. A test whose fourth column is `stubbed` is marked stubbed where it is defined: a
+ * scenario tagged `@stubbed`, an eval whose text ends ` # stubbed`. With `packages`, the
+ * project has the packages of this project installed, cucumber and bun's types among them;
+ * without, it has none.
  */
-function suitesProject(w: World, table: DataTable, packages: boolean): void {
+async function suitesProject(w: World, table: DataTable, packages: boolean): Promise<void> {
   const root = dir(w);
   const write = (path: string, content: string) => {
     mkdirSync(dirname(join(root, path)), { recursive: true });
@@ -1396,17 +1421,28 @@ function suitesProject(w: World, table: DataTable, packages: boolean): void {
   const units: string[] = [];
   const features = new Map<string, string[]>();
   const evals: [string, string, boolean, string][] = [];
+  const specItems = new Map<string, string[]>();
+  const grades = new Map<string, string>();
   for (const [suite = "", name = "", result = "", mark = ""] of table.raw()) {
     const passes = !result.startsWith("fails");
     const stubbed = mark === "stubbed";
+    const why = result.replace(/^fails( because )?/, "");
     if (suite === "unit") {
       units.push(`test(${JSON.stringify(name)}, () => {\n  if (${!passes}) throw new Error("it fails");\n});\n`);
     } else if (suite === "bdd") {
       const [file = "", scenario = ""] = name.split(": ");
       features.set(file, [...(features.get(file) ?? []), `${stubbed ? "  @stubbed\n" : ""}  Scenario: ${scenario}\n    Given it ${result === "waits" ? "waits" : passes ? "passes" : "fails"}\n`]);
     } else if (suite === "evals") {
-      const [number = "", ...description] = name.split(" ");
-      evals.push([number, `${description.join(" ")}${stubbed ? " # stubbed" : ""}`, passes, result.replace(/^fails( because )?/, "")]);
+      const [id = "", ...description] = name.split(" ");
+      const text = `${description.join(" ")}${stubbed ? " # stubbed" : ""}`;
+      const item = /^(.+)-(\d+(?:\.\d+)*)$/.exec(id);
+      if (item === null) {
+        evals.push([id, text, passes, why]);
+      } else {
+        const file = `specs/${(item[1] as string).split("-").join("/")}.md`;
+        specItems.set(file, [...(specItems.get(file) ?? []), `- ${item[2]} ${text}\n`]);
+        grades.set(id, passes ? "passed" : `failed${why === "" ? "" : `: ${why}`}`);
+      }
     }
   }
   if (units.length > 0) {
@@ -1414,6 +1450,14 @@ function suitesProject(w: World, table: DataTable, packages: boolean): void {
   }
   for (const [file, scenarios] of features) {
     write(file, `Feature: ${file}\n\n${scenarios.join("\n")}`);
+  }
+  for (const [file, items] of specItems) {
+    const name = file.replace(/^specs\//, "").replace(/\.md$/, "").split("/").pop();
+    write(file, `# ${name}\n\n## 2. evals\n${items.join("")}`);
+  }
+  if (specItems.size > 0) {
+    write(".gg.yaml", "eval: cat\n");
+    await gradingModel(w, (asked) => grades.get(gradedId(asked)) ?? "failed: not an eval of the table");
   }
   if (evals.length > 0) {
     // The harness runs every eval, or, given `--spec <spec file>`, only those whose number starts with the spec's name.
@@ -1430,12 +1474,22 @@ function suitesProject(w: World, table: DataTable, packages: boolean): void {
   }
 }
 
-Given("a project whose suites hold:", function (this: World, table: DataTable) {
-  suitesProject(this, table, true);
+/** The id of the eval a request of gg's grader is of: the `Eval: <id>` line of its prompt. */
+function gradedId(body: string): string {
+  return /Eval: ([^\s\\]+)/.exec(body)?.[1] ?? "";
+}
+
+/** A fake model that grades each eval as `verdictOf` says, from the request's body: `passed` or `failed: <why>`. */
+async function gradingModel(w: World, verdictOf: (body: string) => string): Promise<void> {
+  await fakeModel(w, { replies: [], answer: (body) => [{ type: "text", text: verdictOf(body) }] });
+}
+
+Given("a project whose suites hold:", async function (this: World, table: DataTable) {
+  await suitesProject(this, table, true);
 });
 
-Given("a project with no packages installed whose suites hold:", function (this: World, table: DataTable) {
-  suitesProject(this, table, false);
+Given("a project with no packages installed whose suites hold:", async function (this: World, table: DataTable) {
+  await suitesProject(this, table, false);
 });
 
 // The project's eval command, which gg test runs each eval of the specs with, and the model that grades each.
@@ -1445,17 +1499,79 @@ function evalCalls(w: World): string {
   return join(aside(w, "eval"), "calls");
 }
 
+/** The file the project's eval command keeps, for each prompt it runs, the item and spec it is told it runs, then the prompt. */
+function evalTold(w: World): string {
+  return join(aside(w, "eval"), "told");
+}
+
 /**
  * The project's eval command, configured in its .gg.yaml: it keeps the prompt it reads on
- * stdin and replies to it as the scenario says.
+ * stdin, with the item and spec it is told it runs, and answers it as the scenario says.
+ * Told to wait until it runs on several prompts at once, it waits up to 30 seconds, then
+ * reports more tokens than any eval may use, so that the eval fails.
  */
-Given("the project's eval command runs the prompt {string} by replying {string}", function (this: World, prompt: string, reply: string) {
-  this.evalReplies = { ...this.evalReplies, [prompt]: reply };
-  const bin = join(aside(this, "eval"), "eval");
-  const cases = Object.entries(this.evalReplies).map(([each, answer]) => `  ${quoted(each)}) printf '%s\\n' ${quoted(answer)} ;;\n`);
-  writeFileSync(bin, `#!/bin/sh\nprompt=$(cat)\nprintf '%s\\n' "$prompt" >> ${quoted(evalCalls(this))}\ncase "$prompt" in\n${cases.join("")}esac\n`);
+function writeEvalCommand(w: World): void {
+  const bin = join(aside(w, "eval"), "eval");
+  const cases = Object.entries(w.evalReplies ?? {}).map(([prompt, answer]) => {
+    if (answer.declines) {
+      return `  ${quoted(prompt)}) exit 77 ;;\n`;
+    }
+    const before = answer.before === undefined ? "" : `printf '%*s\\n' ${answer.before} '' | tr ' ' x; `;
+    const tokens = answer.tokens === undefined ? "" : ` echo 'tokens: ${answer.tokens}' >&2;`;
+    return `  ${quoted(prompt)}) ${before}printf '%s\\n' ${quoted(answer.reply)};${tokens} ;;\n`;
+  });
+  const running = join(aside(w, "eval"), "running");
+  const wait =
+    w.evalsAtOnce === undefined
+      ? ""
+      : `mkdir -p ${quoted(running)}\ntouch ${quoted(running)}/$$\nn=0\nwhile [ "$(ls ${quoted(running)} | wc -l)" -lt ${w.evalsAtOnce} ]; do\n  n=$((n + 1))\n  if [ $n -gt 600 ]; then echo 'tokens: 999999999999' >&2; exit 1; fi\n  sleep 0.05\ndone\n`;
+  writeFileSync(
+    bin,
+    `#!/bin/sh\nprompt=$(cat)\nprintf '%s\\n' "$prompt" >> ${quoted(evalCalls(w))}\nprintf '%s %s %s\\n' "$GG_EVAL_ITEM" "$GG_EVAL_SPEC" "$prompt" >> ${quoted(evalTold(w))}\n${wait}case "$prompt" in\n${cases.join("")}esac\n`,
+  );
   chmodSync(bin, 0o755);
-  writeFileSync(join(dir(this), ".gg.yaml"), `eval: ${JSON.stringify(bin)}\n`);
+  writeFileSync(join(dir(w), ".gg.yaml"), `eval: ${JSON.stringify(bin)}\n`);
+}
+
+/** Has the project's eval command answer `prompt` as `answer` says. */
+function evalAnswers(w: World, prompt: string, answer: EvalReply): void {
+  w.evalReplies = { ...w.evalReplies, [prompt]: answer };
+  writeEvalCommand(w);
+}
+
+Given("the project's eval command runs the prompt {string} by replying {string}", function (this: World, prompt: string, reply: string) {
+  evalAnswers(this, prompt, { reply });
+});
+
+Given("the project's eval command runs the prompt {string} by replying {string}, reporting {int} tokens used", function (this: World, prompt: string, reply: string, tokens: number) {
+  evalAnswers(this, prompt, { reply, tokens });
+});
+
+Given("the project's eval command runs the prompt {string} by replying {int} characters, then {string}", function (this: World, prompt: string, before: number, reply: string) {
+  evalAnswers(this, prompt, { reply, before });
+});
+
+Given("the project's eval command declines to run the prompt {string}", function (this: World, prompt: string) {
+  evalAnswers(this, prompt, { reply: "", declines: true });
+});
+
+Given("the project's eval command replies to each prompt only once it is running on {int} prompts at once", function (this: World, count: number) {
+  this.evalsAtOnce = count;
+  writeEvalCommand(this);
+});
+
+/** The project's evals data, as agentskills.io keeps a skill's evals, giving `prompt` for the eval item `id`. */
+Given("the project's evals data gives the prompt {string} for the item {string}", function (this: World, prompt: string, id: string) {
+  this.evalsData = { ...this.evalsData, [id]: prompt };
+  const evals = Object.entries(this.evalsData).map(([spec, given], at) => ({ id: at + 1, spec, prompt: given, expected_output: "", assertions: [] }));
+  const file = join(dir(this), "src/lint/skill/evals/evals.json");
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify({ skill_name: "lint", evals }));
+});
+
+Then("the project's eval command was told it is running the item {string} of the spec {string} on the prompt {string}", function (this: World, item: string, spec: string, prompt: string) {
+  const told = existsSync(evalTold(this)) ? readFileSync(evalTold(this), "utf8").split("\n") : [];
+  assert.ok(told.includes(`${item} ${spec} ${prompt}`), `the eval command was told: ${JSON.stringify(told)}`);
 });
 
 /** The prompts the project's eval command was run on. */
@@ -1484,6 +1600,11 @@ Given("a fake model that grades each eval as:", async function (this: World, tab
     return [{ type: "text", text: outcome === "passed" ? "passed" : `failed${why === "" ? "" : `: ${why}`}` }];
   };
   await fakeModel(this, { replies: [], answer });
+});
+
+/** A model that grades an eval passed only when what it is told holds `evidence`, and failed otherwise. */
+Given("a fake model that grades an eval passed only when it is told {string}", async function (this: World, evidence: string) {
+  await gradingModel(this, (body) => (JSON.parse(body).messages as unknown[]).some((message) => JSON.stringify(message).includes(evidence)) ? "passed" : "failed: it was not told the evidence");
 });
 
 /** Sets the default profile of the project's cucumber config to run only the scenarios `tags` selects. */
@@ -1551,16 +1672,20 @@ Then("stdout, after its progress lines, is the same as the first run's", functio
  * a temporary file, where programs make them, and a file in the project, notes the path of
  * its temporary file in the project's `temporary-files`, then passes or fails.
  */
-Given("a project whose suites each create a temporary file, then {word}", function (this: World, outcome: string) {
-  suitesMakingTemporaryFiles(this, outcome === "pass", false);
+Given("a project whose suites each create a temporary file, then {word}", async function (this: World, outcome: string) {
+  await suitesMakingTemporaryFiles(this, outcome === "pass", false);
 });
 
 /** As above, but each suite makes its temporary file read-only, in a folder it makes read-only. */
-Given("a project whose suites each create a read-only temporary file in a read-only folder, then {word}", function (this: World, outcome: string) {
-  suitesMakingTemporaryFiles(this, outcome === "pass", true);
+Given("a project whose suites each create a read-only temporary file in a read-only folder, then {word}", async function (this: World, outcome: string) {
+  await suitesMakingTemporaryFiles(this, outcome === "pass", true);
 });
 
-function suitesMakingTemporaryFiles(w: World, passes: boolean, readOnly: boolean): void {
+/**
+ * The eval of such a project is an item of its specs, run with an eval command that makes the
+ * temporary file and graded as passing or failing.
+ */
+async function suitesMakingTemporaryFiles(w: World, passes: boolean, readOnly: boolean): Promise<void> {
   const root = dir(w);
   const write = (path: string, content: string) => {
     mkdirSync(dirname(join(root, path)), { recursive: true });
@@ -1578,7 +1703,17 @@ function suitesMakingTemporaryFiles(w: World, passes: boolean, readOnly: boolean
   write("tests/bdd/main.ts", `${imports}import { Given } from "@cucumber/cucumber";\nGiven("it makes a temporary file", () => {\n${make("bdd")}  if (${!passes}) throw new Error("it fails");\n});\n`);
   write("tests/bdd/features/a.feature", "Feature: a\n\n  Scenario: makes a temporary file\n    Given it makes a temporary file\n");
   write("tests/unit/a.test.ts", `${imports}import { test } from "bun:test";\ntest("makes a temporary file", () => {\n${make("unit")}  if (${!passes}) throw new Error("it fails");\n});\n`);
-  write("src/test/evals.ts", `${imports}${make("evals")}console.log(${JSON.stringify(`1..1\nEVAL  RESULT  DESCRIPTION\n2.1  ${passes ? "passed" : "failed"}  makes a temporary file`)});\nprocess.exit(${passes ? 0 : 1});\n`);
+  write("specs/a.md", "# a\n\n## 2. evals\n- 2.1 makes a temporary file\n");
+  const command = join(aside(w, "eval"), "eval");
+  writeFileSync(
+    command,
+    "#!/bin/sh\ncat > /dev/null\nmade=$(mktemp -d \"${TMPDIR:-/tmp}/made-by-evals-XXXXXX\")\necho temporary > \"$made/file\"\n" +
+      (readOnly ? 'chmod 400 "$made/file"\nchmod 500 "$made"\n' : "") +
+      `echo "$made" >> ${quoted(join(root, "temporary-files"))}\necho kept > ${quoted(join(root, "kept-evals"))}\n`,
+  );
+  chmodSync(command, 0o755);
+  write(".gg.yaml", `eval: ${JSON.stringify(command)}\n`);
+  await gradingModel(w, () => (passes ? "passed" : "failed: it fails"));
 }
 
 /** The temporary files the suites of the scenario's project noted they made. */
@@ -2005,6 +2140,84 @@ Then("every skill of the project has evals in the agentskills.io format", functi
 });
 
 /**
+ * The spec of the project's skill `name`: the spec file named as its feature, e.g.
+ * `specs/release/release.md` for `src/release`, or else the spec the src of its feature
+ * folder references most.
+ */
+function skillSpec(name: string, specFiles: string[]): string | undefined {
+  const named = specFiles.find((file) => file.replace(/\.md$/, "").split("/").pop() === name);
+  if (named !== undefined) {
+    return named;
+  }
+  const counts = new Map<string, number>();
+  const names = new Map(specFiles.map((file) => [file.replace(/^specs\//, "").replace(/\.md$/, "").split("/").join("-"), file]));
+  for (const file of projectFiles(join(PROJECT, "src", name)).filter((each) => /\.ts$/.test(each))) {
+    for (const [, ids = ""] of readFileSync(file, "utf8").matchAll(/spec: ([a-z0-9., -]+)/g)) {
+      for (const id of ids.split(/,\s*/)) {
+        const spec = names.get(id.trim().replace(/-\d+(\.\d+)*$/, ""));
+        if (spec !== undefined) {
+          counts.set(spec, (counts.get(spec) ?? 0) + 1);
+        }
+      }
+    }
+  }
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
+}
+
+/** The project's skills, each with its spec, the ids of its spec's eval items and its evals, when it has an `evals/evals.json`. */
+async function skillsWithSpecs(): Promise<{ name: string; spec: string | undefined; items: Set<string>; path: string; evals: { id: unknown; spec?: unknown }[] | undefined }[]> {
+  const { specEvals } = (await import(join(PROJECT, "src/test/graded.ts"))) as { specEvals(root: string, only?: string): { id: string }[] };
+  const { specs } = (await import(join(PROJECT, "src/state/lock.ts"))) as { specs(root: string): string[] };
+  const specFiles = specs(PROJECT);
+  return skills().map((name) => {
+    const spec = skillSpec(name, specFiles);
+    const items = new Set(spec === undefined ? [] : specEvals(PROJECT, spec).map((item) => item.id));
+    const path = join(skillDir(name), "evals/evals.json");
+    const evals = existsSync(join(PROJECT, path)) ? (JSON.parse(projectFile(path)).evals as { id: unknown; spec?: unknown }[]) : undefined;
+    return { name, spec, items, path, evals };
+  });
+}
+
+/** Each eval of the project's skills names, in `spec`, an item of the evals section of its skill's spec. */
+Then("every eval of the project's skills names an eval item of its skill's spec", async function () {
+  for (const { name, spec, items, path, evals } of await skillsWithSpecs()) {
+    for (const each of evals ?? []) {
+      assert.ok(typeof each.spec === "string" && items.has(each.spec), `${path}: eval ${each.id} names ${JSON.stringify(each.spec)}, which is not an eval item of ${spec ?? `a spec of the skill ${name}`}`);
+    }
+  }
+});
+
+/** A skill whose spec has no evals section items has no evals: no `evals/evals.json`, or one with no evals. */
+Then("every skill of the project whose spec has no eval items has no evals", async function () {
+  for (const { spec, items, path, evals } of await skillsWithSpecs()) {
+    if (items.size === 0) {
+      assert.ok((evals ?? []).length === 0, `${path} has evals, but its spec ${spec} has no eval items`);
+    }
+  }
+});
+
+/**
+ * The project runs its tests only through `gg test`: each make target that runs unit tests,
+ * bdds or evals runs them with it, none runs a test runner or an eval harness itself, and
+ * package.json has no script that does.
+ */
+Then("the project runs its unit tests, bdds and evals only through {string}", function (command: string) {
+  const runners = /\bbun test\b|\bcucumber(-js)?\b|src\/test\/evals\.ts|\bvitest\b|\bjest\b/;
+  const recipes = projectFile("Makefile").split("\n").filter((line) => line.startsWith("\t"));
+  for (const recipe of recipes) {
+    assert.ok(!runners.test(recipe), `the Makefile runs tests without ${command}: ${recipe.trim()}`);
+  }
+  for (const target of ["test", "evals"]) {
+    const [, body = ""] = new RegExp(`^${target}:.*\\n((?:\\t.*\\n?)*)`, "m").exec(projectFile("Makefile")) ?? [];
+    assert.ok(body.includes(command), `make ${target} does not run ${command}`);
+  }
+  const scripts = Object.values((JSON.parse(projectFile("package.json")) as { scripts?: Record<string, string> }).scripts ?? {});
+  for (const script of scripts) {
+    assert.ok(!runners.test(script), `package.json runs tests without ${command}: ${script}`);
+  }
+});
+
+/**
  * Bounds the tokens each eval consumes: the eval itself, its skill's instructions and,
  * as the worst case of progressive disclosure, every other file of the skill. Tokens are
  * counted conservatively, as one per 3 characters, so the bound holds for any tokenizer.
@@ -2015,7 +2228,8 @@ Then("every eval of the project's skills, with its skill and the files the skill
     const root = join(PROJECT, skillDir(name));
     const details = projectFiles(root).map((file) => relative(root, file)).filter((file) => !file.startsWith("evals/"));
     const skill = details.reduce((sum, file) => sum + tokens(readFileSync(join(root, file), "utf8")), 0);
-    const { evals } = JSON.parse(projectFile(join(skillDir(name), "evals/evals.json")));
+    const file = join(skillDir(name), "evals/evals.json");
+    const { evals } = existsSync(join(PROJECT, file)) ? JSON.parse(projectFile(file)) : { evals: [] };
     for (const each of evals) {
       const used = skill + tokens(JSON.stringify(each));
       assert.ok(used < limit, `${name} eval ${each.id}: ${used} tokens`);
