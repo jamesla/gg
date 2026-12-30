@@ -11,7 +11,7 @@
       "specFile": { "type": "string", "pattern": "^specs/.+\\.md$" },
       "specNumber": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)*$" },
       "suggestedFix": {
-        "description": "The line to replace the item with. Empty to delete the item.",
+        "description": "The line to replace the item with, or several lines, one per item, to replace it with several items. Empty to delete the item.",
         "type": "string"
       },
       "specPath": {

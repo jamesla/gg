@@ -614,7 +614,11 @@ Feature: gg apply
       | done                                                                           |
     When I run "gg apply" and press "n"
     Then the exit code is 1
-    And herdr was told gg is "working", then "done"
+    And herdr was told gg is, in turn:
+      | working     |
+      | needs input |
+      | working     |
+      | done        |
 
   @cli-apply-apply-2.3
   Scenario: the evals have an eval of gg apply notifying herdr when working and when done
@@ -1038,9 +1042,8 @@ Feature: gg apply
     Then the skill "generate" mentions "never implements scripts unless the human has specifically requested it"
 
   @cli-apply-apply-1.10 @cli-apply-apply-1.10.4
-  Scenario: all of gg's code, its skills and its eval harness included, lives in src
+  Scenario: all of gg's code, its skills included, lives in src
     Then all of the project's code lives in src
-    And the project's eval harness lives in src
     And the project's nix build compiles gg from src
     And the project has a skill called "generate"
     And the project has a skill called "plan"
@@ -1556,6 +1559,10 @@ Feature: gg apply
   @cli-apply-apply-1.10.13 @cli-apply-apply-1.16
   Scenario: gg's own src references only spec items its specs have
     Then every spec item the project's src references is in the project's specs
+
+  @cli-apply-apply-1.10.14
+  Scenario: the generate skill never generates an eval harness
+    Then the skill "generate" mentions "never generates an eval harness"
 
   @cli-apply-apply-2.10
   Scenario: the evals have an eval of a standalone gg plan then gg apply

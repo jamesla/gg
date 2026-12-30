@@ -19,7 +19,7 @@ creates a apply subcommand callable via `gg apply` that plans and then generates
   - 1.10.1 100% unit test coverage
   - 1.10.2 src follows twelve-factor app principles
   - 1.10.3 never implements scripts unless the human has specifically requested it
-  - 1.10.4 all code lives in ./src (including eval harness)
+  - 1.10.4 all code lives in ./src
   - 1.10.5 ensure readme fully documents the system in enough detail that the project could be open sourced
   - 1.10.6 never implements options not listed in a feature's options section
   - 1.10.7 skills follow the agentskills.io format, including evals
@@ -29,6 +29,7 @@ creates a apply subcommand callable via `gg apply` that plans and then generates
   - 1.10.11 each feature lives in its own ./src folder with its tests, and entry files (e.g. `index.ts`) only wire features together
   - 1.10.12 evals and bdds run against stubbed endpoints, never real ones
   - 1.10.13 src and unit tests that implement a spec item reference it in a comment by the id its bdd uses, e.g. `spec: cli-plan-plan-1.21`
+  - 1.10.14 never generates an eval harness
 - 1.11 runs only the tests of specs with planned or removed items, unless --full-regression-suite is given
 - 1.12 fails when the generate skill ends without its summary line
 - 1.13 does not end while tests it started are still running

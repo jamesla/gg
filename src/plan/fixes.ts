@@ -38,7 +38,10 @@ export interface Fix {
   file: string;
   /** `specNumber`: number of the offending item within the file. */
   number: string;
-  /** `suggestedFix`: the line to replace the item with. Empty to delete the item. */
+  /**
+   * `suggestedFix`: the line to replace the item with, or several lines, one per item, to
+   * replace it with several items. Empty to delete the item. spec: cli-plan-plan-1.23
+   */
   suggested: string;
   /**
    * `specPath`: the headings and parent items the offending item sits under, e.g.
@@ -263,9 +266,13 @@ export function offending(fix: Fix, content: string): string | undefined {
   return lines(content)[at(fix, content)];
 }
 
+/** Where the lines replacing an item start, after the first, as plan shows a fix. */
+const REPLACING = "    -> ";
+
 /**
  * The fix as plan shows it, as specs/plan/output.tpl does: what will happen to which item
- * then, when it is replaced, the offending line marked ~ and the line replacing it.
+ * then, when it is replaced, the offending line marked ~ and the line replacing it, or the
+ * lines, one under the other, when it is replaced with several items. spec: cli-plan-plan-1.23
  */
 export function show(fix: Fix, offending: string | undefined): string {
   const { file, number } = fix;
@@ -274,7 +281,10 @@ export function show(fix: Fix, offending: string | undefined): string {
     return `  # ${file} ${number} will be deleted\n`;
   }
   const line = (offending ?? MISSING).trim();
-  return `  # ${file} ${number} will be replaced\n  ~ ${line}\n    -> ${suggested}\n`;
+  const replacing = lines(suggested)
+    .map((each) => each.trim())
+    .join(`\n${" ".repeat(REPLACING.length)}`);
+  return `  # ${file} ${number} will be replaced\n  ~ ${line}\n${REPLACING}${replacing}\n`;
 }
 
 /** An item plan flags as plan shows it without --fix: the item, then its offending line. */
@@ -284,7 +294,8 @@ export function flagged(fix: Fix, offending: string | undefined): string {
 
 /**
  * Applies the fix to its file's content: the offending line is replaced with the
- * suggested fix, or deleted. Returns `undefined` when the item is not there.
+ * suggested fix, each of its lines an item when it has several, or deleted. Returns
+ * `undefined` when the item is not there. spec: cli-plan-plan-1.23
  */
 export function apply(fix: Fix, content: string): string | undefined {
   const found = lines(content);
@@ -292,7 +303,7 @@ export function apply(fix: Fix, content: string): string | undefined {
   if (index < 0) {
     return undefined;
   }
-  found.splice(index, 1, ...(fix.suggested === "" ? [] : [fix.suggested]));
+  found.splice(index, 1, ...(fix.suggested === "" ? [] : lines(fix.suggested)));
   const text = found.join("\n");
   return content.endsWith("\n") && text !== "" ? `${text}\n` : text;
 }

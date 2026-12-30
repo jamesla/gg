@@ -18,7 +18,8 @@ These apply where the specs are silent. If a spec says otherwise, the spec wins.
   - 100% unit test coverage
   - src follows twelve-factor app principles: config from environment variables, logs to stdout
   - never implements scripts unless the human has specifically requested it (no `.sh`, `.py` or other script files, nor files starting with `#!`)
-  - all code lives in `./src`, including the eval harness
+  - all code lives in `./src`
+  - never generates an eval harness
   - each feature lives in its own `./src` folder with its tests, e.g. `src/greet/greet.ts` and `src/greet/greet.test.ts`, and entry files (e.g. `index.ts`) only wire features together
   - `README.md` fully documents the system, in enough detail that the project could be open sourced
   - never implements options not listed in a feature's options section

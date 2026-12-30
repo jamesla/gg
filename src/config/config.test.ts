@@ -50,6 +50,7 @@ test("a config that is not yaml, not a mapping or whose model is not text cannot
     ["thinking: very\n", "thinking is not one of off, minimal, low, medium, high, xhigh, max"],
     ["thinking: 1\n", "thinking is not one of"],
     ["provider: openai\n", "the inference provider openai is not supported: only anthropic (oauth) is"],
+    ["eval: [a]\n", "eval is not a command"],
   ] as const) {
     const root = project(content);
     const read = readConfig(root);
@@ -63,7 +64,14 @@ test("a config configures how hard the agent thinks and the inference provider",
     expect(readConfig(project(`thinking: ${thinking}\n`))).toEqual({ config: { thinking } });
   }
   expect(readConfig(project(`model: a/b\nthinking: high\nprovider: ${PROVIDER}\n`))).toEqual({ config: { model: "a/b", thinking: "high", provider: "anthropic" } });
-  expect(readConfig(project("thinking:\nprovider:\n"))).toEqual({ config: {} });
+  expect(readConfig(project("thinking:\nprovider:\neval:\n"))).toEqual({ config: {} });
+});
+
+// spec: config-config-3.4
+test("a config configures the command that runs one eval prompt, and tells how in its comments", () => {
+  expect(readConfig(project("eval: make eval\n"))).toEqual({ config: { eval: "make eval" } });
+  expect(CONFIG).toContain("the command that runs one eval prompt");
+  expect(CONFIG).toContain("\n# eval: make eval\n");
 });
 
 test("the config gg init creates tells how to set the thinking level and the inference provider, in comments", () => {

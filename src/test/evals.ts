@@ -189,6 +189,10 @@ export function suggestFixes(dir: string): Record<string, string>[] {
     if (content.includes('- 1.2 when run, prints "hello world"')) {
       fixes.push({ specFile: file, specNumber: "1.2", suggestedFix: "" });
     }
+    if (content.includes(`- 1.1 ${TWO_BEHAVIOURS}`)) {
+      // spec: cli-plan-plan-1.9.13, cli-plan-plan-1.23
+      fixes.push({ specFile: file, specNumber: "1.1", suggestedFix: '- 1.1 prints "hello world" when run\n- 1.2 exits zero when run' });
+    }
     if (/^# coding\n(?:.*\n)*- 1\.2 prints "hello world" when run$/m.test(content)) {
       fixes.push({ specFile: file, specNumber: "1.2", specPath: "coding", suggestedFix: "" });
     }
@@ -1080,7 +1084,8 @@ export function checkPlanOutput(stdout: string): void {
   const fixed = ending(fixing);
   const clean = ending(passing);
   const summary = escape(fixed.summary).replace(/\d+/g, "\\d+");
-  const block = String.raw`\n  # specs/\S+ \d+(?:\.\d+)* will be (?:replaced\n  ~ .+\n    -> .+|deleted)\n\nAccept\? \(y/n/a\) `;
+  // A fix replacing an item with several shows each line, one under the other. spec: cli-plan-plan-1.23
+  const block = String.raw`\n  # specs/\S+ \d+(?:\.\d+)* will be (?:replaced\n  ~ .+\n    -> .+(?:\n {7}.+)*|deleted)\n\nAccept\? \(y/n/a\) `;
   const [pass = ""] = example(passing).split(/(?=\nLint: )/);
   const nothing = escape(clean.summary).replace(/\d+(?= previously)/, "\\d+");
   const failed = `\\n${escape(fixed.failed)}\\n(?: {2}- specs/\\S+ \\d+(?:\\.\\d+)*\\n)+`;
@@ -1127,6 +1132,10 @@ const GREET_CONFLICT_BDD = {
     'Feature: greet\n\n  @greet-1.1\n  Scenario: prints a greeting\n    When I run the app\n    Then it prints "hello world"\n\n' +
     "  @greet-1.2\n  Scenario: prints nothing\n    When I run the app\n    Then it prints nothing\n",
 };
+/** What an item holding two behaviours says, which plan suggests splitting into two items. */
+const TWO_BEHAVIOURS = 'prints "hello world" and exits zero when run';
+/** GREET with an item holding two behaviours. */
+const GREET_TWO_BEHAVIOURS = GREET.replace('- 1.1 prints "hello world" when run', `- 1.1 ${TWO_BEHAVIOURS}`);
 /** Where the evals of `gg plan` keep the feature spec they plan. */
 const GREET_FILE = "specs/greet.md";
 /** Keys enough to accept, or reject, every fix plan suggests. */
@@ -1309,6 +1318,34 @@ async function deletedAmongRepeated(bin: string): Promise<void> {
   const listed = (await gg(["state", "ls", "--all"], dir, "", bin)).stdout;
   if (!new RegExp(`^0 modified, 0 added, ${items.length} planned, \\d+ removed, 0 applied$`, "m").test(listed)) {
     throw new Error(`the other items are not locked after the deletion was accepted: ${JSON.stringify(listed)}`);
+  }
+}
+
+/** The numbered items and headings of the spec of an app `gg plan` plans. */
+function itemsOf(dir: string): string[] {
+  return readFileSync(join(dir, GREET_FILE), "utf8")
+    .split("\n")
+    .filter((line) => /^\s*(?:-|#+)\s*\d+(?:\.\d+)*\.?\s/.test(line));
+}
+
+/**
+ * Plans GREET_TWO_BEHAVIOURS, accepting every fix, and checks the fix splitting its item
+ * into two was applied and both items, with every other, are locked. spec: cli-plan-plan-2.18
+ */
+async function splitIntoTwo(bin: string): Promise<void> {
+  const dir = await planApp(GREET_TWO_BEHAVIOURS);
+  const before = itemsOf(dir).length;
+  const { stdout } = await gg(["plan", "--fix"], dir, ACCEPT, bin);
+  if (!/^ {4}-> .+\n {7}.+$/m.test(stdout)) {
+    throw new Error(`gg plan --fix suggested no fix splitting an item into two: ${JSON.stringify(stdout)}`);
+  }
+  const items = itemsOf(dir);
+  if (items.length !== before + 1) {
+    throw new Error(`the accepted split was not applied to the spec: ${JSON.stringify(items)}`);
+  }
+  const listed = (await gg(["state", "ls", "--all"], dir, "", bin)).stdout;
+  if (!new RegExp(`^0 modified, 0 added, ${items.length} planned, 0 removed, 0 applied$`, "m").test(listed)) {
+    throw new Error(`both items are not locked after the split was accepted: ${JSON.stringify(listed)}`);
   }
 }
 
@@ -1954,6 +1991,12 @@ export const EVALS: Eval[] = [
     id: "cli-plan-plan-2.17",
     description: "plan output ends with the output of `gg state ls`, on a clean plan and on one with a rejected change",
     run: modelled(endsWithStateLs),
+    stubbed: true,
+  },
+  {
+    id: "cli-plan-plan-2.18",
+    description: "accepting a fix that splits an item holding two behaviours into two items leaves both locked",
+    run: modelled(splitIntoTwo),
     stubbed: true,
   },
   {

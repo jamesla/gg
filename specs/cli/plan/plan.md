@@ -22,7 +22,8 @@ creates a plan subcommand callable via `gg plan`
   - 1.9.9 reruns a run that errors or whose output the hook in 1.9.7 rejects
   - 1.9.10 outputs only a json array matching the schema described in `./plan-output.json.tpl`
   - 1.9.11 checks the target application's specs for overlaps and contradictions with gg's inbuilt specs; an item that explicitly overrides an inbuilt spec is not a contradiction
-  - 1.9.12 checks for misnumbering of specs
+  - 1.9.12 checks for misnumbering of specs, including a number used twice in one file
+  - 1.9.13 flags an item that holds two behaviours, as one eval cannot show both
 - 1.10 writes nothing to stdout but the format described in `./output.tpl`
 - 1.11 writes nothing to stderr unless plan fails
 - 1.12 ensures that feature specs all match the format in `../scaffold/feature/feature.tpl`
@@ -36,6 +37,7 @@ creates a plan subcommand callable via `gg plan`
 - 1.20 leaves items whose spec no longer exists in the lockfile as removed, for `gg apply` to clean up
 - 1.21 ends its stdout, on success or failure, with the output of `gg state ls`
 - 1.22 updates the bdd scenarios of modified items and adds scenarios for added items
+- 1.23 a fix can replace one item with several (e.g. splitting an item flagged under 1.9.13)
 
 ## 2. evals
 - 2.1 can succesfully plan spec file with no issues
@@ -55,6 +57,7 @@ creates a plan subcommand callable via `gg plan`
 - 2.15 rejecting a change makes plan exit non-zero and leaves that item listed by `gg state ls`
 - 2.16 accepting a deletion in a file with repeated item numbers leaves the other items locked
 - 2.17 plan output ends with the output of `gg state ls`, on a clean plan and on one with a rejected change
+- 2.18 accepting a fix that splits an item holding two behaviours into two items leaves both locked
 
 ## 3. options
 - 3.1 (no flag)

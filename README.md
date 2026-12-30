@@ -190,7 +190,7 @@ Every command accepts `--help`.
 
 Every command except `gg init` and `--help` refuses to run, and exits non-zero, unless a `.gg.yaml` is found in the current directory or one of its parents: run `gg init` to start a project.
 
-`gg plan` checks each drifted item for contradictions and overlaps with the other specs and with gg's inbuilt specs, the conventions gg generates every project by (bdd layout, test and build commands, coding guidelines), for misnumbering, for wording that can be simplified, and for feature files that do not follow the template. The plan skill lists the drifted items with the gg that runs it, which gg names in `GG_BIN`, and identifies an item whose number its file repeats by its path, so a fix is applied only to that item. A rejected fix leaves its item drifted for you to edit by hand: plan then ends by naming each rejected item and exits non-zero, as it does whenever `gg state ls` still lists added or modified items. Whether it passes or fails, plan ends its output with the output of `gg state ls`:
+`gg plan` checks each drifted item for contradictions and overlaps with the other specs and with gg's inbuilt specs, the conventions gg generates every project by (bdd layout, test and build commands, coding guidelines), for misnumbering, for wording that can be simplified, and for feature files that do not follow the template. The plan skill lists the drifted items with the gg that runs it, which gg names in `GG_BIN`, and identifies an item whose number its file repeats by its path, so a fix is applied only to that item. A fix may replace one item with several, one per line, e.g. splitting an item that holds two behaviours, which plan flags as one eval cannot show both: plan shows each line of it, one under the other, and the items it adds are locked with the others once plan passes them. A rejected fix leaves its item drifted for you to edit by hand: plan then ends by naming each rejected item and exits non-zero, as it does whenever `gg state ls` still lists added or modified items. Whether it passes or fails, plan ends its output with the output of `gg state ls`:
 
 ```
 Lint: 1 changed, 1 rejected, 12 previously passing (ignored).
@@ -306,6 +306,8 @@ model: anthropic/claude-opus-5-5
 # thinking: medium
 # The inference provider gg auth signs in to. Only anthropic (oauth) is supported.
 # provider: anthropic
+# How gg test runs each eval: the command that runs one eval prompt against the project's stubbed endpoints.
+# eval: make eval
 ```
 
 | Key | Purpose |
@@ -313,6 +315,7 @@ model: anthropic/claude-opus-5-5
 | `model` | The model gg's agent thinks with, as `<provider>/<id>`. |
 | `thinking` | How hard gg's agent thinks: `off`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`. Without it, pi's default. |
 | `provider` | The inference provider `gg auth` signs in to. Only `anthropic`, through oauth, is supported; any other is refused. |
+| `eval` | The command that runs one eval prompt against the project's stubbed endpoints. Quote it when it holds `: `. |
 
 A `.gg.yaml` gg cannot read, or that sets a value gg does not support, makes `gg plan`, `gg apply`, `gg generate` and `gg auth` refuse to run.
 

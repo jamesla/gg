@@ -185,3 +185,35 @@ Feature: config
     When I run "gg init"
     Then the exit code is 0
     And the comments of the file ".gg.yaml" mention "provider: anthropic"
+
+  @config-config-3.4
+  Scenario: the command the config sets to run one eval prompt is the one gg test runs each eval prompt with
+    Given a project whose skill "greet" has the evals:
+      | name           | spec | prompt    | assertion                    |
+      | greets by name | 1.1  | greet Ann | The reply greets Ann by name |
+    And the project's eval command runs the prompt "greet Ann" by replying "Hello Ann"
+    And a fake model that grades each eval as:
+      | greets by name | passed |
+    When I run "gg test --evals"
+    Then the exit code is 0
+    And the project's eval command was run on the prompt "greet Ann"
+    And stdout mentions "Test: success. 1 of 1 suites passed, 1 tests passed, 0 failed."
+
+  @config-config-3.4
+  Scenario: gg test runs no eval prompt when the config sets no command to run one
+    Given a project whose skill "greet" has the evals:
+      | name           | spec | prompt    | assertion                    |
+      | greets by name | 1.1  | greet Ann | The reply greets Ann by name |
+    And a fake model that grades each eval as:
+      | greets by name | passed |
+    When I run "gg test --evals"
+    Then the exit code is 1
+    And stdout mentions "evals  failed"
+    And stdout mentions "Test: failure. 0 of 1 suites passed"
+
+  @config-config-3.4
+  Scenario: the config gg init creates tells a user how to configure the command that runs one eval prompt
+    Given a new temporary directory that I navigate into
+    When I run "gg init"
+    Then the exit code is 0
+    And the comments of the file ".gg.yaml" mention "the command that runs one eval prompt"

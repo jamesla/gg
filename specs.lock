@@ -121,10 +121,10 @@
     },
     {
       "specFile": "specs/cli/apply/apply.md",
-      "specHash": "ed6bbaccc225480bdf4d51eaf472acaf72d08e12c6d070af50e9902eb2411bcb",
+      "specHash": "1ff206eae4fc3bc195574ea876de59bcd88da0537e73765323aad67e0ada5d82",
       "specNumber": "1.10.4",
       "specPath": "apply > 1. requirements > 1.10",
-      "appliedHash": "ed6bbaccc225480bdf4d51eaf472acaf72d08e12c6d070af50e9902eb2411bcb"
+      "appliedHash": "1ff206eae4fc3bc195574ea876de59bcd88da0537e73765323aad67e0ada5d82"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
@@ -188,6 +188,13 @@
       "specNumber": "1.10.13",
       "specPath": "apply > 1. requirements > 1.10",
       "appliedHash": "b6c071d511fd564deb7fb76e418dcc7e8a9a073e10ff2ff6d5a2d2847045af0f"
+    },
+    {
+      "specFile": "specs/cli/apply/apply.md",
+      "specHash": "84282c148034d590fce60aac933f6b177f8b0ef1074f56a7299ef1f57376a76b",
+      "specNumber": "1.10.14",
+      "specPath": "apply > 1. requirements > 1.10",
+      "appliedHash": "84282c148034d590fce60aac933f6b177f8b0ef1074f56a7299ef1f57376a76b"
     },
     {
       "specFile": "specs/cli/apply/apply.md",
@@ -653,10 +660,17 @@
     },
     {
       "specFile": "specs/cli/plan/plan.md",
-      "specHash": "1860094e166d2d6e7ec9c167078cd89cb4ed4dd96fe072c88361ab8267f81ebf",
+      "specHash": "f4cbc6cc90ee2fcfb5c7e00fe933b8a87ca7584b1d1d8377205e5cf541296fff",
       "specNumber": "1.9.12",
       "specPath": "plan > 1. requirements > 1.9",
-      "appliedHash": "1860094e166d2d6e7ec9c167078cd89cb4ed4dd96fe072c88361ab8267f81ebf"
+      "appliedHash": "f4cbc6cc90ee2fcfb5c7e00fe933b8a87ca7584b1d1d8377205e5cf541296fff"
+    },
+    {
+      "specFile": "specs/cli/plan/plan.md",
+      "specHash": "86ab1d5f7e9bc5408498d6f338bf4090968dc2a92807c67f97b64db37bf61291",
+      "specNumber": "1.9.13",
+      "specPath": "plan > 1. requirements > 1.9",
+      "appliedHash": "86ab1d5f7e9bc5408498d6f338bf4090968dc2a92807c67f97b64db37bf61291"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
@@ -748,6 +762,13 @@
       "specNumber": "1.22",
       "specPath": "plan > 1. requirements",
       "appliedHash": "e47a40168bd510c770a8fd30ded6257437c4df16abad270d3b49f58a2dac597d"
+    },
+    {
+      "specFile": "specs/cli/plan/plan.md",
+      "specHash": "ca456b66f4a0ff2d5f254a3caf9e09e5b729acf8d067703bd46ecc165fbd6136",
+      "specNumber": "1.23",
+      "specPath": "plan > 1. requirements",
+      "appliedHash": "ca456b66f4a0ff2d5f254a3caf9e09e5b729acf8d067703bd46ecc165fbd6136"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
@@ -874,6 +895,13 @@
       "specNumber": "2.17",
       "specPath": "plan > 2. evals",
       "appliedHash": "36f3c939d96c39e4c474394907ed8622873b895a8acc044ee6a977284ce5ed6c"
+    },
+    {
+      "specFile": "specs/cli/plan/plan.md",
+      "specHash": "f0f8e1e56388e9be029e0a846d2d19a97321899893e29b86f5611b9c0b2874b1",
+      "specNumber": "2.18",
+      "specPath": "plan > 2. evals",
+      "appliedHash": "f0f8e1e56388e9be029e0a846d2d19a97321899893e29b86f5611b9c0b2874b1"
     },
     {
       "specFile": "specs/cli/plan/plan.md",
@@ -1504,6 +1532,13 @@
       "specNumber": "3.3",
       "specPath": "config > 3. options",
       "appliedHash": "7e96c871de6754a9a9718dad81ab69e2a7ba0c252be0c4f8be4a8e08b94e636b"
+    },
+    {
+      "specFile": "specs/config/config.md",
+      "specHash": "44e8abefcb3406cb86a9bde34e27e78946968bf4989c45e48f1ac2dc3db24856",
+      "specNumber": "3.4",
+      "specPath": "config > 3. options",
+      "appliedHash": "44e8abefcb3406cb86a9bde34e27e78946968bf4989c45e48f1ac2dc3db24856"
     },
     {
       "specFile": "specs/herdr-integration/herdr-integration.md",

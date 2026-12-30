@@ -108,6 +108,13 @@ test("show marks a replacement with both lines and a deletion with the deleted l
   );
 });
 
+// spec: cli-plan-plan-1.23
+test("a fix can replace one item with several: plan shows each line, one under the other, and applies them in its place", () => {
+  const split = simple("- 1.1 one\n- 1.3 thing");
+  expect(show(split, "- 1.1 one thing")).toBe("  # specs/a.md 1.1 will be replaced\n  ~ - 1.1 one thing\n    -> - 1.1 one\n       - 1.3 thing\n");
+  expect(apply(split, "# a\n- 1.1 one thing\n- 1.2 other\n")).toBe("# a\n- 1.1 one\n- 1.3 thing\n- 1.2 other\n");
+});
+
 test("summary counts the fixes and the items ignored", () => {
   expect(summary(1, 2, 120)).toBe("Lint: 1 changed, 2 rejected, 120 previously passing (ignored).\n");
 });

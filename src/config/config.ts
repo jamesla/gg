@@ -39,6 +39,8 @@ model: ${DEFAULT_MODEL}
 # thinking: medium
 # The inference provider gg auth signs in to. Only ${PROVIDER} (oauth) is supported.
 # provider: ${PROVIDER}
+# How gg test runs each eval: the command that runs one eval prompt against the project's stubbed endpoints.
+# eval: make eval
 `;
 
 /** What `.gg.yaml` configures. What it does not set has no value. */
@@ -49,6 +51,8 @@ export interface Config {
   thinking?: Thinking;
   /** The inference provider gg signs in to. */
   provider?: typeof PROVIDER;
+  /** The command that runs one eval prompt against the project's stubbed endpoints. spec: config-config-3.4 */
+  eval?: string;
 }
 
 /** Whether `value` is a thinking level. */
@@ -99,7 +103,7 @@ export function readConfig(dir: string): { config: Config; failure?: string } {
   if (typeof parsed !== "object" || Array.isArray(parsed)) {
     return { config: {}, failure: `cannot read ${file}: it is not a mapping of keys to values` };
   }
-  const { model, thinking, provider } = parsed as Record<string, unknown>;
+  const { model, thinking, provider, eval: command } = parsed as Record<string, unknown>;
   if (isSet(model) && typeof model !== "string") {
     return { config: {}, failure: `cannot read ${file}: model is not a <provider>/<id>` };
   }
@@ -109,8 +113,12 @@ export function readConfig(dir: string): { config: Config; failure?: string } {
   if (isSet(provider) && provider !== PROVIDER) {
     return { config: {}, failure: `cannot read ${file}: the inference provider ${String(provider)} is not supported: only ${PROVIDER} (oauth) is` };
   }
+  if (isSet(command) && typeof command !== "string") {
+    return { config: {}, failure: `cannot read ${file}: eval is not a command` };
+  }
   return {
     config: {
+      ...(command ? { eval: command as string } : {}),
       ...(model ? { model: model as string } : {}),
       ...(isThinking(thinking) ? { thinking } : {}),
       ...(provider === PROVIDER ? { provider } : {}),

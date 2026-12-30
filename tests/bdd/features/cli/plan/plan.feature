@@ -900,10 +900,14 @@ Feature: gg plan
     And the skill "plan" mentions "such an item overrides the inbuilt spec and is not flagged"
 
   @cli-plan-plan-1.9.12
-  Scenario: the plan skill checks for misnumbering of specs
+  Scenario: the plan skill checks for misnumbering of specs, including a number used twice in one file
     Then the skill "plan" mentions "**Misnumbering.**"
     And the skill "plan" mentions "An item's number is already used by an earlier item of its file, is out of sequence, or does not start with the number of the section or item it sits under"
     And the skill "plan" mentions "unless the item is misnumbered: then it is the item's line with the number it should have"
+
+  @cli-plan-plan-1.9.13
+  Scenario: the plan skill flags an item that holds two behaviours, as one eval cannot show both
+    Then the skill "plan" mentions "flags an item that holds two behaviours, as one eval cannot show both"
 
   @cli-plan-plan-1.9.5
   Scenario: the plan skill checks each spec 5 times
@@ -2183,6 +2187,63 @@ Feature: gg plan
     And the skill "bdd" mentions "An added item: add scenarios tagged with it"
     And the skill "bdd" mentions "Edit only the scenarios of the items listed; leave every other scenario as it is."
 
+  @cli-plan-plan-1.23
+  Scenario: gg plan applies an accepted fix that replaces one item with several
+    Given a fake model that replies in turn:
+      | [{"specFile": "specs/a.md", "specNumber": "1.3", "suggestedFix": "- 1.3 two\\n- 1.4 things"}] |
+      | []                                                                                           |
+      | done                                                                                        |
+    When I run "gg state add specs/a.md 1.1"
+    And I run "gg state add specs/a.md 1.2"
+    And I run "gg state add specs/a.md 1.3"
+    And the file "specs/a.md" is changed to:
+      """
+      # a
+      - 1.1 one thing
+      - 1.2 other
+      - 1.3 two things at once
+      """
+    And I run "gg plan --fix" and press "y"
+    Then the exit code is 0
+    And stderr is empty
+    And I was prompted with "Accept? (y/n/a)" 1 time
+    And the file "specs/a.md" contains:
+      """
+      # a
+      - 1.1 one thing
+      - 1.2 other
+      - 1.3 two
+      - 1.4 things
+      """
+    And the lockfile locks the items:
+      | specs/a.md | 1.1 |
+      | specs/a.md | 1.2 |
+      | specs/a.md | 1.3 |
+      | specs/a.md | 1.4 |
+    And the model was asked, in its request 3, to follow the skill "bdd" for the scenarios of:
+      | specs/a.md | 1.3 | modified |
+      | specs/a.md | 1.4 | added    |
+    When I run "gg state ls"
+    Then stdout mentions "0 modified, 0 added, 4 planned, 0 removed, 0 applied"
+
+  @cli-plan-plan-1.23
+  Scenario: gg plan leaves the other items as they are when a fix replaces one item with several
+    Given a fake model that replies in turn:
+      | [{"specFile": "specs/a.md", "specNumber": "1.1", "suggestedFix": "- 1.1 one\\n- 1.4 thing"}] |
+      | []                                                                                          |
+      | done                                                                                       |
+    When I run "gg plan --fix" and press "y"
+    Then the exit code is 0
+    And stderr is empty
+    And the file "specs/a.md" contains:
+      """
+      # a
+      - 1.1 one
+      - 1.4 thing
+      - 1.2 other
+      - 1.3 two things
+      """
+
   @cli-plan-plan-2.17
   Scenario: the evals have an eval of plan output ending with the output of gg state ls
     Then the eval harness has the eval "cli-plan-plan-2.17" "plan output ends with the output of `gg state ls`, on a clean plan and on one with a rejected change"
@@ -2208,3 +2269,29 @@ Feature: gg plan
   @cli-plan-plan-2.17
   Scenario: the eval of plan output ending with the output of gg state ls fails with a gg that does nothing
     Then the eval harness's eval "cli-plan-plan-2.17" fails with a gg that does nothing
+
+  @cli-plan-plan-2.18
+  Scenario: the evals have an eval of accepting a fix that splits an item into two
+    Then the eval harness has the eval "cli-plan-plan-2.18" "accepting a fix that splits an item holding two behaviours into two items leaves both locked"
+    And the eval harness runs gg with the arguments "plan --fix"
+    And the eval harness runs gg with the arguments "state ls --all"
+
+  @cli-plan-plan-2.18
+  Scenario: the eval of accepting a fix that splits an item passes with the gg under test
+    Given a fake model that replies in turn:
+      | [{"specFile": "specs/greet.md", "specNumber": "1.1", "suggestedFix": "- 1.1 prints hello world when run\\n- 1.3 exits zero when run"}] |
+      | []                                                                                                                                   |
+      | done                                                                                                                                |
+    Then the eval harness's eval "cli-plan-plan-2.18" passes with the gg under test and the fake model
+
+  @cli-plan-plan-2.18
+  Scenario: the eval of accepting a fix that splits an item fails when no split is suggested
+    Given a fake model whose plan output is:
+      """
+      []
+      """
+    Then the eval harness's eval "cli-plan-plan-2.18" fails with the gg under test and the fake model
+
+  @cli-plan-plan-2.18
+  Scenario: the eval of accepting a fix that splits an item fails with a gg that does nothing
+    Then the eval harness's eval "cli-plan-plan-2.18" fails with a gg that does nothing
