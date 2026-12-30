@@ -1727,11 +1727,14 @@ Then("none of the temporary files the suites created exist", function (this: Wor
   assert.deepEqual(left, [], `gg test left the temporary files: ${left.join(", ")}`);
 });
 
-/** gg test's progress lines, after the blank line its output starts with. */
+/**
+ * gg test's progress lines, after the blank line its output starts with: each line of a suite,
+ * and under it, what failed, each test's first line after `⎿`, the rest indented under it.
+ */
 function progressLines(stdout: string): string[] {
   const lines = stdout.split("\n");
   assert.equal(lines.shift(), "", `stdout does not start with a blank line: ${stdout}`);
-  const end = lines.findIndex((line) => !line.startsWith("⏺ "));
+  const end = lines.findIndex((line) => !/^(?:⏺ | {2}⎿ | {4}\S)/.test(line));
   return lines.slice(0, end);
 }
 

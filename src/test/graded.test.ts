@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { Agent, Task } from "../agent/agent";
 import { DEFAULT_EVAL_TOKENS } from "../config/config";
 import { tempDir } from "../../tests/unit/helpers";
-import { EVALS_DATA, evalPrompts, grade, gradePrompt, type Grader, type Runner, runEval, runGraded, readEvalsData, specEvals, specName, verdict, verdictRejects } from "./graded";
+import { EVALS_DATA, NO_REASON, evalPrompts, grade, gradePrompt, type Grader, type Runner, runEval, runGraded, readEvalsData, specEvals, specName, verdict, verdictRejects } from "./graded";
 
 /** Writes `files` in the project `root`. */
 function files(root: string, written: Record<string, string>): void {
@@ -140,7 +140,7 @@ test("runEval runs the prompt with the agent in the project, with GG_EVAL set, k
 /** A runner that keeps the progress it is told to show. */
 function fakeRunner(parallel?: number): Runner & { said: string[] } {
   const said: string[] = [];
-  return { say: (text) => said.push(text), now: () => 0, since: () => "0.0s", env: { TMPDIR: "/t" }, parallel, said };
+  return { say: (text) => said.push(text), detail: (lines) => said.push(`⎿ ${lines.join(" / ")}`), now: () => 0, since: () => "0.0s", env: { TMPDIR: "/t" }, parallel, said };
 }
 
 /** The prompts the eval agent was given: those of the tasks that are not grading. */
@@ -148,7 +148,7 @@ function evalPromptsOf(agent: { tasks: Task[] }): string[] {
   return agent.tasks.filter((task) => !task.prompt.startsWith("Grade")).map((task) => task.prompt);
 }
 
-// spec: cli-test-test-1.9, cli-test-test-1.10, cli-test-test-1.12, cli-test-test-1.13, cli-test-test-1.14, cli-test-test-1.16
+// spec: cli-test-test-1.1, cli-test-test-1.4, cli-test-test-1.9, cli-test-test-1.10, cli-test-test-1.12, cli-test-test-1.13, cli-test-test-1.14, cli-test-test-1.16
 test("runGraded runs each eval as a prompt to the agent, in parallel, grades it, and lists each that failed by its id with why", async () => {
   const root = tempDir();
   files(root, { "specs/gg/lint.md": "# lint\n\n## 2. evals\n- 2.1 lints a spec with a typo\n- 2.2 lints a spec\n", "specs/gg/plan/plan.md": PLAN, "src/test/evals.ts": "" });
@@ -162,8 +162,10 @@ test("runGraded runs each eval as a prompt to the agent, in parallel, grades it,
   expect(runner.said).toEqual([
     "running 3 evals",
     "gg-lint-2.1 lints a spec with a typo failed (0.0s, 0 tokens)",
+    "⎿ the reply misses the typo",
     "gg-lint-2.2 lints a spec passed (0.0s, 0 tokens)",
     "gg-plan-plan-2.1 plans a spec with no issues failed (0.0s, 0 tokens)",
+    "⎿ the reply plans nothing",
   ]);
   expect(result).toEqual({
     suite: "evals",
@@ -172,8 +174,10 @@ test("runGraded runs each eval as a prompt to the agent, in parallel, grades it,
     failures: ["gg-lint-2.1 lints a spec with a typo\n    why: the reply misses the typo", "gg-plan-plan-2.1 plans a spec with no issues\n    why: the reply plans nothing"],
     stubbed: [],
   });
-  const failedAll = await runGraded(root, {}, fakeRunner(1), { ...grader, agent: fakeAgent(() => ({ output: "failed" })) }, "specs/gg/plan/plan.md");
+  const failedRunner = fakeRunner(1);
+  const failedAll = await runGraded(root, {}, failedRunner, { ...grader, agent: fakeAgent(() => ({ output: "failed" })) }, "specs/gg/plan/plan.md");
   expect(failedAll.failures).toEqual(["gg-plan-plan-2.1 plans a spec with no issues"]);
+  expect(failedRunner.said).toContain(`⎿ ${NO_REASON}`);
   const unrun = await runGraded(root, {}, fakeRunner(), undefined, "specs/gg/plan/plan.md");
   expect(unrun.failures).toEqual(["gg-plan-plan-2.1 plans a spec with no issues\n    why: gg has no agent to run it with"]);
   expect(await runGraded(tempDir(), {}, fakeRunner(), grader)).toEqual({ suite: "evals", passed: 0, failed: 0, failures: [], stubbed: [] });
@@ -216,7 +220,7 @@ test("runGraded fails what goes over the configured token limit, warns of marked
   expect(evalPromptsOf(agent)).toEqual(["lint specs/gg/lint.md", "lints a long spec", "lints a short spec"]);
   expect(agent.tasks.filter((task) => task.prompt.startsWith("Grade")).map((task) => /^Eval: (\S+)/m.exec(task.prompt)?.[1])).toEqual(["gg-lint-2.4", "gg-lint-2.1"]);
   expect(agent.tasks.find((task) => task.prompt.includes("Eval: gg-lint-2.1"))?.prompt).toContain("Eval: gg-lint-2.1 lints a spec\n");
-  expect(runner.said).toEqual(["running 3 evals", "gg-lint-2.1 lints a spec passed (0.0s, 0 tokens)", `gg-lint-2.3 lints a long spec failed (0.0s, ${DEFAULT_EVAL_TOKENS + 1} tokens)`, `gg-lint-2.4 lints a short spec passed (0.0s, ${DEFAULT_EVAL_TOKENS} tokens)`]);
+  expect(runner.said).toEqual(["running 3 evals", "gg-lint-2.1 lints a spec passed (0.0s, 0 tokens)", `gg-lint-2.3 lints a long spec failed (0.0s, ${DEFAULT_EVAL_TOKENS + 1} tokens)`, `⎿ it used ${DEFAULT_EVAL_TOKENS + 1} tokens, more than the limit of ${DEFAULT_EVAL_TOKENS} tokens`, `gg-lint-2.4 lints a short spec passed (0.0s, ${DEFAULT_EVAL_TOKENS} tokens)`]);
   expect(result).toEqual({
     suite: "evals",
     passed: 2,

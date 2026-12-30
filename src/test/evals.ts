@@ -453,7 +453,15 @@ export function checkApplyFailureOutput(given: string): void {
  */
 export function checkTestOutput(stdout: string): void {
   const text = template("specs/cli/test/output.tpl").replace(/^\$ .*\n/, "");
-  const filled = pattern(text, { "<n>": "\\d+", "<scenario name>": ".+", "<eval description>": ".+" });
+  const filled = pattern(text, {
+    "<n>": "\\d+",
+    "<scenario name>": ".+",
+    "<eval description>": ".+",
+    "<test name>": ".+",
+    "<error message>": ".+",
+    "<failed step>": ".+",
+    "<why it failed>": ".+",
+  });
   const durations = filled.replaceAll("\\(\\d+s", "\\(\\d+(?:\\.\\d+)?s");
   const columns = durations.replace(/(\S) {2,}(?=\S)/g, "$1 {2,}");
   if (!new RegExp(`^${columns}$`).test(stdout)) {
@@ -462,8 +470,8 @@ export function checkTestOutput(stdout: string): void {
 }
 
 /**
- * A project whose suites run as the template of `gg test` shows: its unit tests pass,
- * its bdds of plan pass, a scenario of those of lint and of state fails, the eval item 1.1 of
+ * A project whose suites run as the template of `gg test` shows: one of its unit tests
+ * passes and two fail, its bdds of plan pass, a scenario of those of lint and two of state fail, the eval item 1.1 of
  * specs/cli/test/test.md, marked stubbed, passes and 2.1 fails, as the stubbed grader grades
  * them. Its suites run from the packages of this project, its bdds in the order the template
  * shows them, its evals with the eval agent, which thinks with the stubbed model.
@@ -476,8 +484,9 @@ function failingProject(): string {
     "tests/bdd/main.ts": 'import { Given } from "@cucumber/cucumber";\nGiven("it passes", () => {});\nGiven("it fails", () => {\n  throw new Error("it fails");\n});\n',
     "tests/bdd/features/gg/plan.feature": "Feature: plan\n\n  @stubbed\n  Scenario: plans a spec\n    Given it passes\n",
     "tests/bdd/features/gg/lint.feature": "Feature: lint\n\n  Scenario: lints a spec\n    Given it fails\n\n  Scenario: lints nothing\n    Given it passes\n",
-    "tests/bdd/features/gg/state.feature": "Feature: state\n\n  Scenario: shows the state\n    Given it fails\n",
-    "tests/unit/a.test.ts": 'import { expect, test } from "bun:test";\n\ntest("adds", () => expect(1 + 1).toBe(2));\n',
+    "tests/bdd/features/gg/state.feature": "Feature: state\n\n  Scenario: shows the state\n    Given it fails\n\n  Scenario: lists the items\n    Given it fails\n",
+    "tests/unit/a.test.ts":
+      'import { expect, test } from "bun:test";\n\ntest("adds", () => expect(1 + 1).toBe(2));\ntest("subtracts", () => {\n  throw new Error("it fails");\n});\ntest("divides", () => {\n  throw new Error("it fails");\n});\n',
     ".gg.yaml": EMPTY_CONFIG,
     "specs/cli/test/test.md": "# test\n\n## 2. evals\n- 1.1 verifies the table # stubbed\n- 2.1 verifies the output\n",
   };

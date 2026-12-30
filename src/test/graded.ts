@@ -213,6 +213,8 @@ export async function runEval(root: string, prompt: string, env: Record<string, 
 /** How the evals are shown: what shows progress, and the time. */
 export interface Runner {
   say: (text: string) => void;
+  /** Shows, under an eval's progress line, why it failed. spec: cli-test-test-1.1, cli-test-test-1.4 */
+  detail?: (lines: string[]) => void;
   /** The time now, in milliseconds. */
   now: () => number;
   /** Seconds since a time, as gg shows a duration. */
@@ -222,6 +224,9 @@ export interface Runner {
   /** How many evals run at once; by default as many as the machine runs in parallel, at least 2. */
   parallel?: number;
 }
+
+/** Why an eval failed, when its grader did not say. */
+export const NO_REASON = "the grader gave no reason";
 
 /** How an eval ended: its verdict, and its progress line, which shows how long it took and the tokens it used. spec: cli-test-test-1.1 */
 interface Outcome {
@@ -266,6 +271,9 @@ export async function runGraded(root: string, config: Config, runner: Runner, gr
   const show = () => {
     for (let outcome = outcomes[shown]; outcome !== undefined; outcome = outcomes[++shown]) {
       runner.say(outcome.line);
+      if (!outcome.verdict.passed) {
+        runner.detail?.([outcome.verdict.why ?? NO_REASON]);
+      }
     }
   };
   let next = 0;

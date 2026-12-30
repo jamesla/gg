@@ -38,23 +38,30 @@ Feature: gg test
   Scenario: gg test streams a line as each suite starts and ends, as each bdd feature ends and as each eval ends
     Given a project whose suites hold:
       | unit  | adds numbers                                     | passes |
+      | unit  | subtracts numbers                                | fails  |
       | bdd   | tests/bdd/features/gg/lint.feature: lints a spec | fails  |
       | bdd   | tests/bdd/features/gg/plan.feature: plans a spec | passes |
       | evals | gg-suite-2.1 verifies the table                           | passes |
-      | evals | gg-suite-2.2 verifies the output                          | fails  |
+      | evals | gg-suite-2.2 verifies the output                          | fails because the output has no summary line |
     When I run "gg test"
     Then the exit code is 1
     And the progress lines on stdout, with each duration and token count as "<n>", are:
       """
       ⏺ unit   running
-      ⏺ unit   passed  1 passed, 0 failed (<n>s)
+      ⏺ unit   failed  1 passed, 1 failed (<n>s)
+        ⎿ subtracts numbers
+          it fails
       ⏺ bdd    running 2 features
       ⏺ bdd    tests/bdd/features/gg/lint.feature failed (<n>s)
+        ⎿ lints a spec
+          Given it fails
+          it fails
       ⏺ bdd    tests/bdd/features/gg/plan.feature passed (<n>s)
       ⏺ bdd    failed  1 passed, 1 failed (<n>s)
       ⏺ evals  running 2 evals
       ⏺ evals  gg-suite-2.1 verifies the table passed (<n>s, <n> tokens)
       ⏺ evals  gg-suite-2.2 verifies the output failed (<n>s, <n> tokens)
+        ⎿ the output has no summary line
       ⏺ evals  failed  1 passed, 1 failed (<n>s)
       """
 
@@ -551,25 +558,44 @@ Feature: gg test
     Then the eval harness accepts as gg test output:
       """
       ⏺ unit   running
-      ⏺ unit   passed  12 passed, 0 failed (0.4s)
+      ⏺ unit   failed  12 passed, 2 failed (0.4s)
+        ⎿ subtracts
+          it fails
+        ⎿ divides
+          it fails
       ⏺ bdd    running 3 features
       ⏺ bdd    tests/bdd/features/gg/plan.feature passed (1.2s)
       ⏺ bdd    tests/bdd/features/gg/lint.feature failed (0.3s)
+        ⎿ lints a spec
+          Given it fails
+          it fails
       ⏺ bdd    tests/bdd/features/gg/state.feature failed (2s)
-      ⏺ bdd    failed  2 passed, 2 failed (3.5s)
+        ⎿ shows the state
+          Given it fails
+          it fails
+        ⎿ lists the items
+          Given it fails
+          it fails
+      ⏺ bdd    failed  2 passed, 3 failed (3.5s)
       ⏺ evals  running 2 evals
       ⏺ evals  cli-test-test-1.1 verifies the table passed (0.1s, 1200 tokens)
       ⏺ evals  cli-test-test-2.1 verifies the output failed (0.2s, 3400 tokens)
+        ⎿ the output has no summary line
       ⏺ evals  failed  1 passed, 1 failed (0.3s)
 
       suite  result  passed  failed
-      unit   passed  12      0
-      bdd    failed  2       2
+      unit   failed  12      2
+      bdd    failed  2       3
       evals  failed  1       1
+
+        # unit
+        - subtracts
+        - divides
 
         # bdd
         - tests/bdd/features/gg/lint.feature: lints a spec
         - tests/bdd/features/gg/state.feature: shows the state
+        - tests/bdd/features/gg/state.feature: lists the items
 
         # evals
         - cli-test-test-2.1 verifies the output
@@ -582,7 +608,7 @@ Feature: gg test
         # evals
         - cli-test-test-1.1 verifies the table
 
-      Test: failure. 1 of 3 suites passed, 15 tests passed, 3 failed.
+      Test: failure. 0 of 3 suites passed, 15 tests passed, 6 failed.
       """
 
   @cli-test-test-2.1

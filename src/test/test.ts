@@ -123,6 +123,8 @@ export interface Result {
   failures: string[];
   /** The tests that ran that are marked stubbed: their result depends on how a stubbed endpoint would really behave. */
   stubbed?: string[];
+  /** What gg test shows under the suite's end of each test that failed: its name, then why it failed. spec: cli-test-test-1.1 */
+  details?: string[][];
 }
 
 /** The tag of a bdd scenario marked stubbed. spec: cli-test-test-1.5 */
@@ -169,12 +171,43 @@ function ended(result: Result, ran: Ran, command: string, args: string[]): Resul
   return { ...result, failures: [...result.failures, `${shown(command, args)} ${how}${said === "" ? "" : `: ${said.trim()}`}`] };
 }
 
-/** The unit tests' results, from what `bun test` writes: `(fail) <name>` per failure, then ` <n> pass`. */
+/** What says a line of `bun test`'s output is of a test's code, as it shows where an error was thrown, or names a test file. */
+const NOT_MESSAGE = [/^\s*\d+ \| /, /^\s*\^\s*$/, /^\S.*\.(test|spec)\.[cm]?[jt]sx?:$/];
+
+/**
+ * The error message a unit test failed with, from what `bun test` wrote of it before its
+ * `(fail)` line: the error it shows after the code it was thrown in, before its stack, each
+ * line of it that is not blank. spec: cli-test-test-1.1
+ */
+export function unitError(before: string[]): string[] {
+  const frame = before.findLastIndex((line) => NOT_MESSAGE.some((pattern) => pattern.test(line)));
+  const after = before.slice(frame + 1);
+  const start = Math.max(0, after.findIndex((line) => /^(?:error|\w*Error)(?::|$)/.test(line)));
+  const message = after.slice(start);
+  const stack = message.findIndex((line) => /^\s+at /.test(line));
+  const lines = (stack < 0 ? message : message.slice(0, stack)).map((line) => line.replace(/^error: /, "").trimEnd()).filter((line) => line.trim() !== "");
+  return lines.length === 0 ? ["it failed with no error message"] : lines;
+}
+
+/**
+ * The unit tests' results, from what `bun test` writes: `(fail) <name>` per failure, after
+ * the error it failed with, then ` <n> pass`. spec: cli-test-test-1.1
+ */
 export function unitResult(ran: Ran): Result {
   const output = `${ran.stdout}\n${ran.stderr}`;
   const count = (word: string) => Number(new RegExp(`^ *(\\d+) ${word}$`, "m").exec(output)?.[1] ?? 0);
-  const failures = [...output.matchAll(/^\(fail\) (.+?)(?: \[[\d.]+m?s\])?$/gm)].map((found) => found[1] as string);
-  return { suite: "unit", passed: count("pass"), failed: count("fail"), failures };
+  const failures: string[] = [];
+  const details: string[][] = [];
+  let since: string[] = [];
+  for (const line of output.split("\n")) {
+    const failed = /^\(fail\) (.+?)(?: \[[\d.]+m?s\])?$/.exec(line);
+    if (failed) {
+      failures.push(failed[1] as string);
+      details.push([failed[1] as string, ...unitError(since)]);
+    }
+    since = /^\((?:fail|pass|skip|todo)\) /.test(line) ? [] : [...since, line];
+  }
+  return { suite: "unit", passed: count("pass"), failed: count("fail"), failures, ...(details.length === 0 ? {} : { details }) };
 }
 
 /** A feed of text, as it comes, that passes on each whole line once its end has come. */
@@ -199,11 +232,59 @@ function progress(suite: Suite, out: Write): Say {
   return (text) => out(`⏺ ${suite.padEnd(7)}${text}\n`);
 }
 
-/** The scenarios of a bdd feature that have ended, as cucumber reported them. */
+/** Shows, under a progress line, what failed: a test's name, then each line of why it failed. */
+export type Detail = (lines: string[]) => void;
+
+/** The lines of what failed, under a progress line: the first after `⎿`, the rest under it. spec: cli-test-test-1.1 */
+export function detailed(lines: string[]): string {
+  return lines.map((line, at) => `${at === 0 ? "  ⎿ " : "    "}${line}\n`).join("");
+}
+
+function detailOf(out: Write): Detail {
+  return (lines) => out(detailed(lines));
+}
+
+/** The scenarios of a bdd feature that have ended, as cucumber reported them: what failed in each that failed. */
 interface Feature {
   uri: string;
   start: number;
   failed: boolean;
+  details: string[][];
+}
+
+/** A scenario that is running: the first of its steps that did not pass, and why. */
+interface Running {
+  uri: string;
+  name: string;
+  stubbed: boolean;
+  failed: boolean;
+  step?: string;
+  why?: string[];
+  /** The step kept is one cucumber skipped. */
+  skipped?: boolean;
+}
+
+/** A step of a gherkin document, by its id: its keyword and text, e.g. `Given it fails`. */
+function gherkinSteps(node: unknown, steps: Map<string, string>): void {
+  if (Array.isArray(node)) {
+    node.forEach((each) => gherkinSteps(each, steps));
+  } else if (typeof node === "object" && node !== null) {
+    const { id, keyword, text } = node as { id?: unknown; keyword?: unknown; text?: unknown };
+    if (typeof id === "string" && typeof keyword === "string" && typeof text === "string") {
+      steps.set(id, `${keyword.trim()} ${text}`);
+    }
+    Object.values(node).forEach((each) => gherkinSteps(each, steps));
+  }
+}
+
+/**
+ * Why a step did not pass, as cucumber reports it: the message of the error it threw, before
+ * its stack, each line of it that is not blank, else what its status says.
+ */
+export function stepError(result: { status?: string; message?: string; exception?: { message?: string } } | undefined): string[] {
+  const message = result?.exception?.message ?? result?.message?.split("\n").filter((line) => !/^\s+at /.test(line)).join("\n") ?? "";
+  const lines = message.split("\n").map((line) => line.trimEnd()).filter((line) => line.trim() !== "");
+  return lines.length > 0 ? lines : [`the step is ${(result?.status ?? "unknown").toLowerCase()}`];
 }
 
 /**
@@ -215,14 +296,19 @@ interface Feature {
 export class BddProgress {
   readonly result: Result = { suite: "bdd", passed: 0, failed: 0, failures: [], stubbed: [] };
   private started = false;
-  private readonly pickles = new Map<string, { uri: string; name: string; stubbed: boolean }>();
+  private readonly pickles = new Map<string, { uri: string; name: string; stubbed: boolean; steps: Map<string, string[]> }>();
   private readonly testCases = new Map<string, string>();
-  private readonly running = new Map<string, { uri: string; name: string; stubbed: boolean; failed: boolean }>();
+  /** The step each step of a test case runs, by its id: its keyword and text, or a hook. */
+  private readonly testSteps = new Map<string, string>();
+  /** The steps of the gherkin documents, by their id. */
+  private readonly gherkin = new Map<string, string>();
+  private readonly running = new Map<string, Running>();
   private feature: Feature | undefined;
 
   constructor(
     private readonly say: Say,
     private readonly now: Clock,
+    private readonly detail: Detail = () => {},
   ) {}
 
   /** Takes in a line of cucumber's messages. */
@@ -233,26 +319,42 @@ export class BddProgress {
     } catch {
       return;
     }
-    const { pickle, testCase, testCaseStarted, testStepFinished, testCaseFinished, testRunFinished } = message;
-    if (pickle) {
+    const { gherkinDocument, pickle, testCase, testCaseStarted, testStepFinished, testCaseFinished, testRunFinished } = message;
+    if (gherkinDocument) {
+      gherkinSteps(gherkinDocument, this.gherkin);
+    } else if (pickle) {
       const tags = (pickle.tags as { name?: string }[] | undefined) ?? [];
       const stubbed = tags.some((tag) => tag.name === STUBBED_TAG);
-      this.pickles.set(pickle.id as string, { uri: pickle.uri as string, name: pickle.name as string, stubbed });
+      const steps = new Map(((pickle.steps as { id: string; astNodeIds?: string[] }[] | undefined) ?? []).map((step) => [step.id, step.astNodeIds ?? []]));
+      this.pickles.set(pickle.id as string, { uri: pickle.uri as string, name: pickle.name as string, stubbed, steps });
     } else if (testCase) {
       this.testCases.set(testCase.id as string, testCase.pickleId as string);
+      const steps = this.pickles.get(testCase.pickleId as string)?.steps;
+      for (const step of (testCase.testSteps as { id: string; pickleStepId?: string }[] | undefined) ?? []) {
+        const nodes = step.pickleStepId === undefined ? undefined : steps?.get(step.pickleStepId);
+        const text = nodes?.map((node) => this.gherkin.get(node)).find((found) => found !== undefined);
+        this.testSteps.set(step.id, text ?? (step.pickleStepId === undefined ? "a hook" : "a step"));
+      }
     } else if (testCaseStarted) {
       this.start();
       const scenario = this.pickles.get(this.testCases.get(testCaseStarted.testCaseId as string) ?? "") ?? { uri: "", name: "", stubbed: false };
       if (this.feature?.uri !== scenario.uri) {
         this.endFeature();
-        this.feature = { uri: scenario.uri, start: this.now(), failed: false };
+        this.feature = { uri: scenario.uri, start: this.now(), failed: false, details: [] };
       }
-      this.running.set(testCaseStarted.id as string, { ...scenario, failed: false });
+      this.running.set(testCaseStarted.id as string, { uri: scenario.uri, name: scenario.name, stubbed: scenario.stubbed, failed: false });
     } else if (testStepFinished) {
       const scenario = this.running.get(testStepFinished.testCaseStartedId as string);
-      const status = (testStepFinished.testStepResult as { status?: string } | undefined)?.status;
+      const result = testStepFinished.testStepResult as Parameters<typeof stepError>[0];
+      const status = result?.status;
       if (scenario && status !== "PASSED") {
         scenario.failed = true;
+        // The step that failed, not those skipped after it, unless every one was skipped.
+        if (scenario.step === undefined || (scenario.skipped === true && status !== "SKIPPED")) {
+          scenario.step = this.testSteps.get(testStepFinished.testStepId as string) ?? "a step";
+          scenario.why = stepError(result);
+          scenario.skipped = status === "SKIPPED";
+        }
       }
     } else if (testCaseFinished) {
       this.endScenario(testCaseFinished);
@@ -288,6 +390,7 @@ export class BddProgress {
       this.result.failures.push(`${scenario.uri}: ${scenario.name}`);
       if (this.feature) {
         this.feature.failed = true;
+        this.feature.details.push([scenario.name, scenario.step ?? "a step", ...(scenario.why ?? [])]);
       }
     } else {
       this.result.passed++;
@@ -297,6 +400,7 @@ export class BddProgress {
   private endFeature(): void {
     if (this.feature) {
       this.say(`${this.feature.uri} ${this.feature.failed ? "failed" : "passed"} (${seconds(this.now, this.feature.start)})`);
+      this.feature.details.forEach(this.detail);
       this.feature = undefined;
     }
   }
@@ -309,14 +413,14 @@ export class BddProgress {
 }
 
 /** Runs cucumber, the bdd runner compiled into gg, following the messages it reports, as it reports them, from the file it writes them to. */
-async function runBdds(root: string, run: Run, say: Say, now: Clock, temp: Temp, spec?: Spec): Promise<Result> {
+async function runBdds(root: string, run: Run, say: Say, detail: Detail, now: Clock, temp: Temp, spec?: Spec): Promise<Result> {
   if (spec !== undefined && !existsSync(join(root, spec.feature))) {
     say("running 0 features");
     return { suite: "bdd", passed: 0, failed: 0, failures: [`${spec.feature} does not exist: ${spec.file} has no bdd`] };
   }
   const report = join(temp.dir, "cucumber.ndjson");
   const args = ["--format", `message:${report}`, ...(spec === undefined ? [] : ["--config", configOfFeature(root, spec.feature, temp)])];
-  const followed = new BddProgress(say, now);
+  const followed = new BddProgress(say, now, detail);
   const feed = lineFeed((line) => followed.message(line));
   const decoder = new StringDecoder("utf8");
   let read = 0;
@@ -344,7 +448,7 @@ async function runBdds(root: string, run: Run, say: Say, now: Clock, temp: Temp,
  * The evals are those of the specs' evals sections, each a prompt to the eval agent of
  * `grader`, which grades them; an eval harness of the project's own is never run. spec: cli-test-test-1.13
  */
-async function runSuite(suite: Suite, root: string, run: Run, say: Say, now: Clock, temp: Temp, spec?: Spec, grader?: Grader): Promise<Result> {
+async function runSuite(suite: Suite, root: string, run: Run, say: Say, detail: Detail, now: Clock, temp: Temp, spec?: Spec, grader?: Grader): Promise<Result> {
   if (suite === "unit") {
     say("running");
     let args = ["test"];
@@ -359,14 +463,14 @@ async function runSuite(suite: Suite, root: string, run: Run, say: Say, now: Clo
     return ended(unitResult(ran), ran, "bun", args);
   }
   if (suite === "bdd") {
-    return runBdds(root, run, say, now, temp, spec);
+    return runBdds(root, run, say, detail, now, temp, spec);
   }
   const configured = readConfig(root);
   if (configured.failure !== undefined) {
     say("running 0 evals");
     return { suite, passed: 0, failed: 0, failures: [configured.failure] };
   }
-  const runner = { say, now, since: (start: number) => seconds(now, start), env: temp.env };
+  const runner = { say, detail, now, since: (start: number) => seconds(now, start), env: temp.env };
   return runGraded(root, configured.config, runner, grader, spec?.file);
 }
 
@@ -472,9 +576,11 @@ export async function test(run: Run, root: string, only: Suite[], out: Write, no
   try {
     for (const suite of SUITES.filter((suite) => only.length === 0 || only.includes(suite))) {
       const say = progress(suite, out);
+      const detail = detailOf(out);
       const start = now();
-      const result = await runSuite(suite, root, run, say, now, temp, spec, grader);
+      const result = await runSuite(suite, root, run, say, detail, now, temp, spec, grader);
       say(`${(passed(result) ? "passed" : "failed").padEnd(8)}${result.passed} passed, ${result.failed} failed (${seconds(now, start)})`);
+      (result.details ?? []).forEach(detail);
       results.push(result);
     }
   } finally {

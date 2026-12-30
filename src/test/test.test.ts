@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { sink, tempDir } from "../../tests/unit/helpers";
 import type { Agent } from "../agent/agent";
 import type { Ran, Run } from "./run";
-import { BddProgress, lineFeed, remove, report, type Spec, specOf, specUnitTests, STUBBED_WARNING, test, unitResult, writable } from "./test";
+import { BddProgress, detailed, lineFeed, remove, report, type Spec, specOf, stepError, specUnitTests, STUBBED_WARNING, test, unitError, unitResult, writable } from "./test";
 import { readFileSync } from "node:fs";
 
 const ok = (stdout: string, stderr = ""): Ran => ({ code: 0, stdout, stderr });
@@ -16,10 +16,39 @@ function clock(step = 1500): () => number {
   return () => (time += step) - step;
 }
 
-unit("unitResult counts bun test's passes and failures and names each failure", () => {
+// spec: cli-test-test-1.1
+unit("unitResult counts bun test's passes and failures and names each failure, with the error it failed with", () => {
   const stderr = "a.test.ts:\n(pass) adds [0.03ms]\nerror: no\n(fail) subs [0.12ms]\n(fail) divides\n\n 1 pass\n 2 fail\n";
-  expect(unitResult({ code: 1, stdout: "", stderr })).toEqual({ suite: "unit", passed: 1, failed: 2, failures: ["subs", "divides"] });
+  expect(unitResult({ code: 1, stdout: "", stderr })).toEqual({
+    suite: "unit",
+    passed: 1,
+    failed: 2,
+    failures: ["subs", "divides"],
+    details: [["subs", "no"], ["divides", "it failed with no error message"]],
+  });
   expect(unitResult(ok(""))).toEqual({ suite: "unit", passed: 0, failed: 0, failures: [] });
+});
+
+// spec: cli-test-test-1.1
+unit("unitError takes the error bun test shows after the code it was thrown in, before its stack", () => {
+  const thrown = ["1 | test(\"a\", () => {", "2 |   expect(1).toBe(2);", "        ^", "error: expect(received).toBe(expected)", "", "Expected: 2", "Received: 1", "", "      at <anonymous> (a.test.ts:2:13)"];
+  expect(unitError(thrown)).toEqual(["expect(received).toBe(expected)", "Expected: 2", "Received: 1"]);
+  expect(unitError(["src/a.test.ts:", "logged", "TypeError: x is not a function"])).toEqual(["TypeError: x is not a function"]);
+  expect(unitError(["a message of its own"])).toEqual(["a message of its own"]);
+  expect(unitError([])).toEqual(["it failed with no error message"]);
+});
+
+// spec: cli-test-test-1.1
+unit("detailed shows what failed under a progress line: its first line after ⎿, the rest under it", () => {
+  expect(detailed(["lints a spec", "Given it fails", "it fails"])).toBe("  ⎿ lints a spec\n    Given it fails\n    it fails\n");
+});
+
+// spec: cli-test-test-1.1
+unit("stepError takes the message of the error a step threw, before its stack, else what its status says", () => {
+  expect(stepError({ status: "FAILED", exception: { message: "it fails" }, message: "Error: it fails\n    at x" })).toEqual(["it fails"]);
+  expect(stepError({ status: "FAILED", message: "Error: it fails\n\n    at x (a.ts:1:1)" })).toEqual(["Error: it fails"]);
+  expect(stepError({ status: "UNDEFINED" })).toEqual(["the step is undefined"]);
+  expect(stepError(undefined)).toEqual(["the step is unknown"]);
 });
 
 unit("lineFeed passes on each whole line once its end has come", () => {
@@ -81,6 +110,42 @@ unit("BddProgress counts only the features with a scenario to run, not those cuc
   followed.message(JSON.stringify({ pickle: { id: "skipped", uri: "skipped.feature", name: "skipped" } }));
   messages([["a.feature", "passes", "PASSED"]]).forEach((line) => followed.message(line));
   expect(said[0]).toBe("running 1 features");
+});
+
+// spec: cli-test-test-1.1
+unit("BddProgress shows under each feature that failed each scenario that failed, its failed step and why", () => {
+  const said: string[] = [];
+  const details: string[][] = [];
+  const followed = new BddProgress((text) => said.push(text), clock(), (lines) => details.push(lines));
+  const run = [
+    { gherkinDocument: { uri: "a.feature", feature: { children: [{ scenario: { steps: [{ id: "g1", keyword: "Given ", text: "it passes" }, { id: "g2", keyword: "Then ", text: "it fails" }] } }] } } },
+    { pickle: { id: "p0", uri: "a.feature", name: "fails", steps: [{ id: "ps1", astNodeIds: ["g1"] }, { id: "ps2", astNodeIds: ["g2"] }, { id: "ps3", astNodeIds: ["none"] }] } },
+    { pickle: { id: "p1", uri: "a.feature", name: "skips", steps: [{ id: "ps4" }] } },
+    { pickle: { id: "p2", uri: "a.feature", name: "hooked" } },
+    { testCase: { id: "c0", pickleId: "p0", testSteps: [{ id: "t1", pickleStepId: "ps1" }, { id: "t2", pickleStepId: "ps2" }, { id: "t3", pickleStepId: "ps3" }] } },
+    { testCase: { id: "c1", pickleId: "p1", testSteps: [{ id: "t4", pickleStepId: "ps4" }, { id: "t5" }] } },
+    { testCase: { id: "c2", pickleId: "p2" } },
+    { testCaseStarted: { id: "s0", testCaseId: "c0" } },
+    { testStepFinished: { testCaseStartedId: "s0", testStepId: "t1", testStepResult: { status: "PASSED" } } },
+    { testStepFinished: { testCaseStartedId: "s0", testStepId: "t2", testStepResult: { status: "FAILED", exception: { message: "it fails" } } } },
+    { testStepFinished: { testCaseStartedId: "s0", testStepId: "t3", testStepResult: { status: "SKIPPED" } } },
+    { testCaseFinished: { testCaseStartedId: "s0" } },
+    { testCaseStarted: { id: "s1", testCaseId: "c1" } },
+    { testStepFinished: { testCaseStartedId: "s1", testStepId: "t4", testStepResult: { status: "SKIPPED" } } },
+    { testStepFinished: { testCaseStartedId: "s1", testStepId: "t5", testStepResult: { status: "FAILED", message: "Error: in a hook\n    at x" } } },
+    { testCaseFinished: { testCaseStartedId: "s1" } },
+    { testCaseStarted: { id: "s2", testCaseId: "c2" } },
+    { testStepFinished: { testCaseStartedId: "s2", testStepId: "unknown", testStepResult: { status: "FAILED" } } },
+    { testCaseFinished: { testCaseStartedId: "s2" } },
+    { testRunFinished: {} },
+  ];
+  run.forEach((message) => followed.message(JSON.stringify(message)));
+  expect(said).toEqual(["running 1 features", "a.feature failed (1.5s)"]);
+  expect(details).toEqual([
+    ["fails", "Then it fails", "it fails"],
+    ["skips", "a hook", "Error: in a hook"],
+    ["hooked", "a step", "the step is failed"],
+  ]);
 });
 
 unit("BddProgress keeps the scenarios tagged @stubbed that ran", () => {
@@ -159,6 +224,20 @@ unit("test runs every suite in the project, in order, streaming their progress, 
       "\nsuite  result  passed  failed\nunit   passed  2       0\nbdd    passed  1       0\nevals  passed  0       0\n\n" +
       "Test: success. 3 of 3 suites passed, 3 tests passed, 0 failed.\n",
   );
+});
+
+// spec: cli-test-test-1.1, cli-test-test-1.4
+unit("test shows under the end of each suite, feature and eval what failed in it, and why", async () => {
+  const root = tempDir();
+  files(root, { "specs/a.md": "# a\n\n## 2. evals\n- 2.1 does a\n" });
+  const cucumber = messages([["a.feature", "one", "FAILED"]]);
+  const { run } = fakeRun({ test: { code: 1, stdout: "", stderr: "error: it fails\n(fail) adds [1ms]\n 0 pass\n 1 fail\n" } }, cucumber);
+  const out = sink();
+  expect(await test(run, root, [], out.write, clock(1000))).toBe(1);
+  expect(out.text()).toContain("⏺ unit   failed  0 passed, 1 failed (1.0s)\n  ⎿ adds\n    it fails\n⏺ bdd ");
+  expect(out.text()).toContain("⏺ bdd    a.feature failed (1.0s)\n  ⎿ one\n    a step\n    the step is failed\n⏺ bdd    failed");
+  expect(out.text()).toMatch(/⏺ evals  a-2\.1 does a failed \([\d.]+s, 0 tokens\)\n  ⎿ gg has no agent to run it with\n⏺ evals  failed/);
+  expect(out.text()).toContain("  # unit\n  - adds\n");
 });
 
 unit("test runs just the suites named, and fails a suite that fails without naming a test", async () => {

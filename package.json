@@ -1,6 +1,6 @@
 {
   "name": "gg",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "spec driven development tool",
   "private": true,
   "type": "module",
