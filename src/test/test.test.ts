@@ -172,7 +172,7 @@ unit("test runs just the suites named, and fails a suite that fails without nami
   // spec: cli-test-test-1.13
   expect(ran).toEqual([`${root}: bun test`]);
   expect(out.text()).toContain("⏺ unit   failed  1 passed, 0 failed (");
-  expect(out.text()).toContain("⏺ evals  running 1 evals\n⏺ evals  a-2.1 does a failed (");
+  expect(out.text()).toMatch(/⏺ evals  running 1 evals\n⏺ evals  a-2\.1 does a failed \(\d+\.\ds, 0 tokens\)\n/);
   expect(out.text()).toContain("  # unit\n  - `bun test` exited with 1: coverage threshold not met\n");
   expect(out.text()).toContain("  # evals\n  - a-2.1 does a\n    why: gg has no agent to run it with\n");
   expect(out.text()).toEndWith("Test: failure. 0 of 2 suites passed, 1 tests passed, 1 failed.\n");
@@ -381,7 +381,7 @@ unit("test runs the specs' evals as prompts to the agent, graded, with no other 
   const out = sink();
   expect(await test(fakeRun({}).run, root, ["evals"], out.write, clock(1000), undefined, { agent, model: undefined, agentDir: undefined })).toBe(0);
   expect(prompts[0]).toBe("does a");
-  expect(out.text()).toContain("⏺ evals  running 1 evals\n⏺ evals  a-2.1 does a passed (1.0s)\n");
+  expect(out.text()).toContain("⏺ evals  running 1 evals\n⏺ evals  a-2.1 does a passed (1.0s, 0 tokens)\n");
   expect(out.text()).toEndWith("Test: success. 1 of 1 suites passed, 1 tests passed, 0 failed.\n");
 });
 

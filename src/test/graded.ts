@@ -223,7 +223,7 @@ export interface Runner {
   parallel?: number;
 }
 
-/** How an eval ended: its verdict, and its progress line. */
+/** How an eval ended: its verdict, and its progress line, which shows how long it took and the tokens it used. spec: cli-test-test-1.1 */
 interface Outcome {
   verdict: Verdict;
   line: string;
@@ -237,14 +237,16 @@ async function runOne(root: string, found: SpecEval, prompt: string, config: Con
   const start = runner.now();
   const name = `${found.id} ${found.description}`;
   let graded: Verdict;
+  let tokens = 0;
   if (grader === undefined) {
     graded = { passed: false, why: "gg has no agent to run it with" };
   } else {
     const ran = await runEval(root, prompt, runner.env, grader, config);
+    tokens = ran.tokens;
     const limit = config.evalTokens ?? DEFAULT_EVAL_TOKENS;
     graded = ran.tokens > limit ? { passed: false, why: `it used ${ran.tokens} tokens, more than the limit of ${limit} tokens` } : await grade(root, found, prompt, ran, grader, config);
   }
-  return { verdict: graded, line: `${name} ${graded.passed ? "passed" : "failed"} (${runner.since(start)})` };
+  return { verdict: graded, line: `${name} ${graded.passed ? "passed" : "failed"} (${runner.since(start)}, ${tokens} tokens)` };
 }
 
 /**

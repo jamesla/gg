@@ -8,8 +8,8 @@ $ gg test
 ⏺ bdd    tests/bdd/features/gg/state.feature failed (<n>s)
 ⏺ bdd    failed  <n> passed, <n> failed (<n>s)
 ⏺ evals  running <n> evals
-⏺ evals  cli-test-test-1.1 <eval description> passed (<n>s)
-⏺ evals  cli-test-test-2.1 <eval description> failed (<n>s)
+⏺ evals  cli-test-test-1.1 <eval description> passed (<n>s, <n> tokens)
+⏺ evals  cli-test-test-2.1 <eval description> failed (<n>s, <n> tokens)
 ⏺ evals  failed  <n> passed, <n> failed (<n>s)
 
 suite  result  passed  failed

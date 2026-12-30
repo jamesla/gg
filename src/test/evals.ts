@@ -454,7 +454,7 @@ export function checkApplyFailureOutput(given: string): void {
 export function checkTestOutput(stdout: string): void {
   const text = template("specs/cli/test/output.tpl").replace(/^\$ .*\n/, "");
   const filled = pattern(text, { "<n>": "\\d+", "<scenario name>": ".+", "<eval description>": ".+" });
-  const durations = filled.replaceAll("\\(\\d+s\\)", "\\(\\d+(?:\\.\\d+)?s\\)");
+  const durations = filled.replaceAll("\\(\\d+s", "\\(\\d+(?:\\.\\d+)?s");
   const columns = durations.replace(/(\S) {2,}(?=\S)/g, "$1 {2,}");
   if (!new RegExp(`^${columns}$`).test(stdout)) {
     throw new Error(`the output does not match the template: ${JSON.stringify(stdout)}`);

@@ -161,9 +161,9 @@ test("runGraded runs each eval as a prompt to the agent, in parallel, grades it,
   expect(agent.tasks[0]?.env).toEqual({ TMPDIR: "/t", GG_BIN: "", GG_EVAL: "1" });
   expect(runner.said).toEqual([
     "running 3 evals",
-    "gg-lint-2.1 lints a spec with a typo failed (0.0s)",
-    "gg-lint-2.2 lints a spec passed (0.0s)",
-    "gg-plan-plan-2.1 plans a spec with no issues failed (0.0s)",
+    "gg-lint-2.1 lints a spec with a typo failed (0.0s, 0 tokens)",
+    "gg-lint-2.2 lints a spec passed (0.0s, 0 tokens)",
+    "gg-plan-plan-2.1 plans a spec with no issues failed (0.0s, 0 tokens)",
   ]);
   expect(result).toEqual({
     suite: "evals",
@@ -216,7 +216,7 @@ test("runGraded fails what goes over the configured token limit, warns of marked
   expect(evalPromptsOf(agent)).toEqual(["lint specs/gg/lint.md", "lints a long spec", "lints a short spec"]);
   expect(agent.tasks.filter((task) => task.prompt.startsWith("Grade")).map((task) => /^Eval: (\S+)/m.exec(task.prompt)?.[1])).toEqual(["gg-lint-2.4", "gg-lint-2.1"]);
   expect(agent.tasks.find((task) => task.prompt.includes("Eval: gg-lint-2.1"))?.prompt).toContain("Eval: gg-lint-2.1 lints a spec\n");
-  expect(runner.said).toEqual(["running 3 evals", "gg-lint-2.1 lints a spec passed (0.0s)", "gg-lint-2.3 lints a long spec failed (0.0s)", "gg-lint-2.4 lints a short spec passed (0.0s)"]);
+  expect(runner.said).toEqual(["running 3 evals", "gg-lint-2.1 lints a spec passed (0.0s, 0 tokens)", `gg-lint-2.3 lints a long spec failed (0.0s, ${DEFAULT_EVAL_TOKENS + 1} tokens)`, `gg-lint-2.4 lints a short spec passed (0.0s, ${DEFAULT_EVAL_TOKENS} tokens)`]);
   expect(result).toEqual({
     suite: "evals",
     passed: 2,

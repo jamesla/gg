@@ -1735,8 +1735,8 @@ function progressLines(stdout: string): string[] {
   return lines.slice(0, end);
 }
 
-Then("the progress lines on stdout, with each duration as {string}, are:", function (this: World, placeholder: string, expected: string) {
-  const lines = progressLines(this.stdout).map((line) => line.replace(/\(\d+(?:\.\d+)?s\)$/, `(${placeholder}s)`));
+Then("the progress lines on stdout, with each duration and token count as {string}, are:", function (this: World, placeholder: string, expected: string) {
+  const lines = progressLines(this.stdout).map((line) => line.replace(/\((\d+(?:\.\d+)?)s(, \d+ tokens)?\)$/, (_, _seconds, tokens) => `(${placeholder}s${tokens === undefined ? "" : `, ${placeholder} tokens`})`));
   assert.equal(lines.join("\n"), docstring(expected).replace(/\n$/, ""), `stderr: ${this.stderr}`);
 });
 

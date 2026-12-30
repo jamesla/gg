@@ -44,7 +44,7 @@ Feature: gg test
       | evals | gg-suite-2.2 verifies the output                          | fails  |
     When I run "gg test"
     Then the exit code is 1
-    And the progress lines on stdout, with each duration as "<n>", are:
+    And the progress lines on stdout, with each duration and token count as "<n>", are:
       """
       ⏺ unit   running
       ⏺ unit   passed  1 passed, 0 failed (<n>s)
@@ -53,8 +53,8 @@ Feature: gg test
       ⏺ bdd    tests/bdd/features/gg/plan.feature passed (<n>s)
       ⏺ bdd    failed  1 passed, 1 failed (<n>s)
       ⏺ evals  running 2 evals
-      ⏺ evals  gg-suite-2.1 verifies the table passed (<n>s)
-      ⏺ evals  gg-suite-2.2 verifies the output failed (<n>s)
+      ⏺ evals  gg-suite-2.1 verifies the table passed (<n>s, <n> tokens)
+      ⏺ evals  gg-suite-2.2 verifies the output failed (<n>s, <n> tokens)
       ⏺ evals  failed  1 passed, 1 failed (<n>s)
       """
 
@@ -558,8 +558,8 @@ Feature: gg test
       ⏺ bdd    tests/bdd/features/gg/state.feature failed (2s)
       ⏺ bdd    failed  2 passed, 2 failed (3.5s)
       ⏺ evals  running 2 evals
-      ⏺ evals  cli-test-test-1.1 verifies the table passed (0.1s)
-      ⏺ evals  cli-test-test-2.1 verifies the output failed (0.2s)
+      ⏺ evals  cli-test-test-1.1 verifies the table passed (0.1s, 1200 tokens)
+      ⏺ evals  cli-test-test-2.1 verifies the output failed (0.2s, 3400 tokens)
       ⏺ evals  failed  1 passed, 1 failed (0.3s)
 
       suite  result  passed  failed
