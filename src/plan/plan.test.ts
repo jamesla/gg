@@ -10,7 +10,8 @@ import { bddPrompt } from "../bdd/bdd";
 import * as lock from "../state/lock";
 import * as plan from "./fixes";
 import { FEATURE_TEMPLATE } from "../scaffold/scaffold";
-import { confirm, GG_BIN_ENV, Keys, PLAN_FEATURE_TEMPLATE, PLAN_RUNS, PLAN_SCHEMA, PLAN_SKILL, planPrompt, planSpecs } from "./plan";
+import { GENERATE_SKILL } from "../generate/generate";
+import { confirm, GG_BIN_ENV, Keys, PLAN_FEATURE_TEMPLATE, PLAN_INBUILT_SPECS, PLAN_RUNS, PLAN_SCHEMA, PLAN_SKILL, planPrompt, planSpecs } from "./plan";
 
 /** An agent whose runs end, in turn, as `runs` says, each after reading a file and saying its output. */
 function agentEnding(...runs: Partial<Done>[]): Agent & { tasks: Task[] } {
@@ -94,7 +95,8 @@ test("the agent is asked to run the plan skill, with its schema, under the plan 
   expect(agent.tasks).toMatchObject([{ cwd: root, prompt: planPrompt(), model: "fake/fake", agentDir: "/pi", protects: PLAN_PROTECTS }]);
   expect(planPrompt()).toStartWith(`${instructions(PLAN_SKILL)}\n\n[schema.json](schema.json):\n\n\`\`\`json\n{`);
   expect(planPrompt()).toContain(`${PLAN_SCHEMA.trim()}\n\`\`\`\n\n[feature.tpl](feature.tpl):\n\n\`\`\`\n# <arg>\n`);
-  expect(planPrompt()).toEndWith(`${PLAN_FEATURE_TEMPLATE.trim()}\n\`\`\``);
+  expect(planPrompt()).toContain(`${PLAN_FEATURE_TEMPLATE.trim()}\n\`\`\`\n\n[inbuilt.md](inbuilt.md):\n\n\`\`\`markdown\n# gg's inbuilt specs\n`);
+  expect(planPrompt()).toEndWith(`${PLAN_INBUILT_SPECS.trim()}\n\`\`\``);
   const check = agent.tasks[0]?.check;
   expect(check?.("[]")).toBeUndefined();
   expect(check?.("PASS")).toStartWith("plan output must be only a JSON array");
@@ -105,6 +107,15 @@ test("the skills gg carries are the project's, as they are", () => {
   expect(PLAN_SKILL).toBe(skill("SKILL.md"));
   expect(PLAN_SCHEMA).toBe(skill("schema.json"));
   expect(PLAN_FEATURE_TEMPLATE).toBe(skill("feature.tpl"));
+  expect(PLAN_INBUILT_SPECS).toBe(skill("inbuilt.md"));
+});
+
+test("gg's inbuilt specs, which the plan skill checks the specs against, are the generate skill's conventions, as they are", () => {
+  // spec: cli-plan-plan-1.9.11
+  const [, conventions = ""] = /## Conventions\n\n[^\n]*\n\n([\s\S]*?)\n\n## /.exec(GENERATE_SKILL) ?? [];
+  expect(conventions).toStartWith("- bdds:");
+  expect(PLAN_INBUILT_SPECS).toEndWith(`\n\n${conventions}\n`);
+  expect(PLAN_SKILL).toContain("[inbuilt.md](inbuilt.md)");
 });
 
 test("the feature template plan checks feature specs against is the one gg scaffold feature uses", () => {
@@ -125,6 +136,18 @@ test("plan accepts every fix left, without asking again, once the user accepts a
   const shownAll = `\n${plan.INTRO}${SHOWN_ONE}\n  # a.md 3 will be deleted\n\n${plan.summary(2, 0, 0)}`;
   expect(await planWith(SUGGESTED, root, "a")).toEqual({ code: 0, out: `${shownAll}${NONE}`, err: "" });
   expect(spec(root)).toBe("- 1 ONE\n- 2 two\n");
+});
+
+test("plan tells herdr gg needs input while it waits for each answer, and is working again once answered", async () => {
+  // spec: cli-plan-plan-2.14, herdr-integration-herdr-integration-1.6
+  const told: string[] = [];
+  const [out, err] = [sink(), sink()];
+  const options = { fix: true, verbose: false, model: "fake/fake", agentDir: "/pi", notify: (status: string) => void told.push(status) };
+  expect(await planSpecs(planningAgent(SUGGESTED), project(), options, new Keys(pressed("yn")), out.write, err.write)).toBe(0);
+  expect(told).toEqual(["needs input", "working", "needs input", "working"]);
+  told.length = 0;
+  await planSpecs(planningAgent(SUGGESTED), project(), options, new Keys(pressed("a")), out.write, err.write);
+  expect(told).toEqual(["needs input", "working"]);
 });
 
 test("plan rejects fixes left when input ends", async () => {

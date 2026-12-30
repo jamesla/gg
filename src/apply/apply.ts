@@ -6,6 +6,7 @@ import type { Write } from "../agent/log";
 import { EXIT_FAILURE, EXIT_OK } from "../cli/exit";
 import { changedSpecs, generate } from "../generate/generate";
 import { type Keys, planned } from "../plan/plan";
+import type { Notify } from "../herdr/herdr";
 import * as lock from "../state/lock";
 import { drift } from "../state/lock";
 import { dangling, describe, leftover } from "../refs/refs";
@@ -27,6 +28,8 @@ export interface Options {
   progressSeconds?: number;
   /** Runs every test, not only those of the changed specs. */
   fullRegressionSuite?: boolean;
+  /** Tells herdr what gg is doing: plan tells it gg needs input while it asks to accept a fix. */
+  notify?: Notify;
 }
 
 /**
@@ -38,13 +41,14 @@ export interface Options {
  * specs drifted, such as those whose fix was rejected, it says it refuses to generate. Once
  * generating succeeds, `finish` checks the references of src and records what was applied.
  * Returns the exit code: that of plan when it fails and apply stops, otherwise that of
- * generating, which fails when the generate skill ends without its summary line.
- * spec: cli-apply-apply-1.1, cli-apply-apply-1.2, cli-apply-apply-1.8, cli-apply-apply-1.11, cli-apply-apply-1.12, cli-apply-apply-3.1.1, cli-apply-apply-3.3.1
+ * generating, which fails when the generate skill ends without its summary line. While plan
+ * waits for the user to accept or reject a fix, it tells herdr, `notify`, gg needs input.
+ * spec: herdr-integration-herdr-integration-1.6, cli-apply-apply-1.1, cli-apply-apply-1.2, cli-apply-apply-1.8, cli-apply-apply-1.11, cli-apply-apply-1.12, cli-apply-apply-3.1.1, cli-apply-apply-3.3.1
  */
 export async function apply(agent: Agent, root: string, options: Options, keys: Keys, out: Write, err: Write): Promise<number> {
-  const { force, verbose, model, thinking, agentDir, progressSeconds } = options;
+  const { force, verbose, model, thinking, agentDir, progressSeconds, notify } = options;
   if (drift(root).length > 0) {
-    const plan = await planned(agent, root, { fix: true, verbose, model, thinking, agentDir }, keys, out, err);
+    const plan = await planned(agent, root, { fix: true, verbose, model, thinking, agentDir, notify }, keys, out, err);
     if (plan.code !== EXIT_OK && !force) {
       const left = drift(root).length;
       if (plan.completed && left > 0) {

@@ -21,6 +21,8 @@ creates a plan subcommand callable via `gg plan`
   - 1.9.8 outputs an item reported under 1.9.6 only when its suggestedFix passes the checks in at least 4 runs
   - 1.9.9 reruns a run that errors or whose output the hook in 1.9.7 rejects
   - 1.9.10 outputs only a json array matching the schema described in `./plan-output.json.tpl`
+  - 1.9.11 checks the target application's specs for overlaps and contradictions with gg's inbuilt specs; an item that explicitly overrides an inbuilt spec is not a contradiction
+  - 1.9.12 checks for misnumbering of specs
 - 1.10 writes nothing to stdout but the format described in `./output.tpl`
 - 1.11 writes nothing to stderr unless plan fails
 - 1.12 ensures that feature specs all match the format in `../scaffold/feature/feature.tpl`
@@ -49,7 +51,7 @@ creates a plan subcommand callable via `gg plan`
 - 2.11 plan output matches `./output.tpl`
 - 2.12 plan output outputs everything with --verbose
 - 2.13 only provides auto suggestions when --fix flag is provided
-- 2.14 notifies herdr when working and when done
+- 2.14 notifies herdr when working and when done or needs input
 - 2.15 rejecting a change makes plan exit non-zero and leaves that item listed by `gg state ls`
 - 2.16 accepting a deletion in a file with repeated item numbers leaves the other items locked
 - 2.17 plan output ends with the output of `gg state ls`, on a clean plan and on one with a rejected change

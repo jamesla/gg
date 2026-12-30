@@ -6,6 +6,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import featureTemplate from "./skill/feature.tpl" with { type: "text" };
+import inbuiltSpecs from "./skill/inbuilt.md" with { type: "text" };
 import planSchema from "./skill/schema.json" with { type: "text" };
 import planSkill from "./skill/SKILL.md" with { type: "text" };
 import { type Agent, instructions } from "../agent/agent";
@@ -16,6 +17,7 @@ import { PLAN_PROTECTS, planRejects } from "../hook/hook";
 import * as lock from "../state/lock";
 import * as plan from "./fixes";
 import type { Thinking } from "../config/config";
+import type { Notify } from "../herdr/herdr";
 
 /** The plan skill of this project, as gg was built: what `gg plan` runs. */
 export const PLAN_SKILL: string = planSkill;
@@ -24,6 +26,11 @@ export const PLAN_SKILL: string = planSkill;
 export const PLAN_SCHEMA = planSchema as unknown as string;
 /** The feature template the skill checks feature specs against, which the skill links to. */
 export const PLAN_FEATURE_TEMPLATE: string = featureTemplate;
+/**
+ * gg's inbuilt specs, the conventions of the generate skill, which the skill checks the
+ * project's specs against for overlaps and contradictions, and links to. spec: cli-plan-plan-1.9.11
+ */
+export const PLAN_INBUILT_SPECS: string = inbuiltSpecs;
 
 /** A file of the skill as the agent is given it: its link, then its content in a code fence. */
 function linked(file: string, content: string, language = ""): string {
@@ -32,10 +39,12 @@ function linked(file: string, content: string, language = ""): string {
 
 /**
  * What the agent is asked: the plan skill's instructions, then the files they link to,
- * the schema and the feature template, since the project planned does not hold the skill's files.
+ * the schema, the feature template and gg's inbuilt specs, since the project planned does
+ * not hold the skill's files.
  */
 export function planPrompt(): string {
-  return `${instructions(PLAN_SKILL)}\n\n${linked("schema.json", PLAN_SCHEMA, "json")}\n\n${linked("feature.tpl", PLAN_FEATURE_TEMPLATE)}`;
+  const files = [linked("schema.json", PLAN_SCHEMA, "json"), linked("feature.tpl", PLAN_FEATURE_TEMPLATE), linked("inbuilt.md", PLAN_INBUILT_SPECS, "markdown")];
+  return [instructions(PLAN_SKILL), ...files].join("\n\n");
 }
 
 /** How many times the plan skill is run before a run that fails fails plan. */
@@ -84,6 +93,16 @@ export async function confirm(keys: Keys): Promise<Choice> {
   }
 }
 
+/** Waits for the user's answer, as `confirm` does, telling herdr, `notify`, gg needs input meanwhile. spec: cli-plan-plan-2.14, herdr-integration-herdr-integration-1.6 */
+async function answered(keys: Keys, notify: Notify): Promise<Choice> {
+  notify("needs input");
+  try {
+    return await confirm(keys);
+  } finally {
+    notify("working");
+  }
+}
+
 /** The answer to a fix: accepted and applied, rejected, or accepted but it does not apply. */
 type Answer = "changed" | "rejected" | "failed";
 
@@ -91,16 +110,18 @@ type Answer = "changed" | "rejected" | "failed";
  * Shows the fixes one at a time, asking the user to accept (y) or reject (n) each, or to
  * accept all (a): that fix and every one after it, which are then shown without asking.
  * The offending line is read from the fix's file under `root`, and accepted fixes are
- * applied to it, without the agent. Returns the answer to each fix.
+ * applied to it, without the agent. While it waits for an answer, it tells herdr, `notify`,
+ * that gg needs input, and that it is working again once answered. Returns the answer to each fix.
+ * spec: cli-plan-plan-2.14
  */
-export async function review(fixes: plan.Fix[], root: string, keys: Keys, out: Write, err: Write): Promise<Answer[]> {
+export async function review(fixes: plan.Fix[], root: string, keys: Keys, out: Write, err: Write, notify: Notify = () => {}): Promise<Answer[]> {
   const answers: Answer[] = [];
   let all = false;
   for (const fix of fixes) {
     const content = plan.isSafe(fix) ? lock.read(join(root, fix.file)) : undefined;
     const offending = content === undefined ? undefined : plan.offending(fix, content);
     out(all ? `\n${plan.show(fix, offending)}` : `\n${plan.show(fix, offending)}\n${plan.PROMPT}`);
-    const choice: Choice = all ? "a" : await confirm(keys);
+    const choice: Choice = all ? "a" : await answered(keys, notify);
     all = choice === "a";
     if (choice === "n") {
       answers.push("rejected");
@@ -190,6 +211,8 @@ export interface Options {
   thinking?: Thinking;
   /** The directory holding the agent's settings, models and credentials. */
   agentDir: string | undefined;
+  /** Reports to herdr that gg needs input while it waits for an answer to a fix, and that it works again once answered. */
+  notify?: Notify;
 }
 
 /**
@@ -278,7 +301,7 @@ async function round(agent: Agent, root: string, options: Options, drift: lock.I
     return { passes: report(fixes, drift, root, out, err), changed: 0, rejected: 0, flagged: fixes.length };
   }
   out(`\n${fixes.length === 0 ? plan.PASS : plan.INTRO}`);
-  const answers = await review(fixes, root, keys, out, err);
+  const answers = await review(fixes, root, keys, out, err, options.notify);
   const count = (answer: Answer) => answers.filter((given) => given === answer).length;
   const locked = updateLock(fixes, answers, drift, root, err);
   return { passes: count("failed") === 0 && locked, changed: count("changed"), rejected: count("rejected"), flagged: 0 };

@@ -888,6 +888,23 @@ Feature: gg plan
       | overlaps                        | **Overlap.**        |
       | wording that can be simplified  | **Simplification.** |
 
+  @cli-plan-plan-1.9.11
+  Scenario: the plan skill checks the target application's specs against gg's inbuilt specs
+    Then the skill "plan" mentions "gg's inbuilt specs"
+    And the skill "plan" mentions "**Contradiction.**"
+    And the skill "plan" mentions "**Overlap.**"
+
+  @cli-plan-plan-1.9.11
+  Scenario: the plan skill does not flag an item that explicitly overrides an inbuilt spec as a contradiction
+    Then the skill "plan" mentions "unless it says outright that it departs from it"
+    And the skill "plan" mentions "such an item overrides the inbuilt spec and is not flagged"
+
+  @cli-plan-plan-1.9.12
+  Scenario: the plan skill checks for misnumbering of specs
+    Then the skill "plan" mentions "**Misnumbering.**"
+    And the skill "plan" mentions "An item's number is already used by an earlier item of its file, is out of sequence, or does not start with the number of the section or item it sits under"
+    And the skill "plan" mentions "unless the item is misnumbered: then it is the item's line with the number it should have"
+
   @cli-plan-plan-1.9.5
   Scenario: the plan skill checks each spec 5 times
     Then the skill "plan" mentions "Run the checks 5 times"
@@ -1702,8 +1719,23 @@ Feature: gg plan
     And herdr was told gg is "working", then "done"
 
   @cli-plan-plan-2.14
-  Scenario: the evals have an eval of gg plan notifying herdr when working and when done
-    Then the eval harness has the eval "cli-plan-plan-2.14" "notifies herdr when working and when done"
+  Scenario: gg plan tells herdr it needs input while it asks to accept a change, then working, then done
+    Given gg runs in a herdr terminal
+    And a fake model whose plan output is:
+      """
+      [{"specFile": "specs/a.md", "specNumber": "1.1", "suggestedFix": "- 1.1 one"}]
+      """
+    When I run "gg plan --fix" and press "n"
+    Then the exit code is 1
+    And herdr was told gg is, in turn:
+      | working     |
+      | needs input |
+      | working     |
+      | done        |
+
+  @cli-plan-plan-2.14
+  Scenario: the evals have an eval of gg plan notifying herdr when working and when done or needs input
+    Then the eval harness has the eval "cli-plan-plan-2.14" "notifies herdr when working and when done or needs input"
 
   @cli-plan-plan-2.14
   Scenario: the eval of gg plan notifying herdr passes with the gg under test

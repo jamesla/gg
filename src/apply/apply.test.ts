@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { pressed, sink, tempDir } from "../../tests/unit/helpers";
 import { type Agent, type Done, instructions, type Task } from "../agent/agent";
 import { GENERATE_SKILL, itemsToRemove, testsToRun } from "../generate/generate";
+import type { Notify, Status } from "../herdr/herdr";
 import { Keys, planPrompt } from "../plan/plan";
 import * as lock from "../state/lock";
 import { apply, finish } from "./apply";
@@ -38,9 +39,9 @@ function generatePrompt(changed: string[] = ["specs/a.md"], full = false): strin
   return `${instructions(GENERATE_SKILL)}\n\n${testsToRun({ full, changed })}`;
 }
 
-async function run(agent: Agent, root: string, keys: string, flags: { force?: boolean; verbose?: boolean; fullRegressionSuite?: boolean } = {}) {
+async function run(agent: Agent, root: string, keys: string, flags: { force?: boolean; verbose?: boolean; fullRegressionSuite?: boolean; notify?: Notify } = {}) {
   const [out, err, pressedKeys] = [sink(), sink(), new Keys(pressed(keys))];
-  const options = { force: flags.force ?? false, verbose: flags.verbose ?? false, model: "fake/fake", agentDir: "/pi", fullRegressionSuite: flags.fullRegressionSuite };
+  const options = { force: flags.force ?? false, verbose: flags.verbose ?? false, model: "fake/fake", agentDir: "/pi", fullRegressionSuite: flags.fullRegressionSuite, notify: flags.notify };
   const code = await apply(agent, root, options, pressedKeys, out.write, err.write);
   await pressedKeys.close();
   return { code, out: out.text(), err: err.text() };
@@ -67,6 +68,16 @@ test("apply plans with --fix when specs are added or modified, then generates on
     { cwd: root, model: "fake/fake", agentDir: "/pi" },
     { cwd: root, model: "fake/fake", agentDir: "/pi" },
   ]);
+});
+
+test("apply tells herdr gg needs input while plan asks to accept or reject a fix, and working again once answered", async () => {
+  // spec: herdr-integration-herdr-integration-1.6
+  for (const key of ["y", "n"]) {
+    const told: Status[] = [];
+    const [agent, root] = [agentEnding({ output: FIX }, { output: DONE }), project()];
+    await run(agent, root, key, { force: true, notify: (status) => void told.push(status) });
+    expect(told).toEqual(["needs input", "working"]);
+  }
 });
 
 test("apply only generates when no spec is added or modified, then marks the planned items applied", async () => {

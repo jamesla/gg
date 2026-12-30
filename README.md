@@ -158,7 +158,7 @@ An item is identified by its file, the headings and parent items it sits under, 
 | `gg init` | Initialises a project: creates `specs/specs.md`, scaffolds `specs/board/board.md`, a working example of a feature spec: the simplest possible trello board, when it creates the specs directory, creates the config `.gg.yaml`, and creates `CLAUDE.md`, which tells other agents that `./specs` is the source of truth and not to modify the code. In a project that already has some of these, it creates only the missing ones. Refuses to run outside a git repository. |
 | `gg scaffold feature <name>` | Creates `specs/<name>/<name>.md` from the feature template. Use `/` in the name for parent directories. |
 | `gg plan` | Checks the spec items that drifted from the lockfile, again until only the items whose fix was rejected drift, then writes a bdd for each spec no bdd covers, and, in the bdds that exist, updates the scenarios of the modified items that passed and adds scenarios for the added ones. |
-| `gg apply` | Runs `gg plan --fix` if specs were added or modified, then generates `src`, removes the code of removed items, runs the tests of the specs with planned or removed items until they pass and builds the app. On success it marks every planned item applied and drops the removed items from the lockfile. Stops without generating when plan fails, unless `--force` is given. |
+| `gg apply` | Runs `gg plan --fix` if specs were added or modified, then generates `src`, removes the code of removed items, runs the tests of the specs with planned or removed items until they pass and builds the app. On success it marks every planned item applied and drops the removed items from the lockfile. Stops without generating when plan fails, unless `--force` is given. Run interactively (stdin and stdout are a tty), it ends by printing `press any key to continue` to stderr and waiting for a key, ctrl+c included, then exits with its exit code; otherwise it exits without waiting. |
 | `gg generate` | Runs only the generate step of `gg apply`. |
 | `gg test` | Runs the unit tests, bdds and evals, streaming progress, then prints a results table, what failed, with why each failed eval did, and a summary. Deletes the temporary files the tests create once they complete, even read-only ones. |
 | `gg state ls` | Lists the added, modified, planned and removed spec items, then a summary. |
@@ -190,7 +190,7 @@ Every command accepts `--help`.
 
 Every command except `gg init` and `--help` refuses to run, and exits non-zero, unless a `.gg.yaml` is found in the current directory or one of its parents: run `gg init` to start a project.
 
-`gg plan` checks each drifted item for contradictions and overlaps with the other specs, for wording that can be simplified, and for feature files that do not follow the template. The plan skill lists the drifted items with the gg that runs it, which gg names in `GG_BIN`, and identifies an item whose number its file repeats by its path, so a fix is applied only to that item. A rejected fix leaves its item drifted for you to edit by hand: plan then ends by naming each rejected item and exits non-zero, as it does whenever `gg state ls` still lists added or modified items. Whether it passes or fails, plan ends its output with the output of `gg state ls`:
+`gg plan` checks each drifted item for contradictions and overlaps with the other specs and with gg's inbuilt specs, the conventions gg generates every project by (bdd layout, test and build commands, coding guidelines), for misnumbering, for wording that can be simplified, and for feature files that do not follow the template. The plan skill lists the drifted items with the gg that runs it, which gg names in `GG_BIN`, and identifies an item whose number its file repeats by its path, so a fix is applied only to that item. A rejected fix leaves its item drifted for you to edit by hand: plan then ends by naming each rejected item and exits non-zero, as it does whenever `gg state ls` still lists added or modified items. Whether it passes or fails, plan ends its output with the output of `gg state ls`:
 
 ```
 Lint: 1 changed, 1 rejected, 12 previously passing (ignored).
@@ -337,7 +337,7 @@ When gg runs in herdr, `gg plan`, `gg apply` and `gg generate` report working wh
 
 Outside herdr nothing is reported.
 
-In a herdr-app terminal, run interactively (stdin and stdout are a tty), `gg plan`, `gg apply` and `gg generate` report done, then print `press any key to continue` to stderr and wait for a key, so you see the status before the terminal moves on. Any key, ctrl+c included, ends the prompt's line and gg exits with the exit code it would have exited with. Outside a herdr-app terminal, or when not run interactively, gg never waits.
+While `gg plan` or `gg apply` waits for you to accept or reject a fix, it reports that it needs input, which herdr and herdr-app show as `blocked`, then working again once you have answered.
 
 ## Maintainers
 

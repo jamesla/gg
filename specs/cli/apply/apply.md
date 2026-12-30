@@ -18,7 +18,7 @@ creates a apply subcommand callable via `gg apply` that plans and then generates
 - 1.10 coding guidelines
   - 1.10.1 100% unit test coverage
   - 1.10.2 src follows twelve-factor app principles
-  - 1.10.3 never implements scripts
+  - 1.10.3 never implements scripts unless the human has specifically requested it
   - 1.10.4 all code lives in ./src (including eval harness)
   - 1.10.5 ensure readme fully documents the system in enough detail that the project could be open sourced
   - 1.10.6 never implements options not listed in a feature's options section
@@ -35,6 +35,9 @@ creates a apply subcommand callable via `gg apply` that plans and then generates
 - 1.14 on success marks every planned item applied via `gg state add --applied`; on failure leaves them planned
 - 1.15 for each removed item, removes the src, unit tests and bdds that reference only it, then removes it from the lockfile via `gg state rm`
 - 1.16 fails when src, outside string literals, references a spec item that is neither in the specs nor removed in the lockfile
+- 1.17 when run interactively (stdin and stdout are a tty), once done prints `press any key to continue` to stderr and waits for a key before exiting
+- 1.18 once any key, ctrl+c included, is pressed, ends the prompt's line and exits with apply's exit code
+- 1.19 when not run interactively, exits without waiting
 
 ## 2. evals
 - 2.1 scaffolds a new app (using mktemp), adds a new feature and `gg apply` is successful
@@ -49,6 +52,9 @@ creates a apply subcommand callable via `gg apply` that plans and then generates
 - 2.10 after a standalone `gg plan` then `gg apply`, the planned spec is generated and `gg state ls` lists nothing
 - 2.11 applies a project, deletes one spec item, applies again, and no file references that item and `gg state ls --all` no longer lists it
 - 2.12 applies a project, deletes a whole spec file, applies again, and no file references any of its items and `gg state ls --all` no longer lists them
+- 2.13 runs `gg apply` interactively and, once apply has finished, gg prints `press any key to continue` and waits for a key
+- 2.14 presses a key and gg exits with apply's exit code, the shell is back in the foreground
+- 2.15 runs `gg apply` with stdout piped and gg exits with its exit code without waiting for a key
 
 ## 3. options
 - 3.1 --force

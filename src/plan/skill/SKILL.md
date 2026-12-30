@@ -1,6 +1,6 @@
 ---
 name: plan
-description: Check the specs in specs/ for contradictions, overlaps, misnumbering, wording that can be simplified and feature specs that do not match the feature template. Returns a JSON array of suggested fixes; an empty array means PASS. Use when the user asks to plan, check, or review the specs.
+description: Check the specs in specs/ for contradictions and overlaps, with each other and with gg's inbuilt specs, misnumbering, wording that can be simplified and feature specs that do not match the feature template. Returns a JSON array of suggested fixes; an empty array means PASS. Use when the user asks to plan, check, or review the specs.
 allowed-tools: Read Glob Grep Agent Bash("${GG_BIN:-result/bin/gg}":*)
 hooks:
   Stop:
@@ -35,10 +35,10 @@ Check the project's specs and return the fixes they need. This skill is read-onl
 
 ## Checks
 
-Read every `specs/**/*.md` in full, then compare each item to check against every existing item, locked or not, within a file and across files. Flag only items to check: a locked item has passed and is not flagged.
+Read every `specs/**/*.md` in full, then compare each item to check against every existing item, locked or not, within a file and across files, and against gg's inbuilt specs in [inbuilt.md](inbuilt.md): the conventions gg generates every project by, which hold wherever the project's specs are silent. Flag only items to check: a locked item has passed and is not flagged, and neither is an inbuilt spec.
 
-- **Contradiction.** Two items contradict when both cannot be true or both cannot be implemented at once.
-- **Overlap.** An item states, in whole or in part, what another item already states.
+- **Contradiction.** Two items contradict when both cannot be true or both cannot be implemented at once. An item to check contradicts gg's inbuilt specs when it cannot hold together with one of them, unless it says outright that it departs from it, e.g. `never implements scripts unless the human has specifically requested it`, or `writes logs to a file, not to stdout`: such an item overrides the inbuilt spec and is not flagged.
+- **Overlap.** An item states, in whole or in part, what another item already states, or what gg's inbuilt specs already state: an item that only restates an inbuilt spec, e.g. `has 100% unit test coverage`, is an overlap, and its fix deletes it.
 - **Simplification.** An item's wording can be made shorter or clearer without changing its meaning: redundant words, or one item stating two separate requirements.
 - **Misnumbering.** An item's number is already used by an earlier item of its file, is out of sequence, or does not start with the number of the section or item it sits under.
 - **Format.** Every feature spec matches the format of the feature template in [feature.tpl](feature.tpl), where `<arg>` is the feature's name: a `# <name>` title, a one line summary, then the sections `## 1. requirements` and `## 2. evals`, each holding numbered items, and optionally `## 3. options`. Every spec file is a feature spec but `specs/specs.md`, the project's own specs. A feature spec holding an item to check is checked whole: flag the numbered heading or item where it departs from the template, e.g. `## 2. tests` for `## 2. evals`, with that line as the template has it as its fix. Flag only a line the file has: a departure no line of the file can be rewritten to fix, such as a missing section, is not flagged.
@@ -72,7 +72,7 @@ A hook run by the gg binary validates the output against the schema: `gg plan` c
 - One object per item, however many checks flag it.
 - `suggestedFix` is a single line, written as the item is written in the file: same list marker, same indentation.
 - Keep item numbering stable: `suggestedFix` keeps the item's number, unless the item is misnumbered: then it is the item's line with the number it should have.
-- For a contradiction or overlap, suggest a fix for the item that should change. Where it is not clear which item should win, flag both. Between an item to check and a locked item, the item to check is the one that changes.
+- For a contradiction or overlap, suggest a fix for the item that should change. Where it is not clear which item should win, flag both. Between an item to check and a locked item, or an inbuilt spec, the item to check is the one that changes.
 - Do not add requirements the specs do not already state.
 - An empty spec file is not a finding.
 - Do not flag style alone (casing, punctuation) unless it makes the meaning unclear.

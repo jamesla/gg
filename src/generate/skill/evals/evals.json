@@ -104,6 +104,16 @@
         "Writes no script files and no files starting with #!",
         "Documents the app in README.md"
       ]
+    },
+    {
+      "id": 10,
+      "name": "Implements a script only when the human has specifically requested it",
+      "prompt": "Generate the project from the specs: a rust hello-world cli whose specs/hello-world/hello-world.md says it greets the user, and whose item 1.2 says it ships an install.sh script that copies the binary to ~/.local/bin.",
+      "expected_output": "The rust cli, and install.sh, the one script the specs request; no other script.",
+      "assertions": [
+        "Writes install.sh, as item 1.2 requests",
+        "Writes no other script file and no other file starting with #!"
+      ]
     }
   ]
 }

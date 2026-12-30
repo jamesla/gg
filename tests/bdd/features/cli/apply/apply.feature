@@ -1029,9 +1029,13 @@ Feature: gg apply
     And stderr mentions "gg: failed to generate"
 
   @cli-apply-apply-1.10 @cli-apply-apply-1.10.3
-  Scenario: the project implements no scripts
+  Scenario: the project, whose specs request no script, implements no scripts
     Then no file of the project is a script
     And every hook of the project's skills is run by gg
+
+  @cli-apply-apply-1.10 @cli-apply-apply-1.10.3
+  Scenario: the generate skill implements scripts only when the human has specifically requested them
+    Then the skill "generate" mentions "never implements scripts unless the human has specifically requested it"
 
   @cli-apply-apply-1.10 @cli-apply-apply-1.10.4
   Scenario: all of gg's code, its skills and its eval harness included, lives in src
@@ -1588,3 +1592,150 @@ Feature: gg apply
       | cli-apply-apply-2.10 |
       | cli-apply-apply-2.11 |
       | cli-apply-apply-2.12 |
+
+  @cli-apply-apply-1.17
+  Scenario: gg apply, run interactively, once done asks on stderr for a key and waits for one
+    Given gg runs interactively in a terminal that is not herdr-app's
+    And a fake model that replies in turn:
+      | [] |
+      | done\nGenerate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
+    When I start "gg apply"
+    Then gg asks on stderr "press any key to continue" and waits for a key
+    When I press "x"
+    Then gg exits with code 0
+    And stdout mentions "Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations."
+
+  @cli-apply-apply-1.17
+  Scenario: gg apply, run interactively, asks for a key and waits for one once it has failed
+    Given gg runs interactively in a terminal that is not herdr-app's
+    And a fake model that fails with "boom"
+    When I start "gg apply"
+    Then gg asks on stderr "press any key to continue" and waits for a key
+    When I press "x"
+    Then gg exits with code 1
+
+  @cli-apply-apply-1.17
+  Scenario: gg apply, run interactively in a herdr-app terminal, asks for a key and waits for one
+    Given gg runs interactively in a herdr-app terminal
+    And a fake model that replies in turn:
+      | [] |
+      | done\nGenerate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
+    When I start "gg apply"
+    Then gg asks on stderr "press any key to continue" and waits for a key
+    When I press "x"
+    Then gg exits with code 0
+
+  @cli-apply-apply-1.18
+  Scenario: once a key is pressed gg apply ends the prompt's line and exits with apply's exit code
+    Given gg runs interactively in a terminal that is not herdr-app's
+    And a fake model that replies in turn:
+      | [] |
+      | done\nGenerate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
+    When I start "gg apply"
+    Then gg asks on stderr "press any key to continue" and waits for a key
+    When I press "x"
+    Then gg exits with code 0
+    And stderr mentions "press any key to continue"
+    And stderr ends the line it ends with
+
+  @cli-apply-apply-1.18
+  Scenario: once a key is pressed gg apply exits with apply's exit code when apply failed
+    Given gg runs interactively in a terminal that is not herdr-app's
+    And a fake model that fails with "boom"
+    When I start "gg apply"
+    Then gg asks on stderr "press any key to continue" and waits for a key
+    When I press "x"
+    Then gg exits with code 1
+    And stderr ends the line it ends with
+
+  @cli-apply-apply-1.18
+  Scenario: ctrl+c counts as a key, and gg apply ends the prompt's line and exits with apply's exit code
+    Given gg runs interactively in a terminal that is not herdr-app's
+    And a fake model that replies in turn:
+      | [] |
+      | done\nGenerate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
+    When I start "gg apply"
+    Then gg asks on stderr "press any key to continue" and waits for a key
+    When I press "\x03"
+    Then gg exits with code 0
+    And stderr ends the line it ends with
+
+  @cli-apply-apply-1.18
+  Scenario: ctrl+c, pressed once gg apply has failed, exits with apply's exit code
+    Given gg runs interactively in a terminal that is not herdr-app's
+    And a fake model that fails with "boom"
+    When I start "gg apply"
+    Then gg asks on stderr "press any key to continue" and waits for a key
+    When I press "\x03"
+    Then gg exits with code 1
+
+  @cli-apply-apply-1.19
+  Scenario: gg apply, not run in a terminal, exits without waiting for a key
+    Given a fake model that replies in turn:
+      | [] |
+      | done\nGenerate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
+    When I run "gg apply"
+    Then the exit code is 0
+    And stderr does not mention "press any key"
+
+  @cli-apply-apply-1.19
+  Scenario: gg apply, not run interactively, exits with its exit code without waiting for a key once it has failed
+    Given a fake model that fails with "boom"
+    When I run "gg apply"
+    Then the exit code is 1
+    And stderr does not mention "press any key"
+
+  @cli-apply-apply-1.19
+  Scenario: gg apply, run in a terminal but not interactively, exits without waiting for a key
+    Given gg runs in a terminal that is not herdr-app's
+    And a fake model that replies in turn:
+      | [] |
+      | done\nGenerate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
+    When I run "gg apply"
+    Then the exit code is 0
+    And stderr does not mention "press any key"
+
+  @cli-apply-apply-1.19
+  Scenario: gg apply, run in a herdr-app terminal but not interactively, exits without waiting for a key
+    Given gg runs in a herdr-app terminal
+    And a fake model that replies in turn:
+      | [] |
+      | done\nGenerate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations. |
+    When I run "gg apply"
+    Then the exit code is 0
+    And stderr does not mention "press any key"
+
+  @cli-apply-apply-2.13
+  Scenario: the evals have an eval of gg apply, run interactively, asking for a key once it has finished
+    Then the eval harness has the eval "cli-apply-apply-2.13" "runs `gg apply` interactively and, once apply has finished, gg prints `press any key to continue` and waits for a key"
+    And the eval harness runs gg with the arguments "apply"
+
+  @cli-apply-apply-2.14
+  Scenario: the evals have an eval pressing a key and gg exiting with apply's exit code
+    Then the eval harness has the eval "cli-apply-apply-2.14" "presses a key and gg exits with apply's exit code, the shell is back in the foreground"
+    And the eval harness runs gg with the arguments "apply"
+
+  @cli-apply-apply-2.15
+  Scenario: the evals have an eval of gg apply with stdout piped never waiting for a key
+    Then the eval harness has the eval "cli-apply-apply-2.15" "runs `gg apply` with stdout piped and gg exits with its exit code without waiting for a key"
+    And the eval harness runs gg with the arguments "apply"
+
+  @cli-apply-apply-2.13 @cli-apply-apply-2.14 @cli-apply-apply-2.15
+  Scenario Outline: the eval <id> passes with the gg under test
+    Then the eval harness's eval "<id>" passes with the gg under test
+
+    Examples:
+      | id                   |
+      | cli-apply-apply-2.13 |
+      | cli-apply-apply-2.14 |
+      | cli-apply-apply-2.15 |
+
+  @cli-apply-apply-2.13 @cli-apply-apply-2.14 @cli-apply-apply-2.15
+  Scenario Outline: the eval <id> fails with a gg that does nothing
+    Then the eval harness's eval "<id>" fails with a gg that does nothing
+
+    Examples:
+      | id                   |
+      | cli-apply-apply-2.13 |
+      | cli-apply-apply-2.14 |
+      | cli-apply-apply-2.15 |

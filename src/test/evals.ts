@@ -8,7 +8,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 
-import { numberOf } from "../plan/fixes.ts";
+import { numberOf, PROMPT } from "../plan/fixes.ts";
 import { idOf } from "../refs/refs.ts";
 import { snapshot, specs } from "../state/lock.ts";
 
@@ -1434,13 +1434,15 @@ function fakeHerdr(dir: string, calls: string): NodeJS.ProcessEnv {
 
 /**
  * The statuses gg reported to herdr, in the order it reported them, from the herdr cli calls
- * in `calls`: herdr shows an agent that reports idle after working as done.
+ * in `calls`: herdr shows an agent that reports idle after working as done, and one that
+ * reports blocked as needing input.
  */
 function herdrStatuses(calls: string): string[] {
   const lines = existsSync(calls) ? readFileSync(calls, "utf8").split("\n").filter((line) => line !== "") : [];
   return lines.map((line) => {
     const report = /^pane report-agent gg-evals --source gg --agent gg --state (\S+) --seq \d+$/.exec(line);
-    return report?.[1] === "idle" ? "done" : (report?.[1] ?? line);
+    const state = report?.[1];
+    return state === "idle" ? "done" : state === "blocked" ? "needs input" : (state ?? line);
   });
 }
 
@@ -1456,6 +1458,27 @@ async function notifiesHerdr(bin: string, args: string[]): Promise<void> {
   const told = herdrStatuses(calls);
   if (JSON.stringify(told) !== JSON.stringify(["working", "done"])) {
     throw new Error(`gg ${args.join(" ")} told herdr ${JSON.stringify(told)}, not that it was working, then done`);
+  }
+}
+
+/**
+ * Runs `gg plan` on GREET, which needs no fix, and checks it told herdr it was working, then
+ * done; then `gg plan --fix` on GREET_OVERLAP, accepting every fix, and checks it told herdr
+ * it was working, that it needed input while it asked to accept each fix it showed, working
+ * again once answered, and done once it exited. spec: cli-plan-plan-2.14
+ */
+async function planNotifiesHerdr(bin: string): Promise<void> {
+  await notifiesHerdr(bin, ["plan"]);
+  const dir = await planApp(GREET_OVERLAP);
+  const herdrDir = mkdtempSync(join(tmpdir(), "gg-evals-herdr-"));
+  const calls = join(herdrDir, "calls");
+  // Whatever plan's exit code, herdr is told it is done once it exits.
+  const { stdout } = await run(bin, ["plan", "--fix"], dir, ACCEPT, fakeHerdr(herdrDir, calls));
+  const asked = stdout.split("Accept? (y/n/a) ").length - 1;
+  const told = herdrStatuses(calls);
+  const expected = ["working", ...Array.from({ length: asked }, () => ["needs input", "working"]).flat(), "done"];
+  if (JSON.stringify(told) !== JSON.stringify(expected)) {
+    throw new Error(`gg plan --fix asked to accept ${asked} fixes and told herdr ${JSON.stringify(told)}, not that it was working, needed input while it asked to accept each fix, then was done`);
   }
 }
 
@@ -1498,14 +1521,14 @@ interface InTerminal {
 }
 
 /**
- * Runs `command`, a shell command line, from the root shell of a stubbed herdr-app terminal
- * in `cwd`: its stdin, stdout and stderr are the terminal's, unless it redirects them, and
- * the keys pressed go to the terminal.
+ * Runs `command`, a shell command line, from the root shell of a terminal of its own in
+ * `cwd`, by default a stubbed herdr-app terminal: its stdin, stdout and stderr are the
+ * terminal's, unless it redirects them, and the keys pressed go to the terminal.
  */
-function inTerminal(command: string, cwd: string): InTerminal {
+function inTerminal(command: string, cwd: string, herdrApp = true): InTerminal {
   const log = join(mkdtempSync(join(tmpdir(), "gg-evals-hc-")), "terminal");
   const argv = process.platform === "darwin" ? ["-q", "-F", log, "sh", "-c", command] : ["-q", "-e", "-c", command, log];
-  const env = { ...outsideHerdr(), HC_TERMINAL_ID: "stub" };
+  const env = { ...outsideHerdr(), HC_TERMINAL_ID: herdrApp ? "stub" : "" };
   // script needs its stdin to be a pipe or a tty: the keys pressed reach it through cat, as
   // the pipe a spawned process is given can be a socket, which script refuses.
   const line = `cat | exec ${["script", ...argv].map(quoted).join(" ")}`;
@@ -1566,36 +1589,86 @@ async function reportsToHerdrApp(bin: string): Promise<void> {
   }
 }
 
-/** What gg asks for once it is done in a herdr-app terminal it runs in interactively. */
+/**
+ * Runs `gg apply` on GREET_OVERLAP, an added spec the stubbed plan suggests a fix for, from
+ * the root shell of a stubbed herdr-app terminal, and checks the terminal shows status app gg,
+ * state blocked while gg asks to accept the fix; then accepts it, presses a key if gg then
+ * waits for one, and checks gg exits with apply's exit code, 0, the terminal showing it done.
+ * spec: herdr-integration-herdr-integration-1.6
+ */
+async function blockedInHerdrApp(bin: string): Promise<void> {
+  const dir = await planApp(GREET_OVERLAP);
+  const terminal = inTerminal(`${quoted(bin)} apply; echo "gg exited $?"`, dir);
+  try {
+    const asking = () => terminal.written().includes(PROMPT.trim());
+    await waitFor(() => asking() || EXITED.test(terminal.written()), `gg apply did not ask to accept a fix: ${JSON.stringify(terminal.written())}`);
+    if (!asking()) {
+      throw new Error(`gg apply exited without asking to accept a fix: ${JSON.stringify(terminal.written())}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const blocked = terminal.status();
+    if (blocked.app !== "gg" || blocked.state !== "blocked") {
+      throw new Error(`while gg apply asks to accept a fix, the stubbed herdr-app terminal showed ${JSON.stringify(blocked)}, not app gg blocked`);
+    }
+    terminal.press("y\n");
+    await waitFor(() => terminal.written().includes(PRESS_ANY_KEY) || EXITED.test(terminal.written()), `gg apply did not finish once the fix was accepted: ${JSON.stringify(terminal.written())}`);
+    if (!EXITED.test(terminal.written())) {
+      terminal.press("x");
+      await waitFor(() => EXITED.test(terminal.written()), "gg apply did not exit once a key was pressed");
+    }
+    const code = EXITED.exec(terminal.written())?.[1];
+    const done = terminal.status();
+    if (code !== "0" || done.app !== "gg" || done.state !== "done") {
+      throw new Error(`gg apply exited with ${code}, the stubbed herdr-app terminal showing ${JSON.stringify(done)}, not 0 with app gg done`);
+    }
+  } finally {
+    terminal.kill();
+  }
+}
+
+/** What `gg apply` asks for once it is done, when it runs interactively. */
 const PRESS_ANY_KEY = "press any key to continue";
 
 /**
- * Runs `gg plan` on GREET interactively from the root shell of a stubbed herdr-app terminal,
- * and checks the terminal shows status app gg, state done once plan has finished, while gg
- * waits for a key. Then, `presses`, presses a key and checks gg exits with plan's exit code,
- * 0, and the shell is back in the foreground.
+ * The hello world app, planned until it is clean, so that `gg apply` only generates and asks
+ * no key of the user but the one it waits for once it is done.
  */
-async function waitsForKey(bin: string, presses: boolean): Promise<void> {
-  const dir = await planApp(GREET);
-  const terminal = inTerminal(`${quoted(bin)} plan; echo "gg exited $?"`, dir);
+async function plannedHelloWorld(bin: string): Promise<string> {
+  const dir = await helloWorldApp(bin);
+  await planUntilClean(bin, dir);
+  return dir;
+}
+
+/**
+ * Runs `gg apply` on the planned hello world app interactively, from the root shell of a
+ * terminal of its own, and checks that, once apply has finished, gg prints `press any key to
+ * continue` and waits for a key. Then, `presses`, presses a key and checks gg exits with
+ * apply's exit code, 0, and the shell is back in the foreground.
+ * spec: cli-apply-apply-2.13, cli-apply-apply-2.14
+ */
+async function applyWaitsForKey(bin: string, presses: boolean): Promise<void> {
+  const dir = await plannedHelloWorld(bin);
+  const terminal = inTerminal(`${quoted(bin)} apply; echo "gg exited $?"`, dir, false);
   try {
-    await waitFor(() => terminal.written().includes(PRESS_ANY_KEY) || EXITED.test(terminal.written()), `gg plan did not ask to press a key: ${JSON.stringify(terminal.written())}`);
+    await waitFor(() => terminal.written().includes(PRESS_ANY_KEY) || EXITED.test(terminal.written()), `gg apply did not ask to press a key: ${JSON.stringify(terminal.written())}`);
     if (!terminal.written().includes(PRESS_ANY_KEY)) {
-      throw new Error(`gg plan exited without asking to press a key: ${JSON.stringify(terminal.written())}`);
+      throw new Error(`gg apply exited without asking to press a key: ${JSON.stringify(terminal.written())}`);
+    }
+    if (!/Generate: success\./.test(terminal.written())) {
+      throw new Error(`gg apply asked to press a key before it had finished: ${JSON.stringify(terminal.written())}`);
     }
     await new Promise((resolve) => setTimeout(resolve, 500));
-    const status = terminal.status();
-    if (status.app !== "gg" || status.state !== "done" || EXITED.test(terminal.written())) {
-      throw new Error(`while gg waits for a key, the stubbed herdr-app terminal showed ${JSON.stringify(status)}, not app gg done, or gg did not wait`);
+    if (EXITED.test(terminal.written())) {
+      throw new Error("gg apply exited without waiting for a key");
     }
     if (!presses) {
       return;
     }
     terminal.press("x");
-    await waitFor(() => EXITED.test(terminal.written()), "gg did not exit once a key was pressed");
+    await waitFor(() => EXITED.test(terminal.written()), "gg apply did not exit once a key was pressed");
     const code = EXITED.exec(terminal.written())?.[1];
     if (code !== "0") {
-      throw new Error(`gg exited with ${code}, not with plan's exit code 0`);
+      throw new Error(`gg exited with ${code}, not with apply's exit code 0`);
     }
   } finally {
     terminal.kill();
@@ -1603,21 +1676,22 @@ async function waitsForKey(bin: string, presses: boolean): Promise<void> {
 }
 
 /**
- * Runs `gg plan` on GREET in a stubbed herdr-app terminal with its stdout piped, and checks
- * gg exits with plan's exit code, 0, without waiting for a key.
+ * Runs `gg apply` on the planned hello world app in a terminal of its own with its stdout
+ * piped, and checks gg exits with apply's exit code, 0, without waiting for a key.
+ * spec: cli-apply-apply-2.15
  */
-async function neverWaitsPiped(bin: string): Promise<void> {
-  const dir = await planApp(GREET);
-  const terminal = inTerminal(`{ ${quoted(bin)} plan; echo "gg exited $?" >&2; } | cat >/dev/null`, dir);
+async function applyNeverWaitsPiped(bin: string): Promise<void> {
+  const dir = await plannedHelloWorld(bin);
+  const output = join(mkdtempSync(join(tmpdir(), "gg-evals-piped-")), "stdout");
+  const terminal = inTerminal(`{ ${quoted(bin)} apply; echo "gg exited $?" >&2; } | cat >${quoted(output)}`, dir, false);
   try {
-    await waitFor(() => EXITED.test(terminal.written()), `gg plan with its stdout piped did not exit without a key: ${JSON.stringify(terminal.written())}`);
+    await waitFor(() => EXITED.test(terminal.written()), `gg apply with its stdout piped did not exit without a key: ${JSON.stringify(terminal.written())}`);
     const code = EXITED.exec(terminal.written())?.[1];
     if (code !== "0" || terminal.written().includes(PRESS_ANY_KEY)) {
-      throw new Error(`gg plan with its stdout piped exited with ${code}, or asked for a key: ${JSON.stringify(terminal.written())}`);
+      throw new Error(`gg apply with its stdout piped exited with ${code}, or asked for a key: ${JSON.stringify(terminal.written())}`);
     }
-    const status = terminal.status();
-    if (status.app !== "gg" || status.state !== "done") {
-      throw new Error(`the stubbed herdr-app terminal showed ${JSON.stringify(status)}, not app gg done: gg plan did not run`);
+    if (!readFileSync(output, "utf8").includes("Generate: success.")) {
+      throw new Error(`gg apply with its stdout piped did not generate: ${JSON.stringify(readFileSync(output, "utf8"))}`);
     }
   } finally {
     terminal.kill();
@@ -1788,6 +1862,24 @@ export const EVALS: Eval[] = [
     stubbed: true,
   },
   {
+    id: "cli-apply-apply-2.13",
+    description: "runs `gg apply` interactively and, once apply has finished, gg prints `press any key to continue` and waits for a key",
+    run: modelled((bin) => applyWaitsForKey(bin, false)),
+    stubbed: true,
+  },
+  {
+    id: "cli-apply-apply-2.14",
+    description: "presses a key and gg exits with apply's exit code, the shell is back in the foreground",
+    run: modelled((bin) => applyWaitsForKey(bin, true)),
+    stubbed: true,
+  },
+  {
+    id: "cli-apply-apply-2.15",
+    description: "runs `gg apply` with stdout piped and gg exits with its exit code without waiting for a key",
+    run: modelled(applyNeverWaitsPiped),
+    stubbed: true,
+  },
+  {
     id: "cli-auth-auth-2.1",
     description: "auths in succesfully against a mocked oauth backend",
     run: authenticated,
@@ -1825,20 +1917,8 @@ export const EVALS: Eval[] = [
   },
   {
     id: "herdr-integration-herdr-integration-2.3",
-    description: "runs gg plan interactively from the root shell of a stubbed herdr-app terminal and the stub still shows status app `gg`, state `done` once plan has finished, while gg waits for a key",
-    run: modelled((bin) => waitsForKey(bin, false)),
-    stubbed: true,
-  },
-  {
-    id: "herdr-integration-herdr-integration-2.4",
-    description: "presses a key and gg exits with plan's exit code, the shell is back in the foreground",
-    run: modelled((bin) => waitsForKey(bin, true)),
-    stubbed: true,
-  },
-  {
-    id: "herdr-integration-herdr-integration-2.5",
-    description: "runs gg plan in a stubbed herdr-app terminal with stdout piped and gg exits with its exit code without waiting for a key",
-    run: modelled(neverWaitsPiped),
+    description: "runs gg apply with an added spec that needs a fix in a stubbed herdr-app terminal and the stub shows state `blocked` while gg asks to accept the fix",
+    run: modelled(blockedInHerdrApp),
     stubbed: true,
   },
   {
@@ -1857,7 +1937,7 @@ export const EVALS: Eval[] = [
   { id: "cli-plan-plan-2.11", description: "plan output matches `./output.tpl`", run: modelled(planOutputMatches), stubbed: true },
   { id: "cli-plan-plan-2.12", description: "plan output outputs everything with --verbose", run: modelled(plannedVerbose), stubbed: true },
   { id: "cli-plan-plan-2.13", description: "only provides auto suggestions when --fix flag is provided", run: modelled(suggestsOnlyWithFix), stubbed: true },
-  { id: "cli-plan-plan-2.14", description: "notifies herdr when working and when done", run: modelled((bin) => notifiesHerdr(bin, ["plan"])), stubbed: true },
+  { id: "cli-plan-plan-2.14", description: "notifies herdr when working and when done or needs input", run: modelled(planNotifiesHerdr), stubbed: true },
   {
     id: "cli-plan-plan-2.15",
     description: "rejecting a change makes plan exit non-zero and leaves that item listed by `gg state ls`",

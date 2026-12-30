@@ -4,7 +4,10 @@
 // which herdr injects into every process of its panes, along with `HERDR_ENV=1`. herdr
 // shows an agent that went idle after working as done. In a herdr-app terminal, which
 // herdr sets `HC_TERMINAL_ID` in, gg reports its status as an OSC 7501 report, the program
-// status protocol, written to its terminal, the tty, never to stdout or stderr.
+// status protocol, written to its terminal, the tty, never to stdout or stderr. While gg
+// waits for the user, such as for an answer to a fix plan suggests, it needs input, which
+// herdr and herdr-app show as blocked.
+// spec: herdr-integration-herdr-integration-1.1, herdr-integration-herdr-integration-1.2, herdr-integration-herdr-integration-1.3, herdr-integration-herdr-integration-1.5
 
 import { spawnSync } from "node:child_process";
 import { closeSync, openSync, writeSync } from "node:fs";
@@ -24,15 +27,15 @@ export const AGENT = "gg";
 /** How long a report may take before gg gives up on it: herdr never slows gg down. */
 const TIMEOUT_MS = 2000;
 
-/** What gg's agent is doing: working, or done. */
-export type Status = "working" | "done";
+/** What gg's agent is doing: working, waiting for the user, or done. */
+export type Status = "working" | "needs input" | "done";
 
 /** Reports `status` to herdr. */
 export type Notify = (status: Status) => void;
 
-/** The state herdr is told for `status`: done is idle after working, which herdr shows as done. */
-export function state(status: Status): "working" | "idle" {
-  return status === "working" ? "working" : "idle";
+/** The state herdr is told for `status`: done is idle after working, which herdr shows as done, and needs input is blocked. */
+export function state(status: Status): "working" | "blocked" | "idle" {
+  return status === "working" ? "working" : status === "needs input" ? "blocked" : "idle";
 }
 
 /** The arguments of the herdr cli that report `status` of gg in `pane`, as report number `seq`. */
@@ -40,9 +43,14 @@ export function reportArgs(pane: string, status: Status, seq: number): string[] 
   return ["pane", "report-agent", pane, "--source", AGENT, "--agent", AGENT, "--state", state(status), "--seq", String(seq)];
 }
 
+/** The OSC 7501 state of `status`: herdr-app shows a program that needs input as blocked. */
+function appState(status: Status): "working" | "blocked" | "done" {
+  return status === "needs input" ? "blocked" : status;
+}
+
 /** The OSC 7501 report of `status` of gg, the app: `ESC ] 7501 ; state=<state>:app=gg ESC \\`. */
 export function osc(status: Status): string {
-  return `\x1b]7501;state=${status}:app=${AGENT}\x1b\\`;
+  return `\x1b]7501;state=${appState(status)}:app=${AGENT}\x1b\\`;
 }
 
 /**
@@ -96,7 +104,7 @@ export function herdr(env: Record<string, string | undefined>, now: () => number
   return (status) => reporters.forEach((notify) => notify(status));
 }
 
-/** Runs `work`, reporting to herdr that gg is working while it runs and done once it has. */
+/** Runs `work`, reporting to herdr that gg is working while it runs and done once it has. spec: herdr-integration-herdr-integration-1.4 */
 export async function working<T>(notify: Notify, work: () => Promise<T>): Promise<T> {
   notify("working");
   try {
@@ -104,54 +112,4 @@ export async function working<T>(notify: Notify, work: () => Promise<T>): Promis
   } finally {
     notify("done");
   }
-}
-
-/** What gg asks for, on stderr, before it exits in a herdr-app terminal it runs in interactively. */
-export const PRESS_ANY_KEY = "press any key to continue";
-
-/** The terminal gg runs in: whether it runs interactively, its stdin and stdout a tty, and its keys. */
-export interface Terminal {
-  /** True when stdin and stdout are a tty. */
-  interactive: boolean;
-  /** Has the tty pass on each key as it is pressed, ctrl+c among them, or as it did before. */
-  raw(on: boolean): void;
-  /** Resolves once a key is pressed. */
-  key(): Promise<void>;
-}
-
-/** The terminal of gg's process. */
-export function processTerminal(stdin: NodeJS.ReadStream = process.stdin, stdout: { isTTY?: boolean } = process.stdout): Terminal {
-  return {
-    interactive: stdin.isTTY === true && stdout.isTTY === true,
-    raw: (on) => stdin.setRawMode?.(on),
-    key: () =>
-      new Promise((resolve) => {
-        stdin.once("data", () => {
-          stdin.pause();
-          resolve();
-        });
-        stdin.resume();
-      }),
-  };
-}
-
-/**
- * Once apply, generate or plan has reported done, in a herdr-app terminal, as the environment
- * `env` says, run interactively, asks on stderr to press any key, and waits for one, ctrl+c
- * counting as a key, then ends the prompt's line, so that herdr-app shows gg's status as done
- * until the user has seen it. Outside a herdr-app terminal, or not run interactively, it never
- * waits. spec: herdr-integration-herdr-integration-1.6, herdr-integration-herdr-integration-1.7, herdr-integration-herdr-integration-1.8
- */
-export async function holdOpen(env: Record<string, string | undefined>, terminal: Terminal, err: (text: string) => void): Promise<void> {
-  if (!env[TERMINAL_ENV] || !terminal.interactive) {
-    return;
-  }
-  err(PRESS_ANY_KEY);
-  terminal.raw(true);
-  try {
-    await terminal.key();
-  } finally {
-    terminal.raw(false);
-  }
-  err("\n");
 }

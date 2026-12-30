@@ -15,7 +15,8 @@ import { auth, Lines } from "../auth/auth";
 import { EXIT_FAILURE } from "./exit";
 import { findConfig, outsideProject, readConfig, type Thinking } from "../config/config";
 import { generate, PROGRESS_SECONDS } from "../generate/generate";
-import { herdr, holdOpen, processTerminal, working } from "../herdr/herdr";
+import { pause, processTerminal } from "../apply/pause";
+import { herdr, working } from "../herdr/herdr";
 import { planOutput, preventWrites } from "../hook/hook";
 import * as lock from "../state/lock";
 import type { Write } from "../agent/log";
@@ -148,7 +149,9 @@ const SPEC_PATH = {
 
 /**
  * gg's command line. `gg apply`, `gg generate` and `gg plan` tell herdr, when gg runs in
- * it, that gg is working as they run and done once they have. `agent` is what `gg apply`, `gg generate` and `gg plan` run their skills with,
+ * it, that gg is working as they run and done once they have, and `gg apply` and `gg plan` that
+ * it needs input while it waits for an answer to a fix. `gg apply`, run interactively, waits for a key
+ * once it is done. `agent` is what `gg apply`, `gg generate` and `gg plan` run their skills with,
  * `run` what `gg test` runs the project's suites with.
  */
 export function cli(agent: Agent, run: Run) {
@@ -177,6 +180,7 @@ export function cli(agent: Agent, run: Run) {
               return;
             }
             const keys = new Keys(stdin.stream());
+            const notify = herdr(process.env);
             const options = {
               force: flags.force ?? false,
               verbose: flags.verbose ?? false,
@@ -184,10 +188,12 @@ export function cli(agent: Agent, run: Run) {
               ...configured,
               agentDir: config(AGENT_DIR_ENV),
               progressSeconds: progressSeconds(config(PROGRESS_ENV)),
+              notify,
             };
-            const code = await working(herdr(process.env), () => apply(agent, process.cwd(), options, keys, stdout.write, stderr.write));
+            const code = await working(notify, () => apply(agent, process.cwd(), options, keys, stdout.write, stderr.write));
             await keys.close();
-            await holdOpen(process.env, processTerminal(), stderr.write);
+            // spec: cli-apply-apply-1.17, cli-apply-apply-1.18, cli-apply-apply-1.19
+            await pause(processTerminal(), stderr.write);
             exitCode(code);
           }),
     )
@@ -234,9 +240,7 @@ export function cli(agent: Agent, run: Run) {
               agentDir: config(AGENT_DIR_ENV),
               progressSeconds: progressSeconds(config(PROGRESS_ENV)),
             };
-            const code = await working(herdr(process.env), () => generate(agent, process.cwd(), options, stdout.write, stderr.write));
-            await holdOpen(process.env, processTerminal(), stderr.write);
-            exitCode(code);
+            exitCode(await working(herdr(process.env), () => generate(agent, process.cwd(), options, stdout.write, stderr.write)));
           }),
     )
     .command(
@@ -266,15 +270,16 @@ export function cli(agent: Agent, run: Run) {
               return;
             }
             const keys = new Keys(stdin.stream());
+            const notify = herdr(process.env);
             const options = {
               fix: flags.fix ?? false,
               verbose: flags.verbose ?? false,
               ...configured,
               agentDir: config(AGENT_DIR_ENV),
+              notify,
             };
-            const code = await working(herdr(process.env), () => planSpecs(agent, process.cwd(), options, keys, stdout.write, stderr.write));
+            const code = await working(notify, () => planSpecs(agent, process.cwd(), options, keys, stdout.write, stderr.write));
             await keys.close();
-            await holdOpen(process.env, processTerminal(), stderr.write);
             exitCode(code);
           }),
     )

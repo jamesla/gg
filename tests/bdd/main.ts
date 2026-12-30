@@ -565,12 +565,16 @@ function herdrStatuses(w: World): string[] {
     const [, state = "", number = "0"] = report;
     assert.ok(Number(number) > seq, `gg numbered a report ${number} after ${seq}`);
     seq = Number(number);
-    return state === "idle" ? "done" : state;
+    return state === "idle" ? "done" : state === "blocked" ? "needs input" : state;
   });
 }
 
 Then("herdr was told gg is {string}, then {string}", function (this: World, first: string, then: string) {
   assert.deepEqual(herdrStatuses(this), [first, then]);
+});
+
+Then("herdr was told gg is, in turn:", function (this: World, table: DataTable) {
+  assert.deepEqual(herdrStatuses(this), table.raw().map(([status]) => status));
 });
 
 // herdr-app, whose terminals show the status a program reports with OSC 7501, the program
@@ -637,6 +641,10 @@ function terminalReports(w: World): string[] {
 
 Then("gg reported to its terminal {string}, then {string}", function (this: World, first: string, then: string) {
   assert.deepEqual(terminalReports(this), [first, then]);
+});
+
+Then("gg reported to its terminal, in turn:", function (this: World, table: DataTable) {
+  assert.deepEqual(terminalReports(this), table.raw().map(([report]) => report));
 });
 
 Then("gg reported nothing to its terminal", function (this: World) {
