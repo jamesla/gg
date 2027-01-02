@@ -42,6 +42,7 @@ evals  failed  <n>     <n>
 
   # evals
   - cli-test-test-2.1 <eval description>
+    why: <reason>
 
 Warning: stubbed, may not be representative of the real endpoint.
 

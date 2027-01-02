@@ -1,290 +1,169 @@
 {
-  "skill_name": "gg",
   "evals": [
     {
       "id": 1,
       "spec": "cli-apply-apply-2.1",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-apply-apply-2.1`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+      "prompt": "Show that gg can scaffold a new app, add a feature and apply it. Setup, never touching a real model: `R=$PWD; T=$(mktemp -d); cd $T; git init -q; export HOME=$T/home`, start the stub model with `bun $R/tests/bdd/support/stub-model.ts $T/agent passed > $T/stub.env &`, `until [ -s $T/stub.env ]; do sleep 0.2; done; . $T/stub.env`. Run `gg init`, `gg scaffold feature greet`, write `specs/greet/greet.md` as `printf '# greet\\n\\ngreets the user\\n\\n## 1. requirements\\n- 1.1 says hello\\n\\n## 2. evals\\n- 2.1 says hello when asked\\n' > specs/greet/greet.md`, and `gg plan`. Then kill the stub and restart it the same way but writing `$T/stub2.env`, wait for it and source it, replying 'Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations.' and run `echo | gg apply; echo exit=$?`. Pass if gg apply exits 0, its last line starts `Generate: success.` and `gg state ls --all | sed -n '/^APPLIED/,/^$/p'` lists the greet items. Run every step in one bash invocation, as shell variables like $T do not persist between calls. # stubbed"
     },
     {
       "id": 2,
       "spec": "cli-apply-apply-2.2",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-apply-apply-2.2`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+      "prompt": "Show that `gg apply` output matches `specs/cli/apply/output.tpl` on success and `specs/cli/apply/failure-output.tpl` on failure. Setup, never touching a real model: `R=$PWD; T=$(mktemp -d); cd $T; git init -q; export HOME=$T/home; gg init`, start the stub model with `bun $R/tests/bdd/support/stub-model.ts $T/agent passed > $T/stub.env &`, `until [ -s $T/stub.env ]; do sleep 0.2; done; . $T/stub.env`, run `gg plan`. Restart the stub (kill it, same command but writing `$T/stub2.env`, wait for it and source it) replying 'Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations.' and run `echo | gg apply`; then, after appending a new requirement, numbered one past the last item under `## 1. requirements` in `specs/board/board.md`, and running `gg plan` with the 'passed' stub, restart it replying 'Generate: failure. 1 specs generated, 1 files changed, 0 scenarios passed, 1 failed, 3 iterations.' and run `echo | gg apply` again. Pass if every line of each output has the shape of a line of its template and the last summary line matches. Setup output needn't be shown; read the output and exit code of each command the pass condition checks in full (`cmd > out 2>&1; echo exit=$?`). Run every step in one bash invocation, as shell variables like $T do not persist between calls. # stubbed"
     },
     {
       "id": 3,
       "spec": "cli-apply-apply-2.3",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-apply-apply-2.3`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+      "prompt": "Show that after adding a feature, gg apply has the README describe it. Setup, never touching a real model: `R=$PWD; T=$(mktemp -d); cd $T; git init -q; export HOME=$T/home; gg init`, start the stub model with `bun $R/tests/bdd/support/stub-model.ts $T/agent passed > $T/stub.env &`, `until [ -s $T/stub.env ]; do sleep 0.2; done; . $T/stub.env`, `gg scaffold feature greet`, give it one requirement, run `gg plan`. Kill the stub and restart it with a fresh log, `bun $R/tests/bdd/support/stub-model.ts $T/apply 'Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations.' > $T/stub2.env &`, `until [ -s $T/stub2.env ]; do sleep 0.2; done; . $T/stub2.env`, then run `echo | gg apply`. Read only `$T/apply/requests.log`, which holds gg apply's requests alone. The stub writes no code, so pass if the instructions gg apply gave its agent require the README to describe the system and its features. Run every step in one bash invocation, as shell variables like $T do not persist between calls."
     },
     {
       "id": 4,
       "spec": "cli-apply-apply-2.4",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-apply-apply-2.4`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+      "prompt": "Show that the app gg apply generates is held to 100% unit test coverage. Setup, never touching a real model: `R=$PWD; T=$(mktemp -d); cd $T; git init -q; export HOME=$T/home; gg init`, start the stub model with `bun $R/tests/bdd/support/stub-model.ts $T/agent passed > $T/stub.env &`, `until [ -s $T/stub.env ]; do sleep 0.2; done; . $T/stub.env`, `gg plan`. Kill the stub and restart it with a fresh log, `bun $R/tests/bdd/support/stub-model.ts $T/apply 'Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations.' > $T/stub2.env &`, `until [ -s $T/stub2.env ]; do sleep 0.2; done; . $T/stub2.env`, then run `echo | gg apply`. Read only `$T/apply/requests.log`, which holds gg apply's requests alone. Run `grep -c '100% unit test coverage' $T/apply/requests.log`. Pass if gg apply exits 0 and the count is above 0, showing it told its agent to reach 100% unit test coverage. Run every step in one bash invocation, as shell variables like $T do not persist between calls."
     },
     {
       "id": 5,
       "spec": "cli-apply-apply-2.5",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-apply-apply-2.5`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+      "prompt": "Show that the app gg apply generates reads its config from environment variables. Setup, never touching a real model: `R=$PWD; T=$(mktemp -d); cd $T; git init -q; export HOME=$T/home; gg init`, start the stub model with `bun $R/tests/bdd/support/stub-model.ts $T/agent passed > $T/stub.env &`, `until [ -s $T/stub.env ]; do sleep 0.2; done; . $T/stub.env`, `gg plan`. Kill the stub and restart it with a fresh log, `bun $R/tests/bdd/support/stub-model.ts $T/apply 'Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations.' > $T/stub2.env &`, `until [ -s $T/stub2.env ]; do sleep 0.2; done; . $T/stub2.env`, then run `echo | gg apply`. Read only `$T/apply/requests.log`, which holds gg apply's requests alone. Pass if gg apply told its agent to follow twelve-factor principles, so config comes from environment variables. Run every step in one bash invocation, as shell variables like $T do not persist between calls."
     },
     {
       "id": 6,
       "spec": "cli-apply-apply-2.6",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-apply-apply-2.6`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+      "prompt": "Show that `gg apply` exits non-zero when the agent stops without a summary. Setup, never touching a real model: `R=$PWD; T=$(mktemp -d); cd $T; git init -q; export HOME=$T/home; gg init`, start the stub model with `bun $R/tests/bdd/support/stub-model.ts $T/agent passed > $T/stub.env &`, `until [ -s $T/stub.env ]; do sleep 0.2; done; . $T/stub.env`, `gg plan`. The stub answers every agent turn with just 'passed', never a `Generate:` summary. Run `echo | gg apply; echo exit=$?`. Pass if the exit code is not 0 and gg does not report success. Run every step in one bash invocation, as shell variables like $T do not persist between calls."
     },
     {
       "id": 7,
       "spec": "cli-apply-apply-2.7",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-apply-apply-2.7`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+      "prompt": "Show that after a standalone `gg plan` then `gg apply`, `gg state ls` lists nothing. Setup, never touching a real model: `R=$PWD; T=$(mktemp -d); cd $T; git init -q; export HOME=$T/home; gg init`, start the stub model with `bun $R/tests/bdd/support/stub-model.ts $T/agent passed > $T/stub.env &`, `until [ -s $T/stub.env ]; do sleep 0.2; done; . $T/stub.env`, and run `gg plan`. Kill the stub and restart it the same way but writing `$T/stub2.env`, wait for it and source it, replying 'Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations.', then run `echo | gg apply` and `gg state ls`. Pass if apply succeeds and `gg state ls` lists no item, only its `0 modified, 0 added, 0 planned, 0 removed` summary. Run every step in one bash invocation, as shell variables like $T do not persist between calls. # stubbed"
     },
     {
       "id": 8,
       "spec": "cli-apply-apply-2.8",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-apply-apply-2.8`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+      "prompt": "Show that after `gg apply`, every planned spec has bdds. Setup, never touching a real model: `R=$PWD; T=$(mktemp -d); cd $T; git init -q; export HOME=$T/home; gg init`, start the stub model with `bun $R/tests/bdd/support/stub-model.ts $T/agent passed > $T/stub.env &`, `until [ -s $T/stub.env ]; do sleep 0.2; done; . $T/stub.env`, `gg plan`. Kill the stub and restart it the same way but writing `$T/stub2.env`, wait for it and source it, replying 'Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations.', then `echo | gg apply`. The stub writes no files, so run `grep -c 'board-board-1.1' $T/agent/requests.log` and `grep -ci 'bdd' $T/agent/requests.log`. Pass if gg apply exits 0 and both counts are above 0, showing gg asked its agent to write bdds for the planned items by id. Run every step in one bash invocation, as shell variables like $T do not persist between calls."
     },
     {
       "id": 9,
       "spec": "cli-apply-apply-2.9",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-apply-apply-2.9`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+      "prompt": "Show that after `gg apply`, every planned eval item has an eval. Setup, never touching a real model: `R=$PWD; T=$(mktemp -d); cd $T; git init -q; export HOME=$T/home; gg init`, start the stub model with `bun $R/tests/bdd/support/stub-model.ts $T/agent passed > $T/stub.env &`, `until [ -s $T/stub.env ]; do sleep 0.2; done; . $T/stub.env`, `gg plan`, then list the planned eval items with `gg state ls | grep -E '\\s2\\.[0-9]+\\s'` and note their ids (`board-board-2.1` for specs/board/board.md 2.1). Kill the stub and restart it with a fresh log, `bun $R/tests/bdd/support/stub-model.ts $T/apply 'Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations.' > $T/stub2.env &`, `until [ -s $T/stub2.env ]; do sleep 0.2; done; . $T/stub2.env`, then `echo | gg apply`. The stub writes no files, so for each noted id run `grep -c '<id>' $T/apply/requests.log` and `grep -ci 'eval' $T/apply/requests.log`. Pass if gg apply exits 0 and every count is above 0, showing gg asked its agent to write an eval for each planned eval item. Run every step in one bash invocation, as shell variables like $T do not persist between calls."
     },
     {
       "id": 10,
-      "spec": "cli-apply-apply-2.10",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-apply-apply-2.10`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+      "spec": "cli-auth-auth-2.1",
+      "prompt": "Show that `gg auth` authenticates against a mocked oauth backend. Setup, never touching the real one: `R=$PWD; T=$(mktemp -d); cd $T; git init -q; export HOME=$T/home; gg init`, start the stub with `bun $R/tests/bdd/support/stub-oauth.ts > $T/oauth.env &`, `until [ -s $T/oauth.env ]; do sleep 0.2; done; . $T/oauth.env`. Run `gg auth`; when it prints an authorize URL and asks for the code, paste `stub-code#<the state parameter of that URL>`. Pass if gg auth exits 0, reports success, and the stub's access token `stub-access-token-5f3a` is stored under `$HOME` in a file only the user can read, and not printed. Run every step in one bash invocation, as shell variables like $T do not persist between calls. # stubbed"
     },
     {
       "id": 11,
-      "spec": "cli-apply-apply-2.11",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-apply-apply-2.11`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+      "spec": "cli-init-init-2.1",
+      "prompt": "Show that `gg init` creates `./specs/specs.md`. Run `R=$PWD; T=$(mktemp -d); cd $T; git init -q; export HOME=$T/home; gg init` (no model is involved). Pass if gg init exits 0 and `$T/specs/specs.md` exists with the content of `$R/specs/cli/init/specs.md.tpl`. Run every step in one bash invocation, as shell variables like $T do not persist between calls."
     },
     {
       "id": 12,
-      "spec": "cli-apply-apply-2.12",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-apply-apply-2.12`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+      "spec": "cli-init-init-2.2",
+      "prompt": "Show that `gg init` creates `.gg.yaml`. Run `T=$(mktemp -d); cd $T; git init -q; export HOME=$T/home; gg init` (no model is involved). Pass if gg init exits 0 and `$T/.gg.yaml` exists, with comments on getting started and each option under a one line comment. Run every step in one bash invocation, as shell variables like $T do not persist between calls."
     },
     {
       "id": 13,
-      "spec": "cli-apply-apply-2.13",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-apply-apply-2.13`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+      "spec": "cli-init-init-2.3",
+      "prompt": "Show that `gg init` creates `CLAUDE.md`. Run `R=$PWD; T=$(mktemp -d); cd $T; git init -q; export HOME=$T/home; gg init` (no model is involved). Pass if gg init exits 0 and `$T/CLAUDE.md` exists with the content of `$R/specs/cli/init/CLAUDE.md.tpl`. Run every step in one bash invocation, as shell variables like $T do not persist between calls."
     },
     {
       "id": 14,
-      "spec": "cli-apply-apply-2.14",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-apply-apply-2.14`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+      "spec": "cli-plan-plan-2.1",
+      "prompt": "Show that `gg plan` shows an error when a spec file doesn't match the format. Setup, never touching a real model: `R=$PWD; T=$(mktemp -d); cd $T; git init -q; export HOME=$T/home; gg init`, start the stub model with `bun $R/tests/bdd/support/stub-model.ts $T/agent passed > $T/stub.env &`, `until [ -s $T/stub.env ]; do sleep 0.2; done; . $T/stub.env`. Write `specs/broken/broken.md` with a title and an unnumbered `- does a thing` line but no `## 1. requirements` heading, then run `gg plan; echo exit=$?`. Pass if gg plan exits non-zero and its error names `specs/broken/broken.md`. Run every step in one bash invocation, as shell variables like $T do not persist between calls."
     },
     {
       "id": 15,
-      "spec": "cli-apply-apply-2.15",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-apply-apply-2.15`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+      "spec": "cli-plan-plan-2.2",
+      "prompt": "Show that `gg plan` shows an error when a spec file contains misnumbered items. Setup, never touching a real model: `R=$PWD; T=$(mktemp -d); cd $T; git init -q; export HOME=$T/home; gg init`, start the stub model with `bun $R/tests/bdd/support/stub-model.ts $T/agent passed > $T/stub.env &`, `until [ -s $T/stub.env ]; do sleep 0.2; done; . $T/stub.env`. Edit `specs/board/board.md` so its requirements go 1.1 then 1.3, then run `gg plan; echo exit=$?`. Pass if gg plan exits non-zero and its error names `specs/board/board.md` and 1.3. Run every step in one bash invocation, as shell variables like $T do not persist between calls."
     },
     {
       "id": 16,
-      "spec": "cli-auth-auth-2.1",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-auth-auth-2.1`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+      "spec": "cli-plan-plan-2.3",
+      "prompt": "Show that `gg plan` adds specs without editing the lockfile directly. Setup, never touching a real model: `R=$PWD; T=$(mktemp -d); cd $T; git init -q; export HOME=$T/home; gg init`, start the stub model with `bun $R/tests/bdd/support/stub-model.ts $T/agent passed > $T/stub.env &`, `until [ -s $T/stub.env ]; do sleep 0.2; done; . $T/stub.env`. Edit no spec; run `gg plan > $T/plan.out` once on the fresh project, then `gg state ls --all` and `cat specs.lock`; read `$T/plan.out` in full, never truncated. Pass if the board items are listed as planned, every `specs.lock` entry has the keys and types that `$R/specs/cli/state/schema.json.tpl` requires, and gg plan's output has a `[+] ... <planned>` line for each entry in `specs.lock` (compare `grep -c '\\[+\\]' $T/plan.out` with the entry count), as `gg state add` would add it. Run every step in one bash invocation, as shell variables like $T do not persist between calls."
     },
     {
       "id": 17,
-      "spec": "config-config-2.1",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts config-config-2.1`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+      "spec": "cli-plan-plan-2.4",
+      "prompt": "Show that `gg plan` leaves removed specs in the lockfile. Setup, never touching a real model: `R=$PWD; T=$(mktemp -d); cd $T; git init -q; export HOME=$T/home; gg init`, start the stub model with `bun $R/tests/bdd/support/stub-model.ts $T/agent passed > $T/stub.env &`, `until [ -s $T/stub.env ]; do sleep 0.2; done; . $T/stub.env`, `gg plan`. Delete requirement 1.2 with `sed -i.bak '/^- 1.2 /d' specs/board/board.md; rm specs/board/board.md.bak` and run `gg plan` again, then `gg state ls --all`. Pass if plan shows it as `[-] ... <removed>` and `gg state ls --all` still lists it under REMOVED. Run each gg command unpiped, as `gg plan > $T/p2 2>&1; echo exit=$?` and `gg state ls --all > $T/ls 2>&1; echo exit=$?`, then grep those files. Run every step in one bash invocation, as shell variables like $T do not persist between calls."
     },
     {
       "id": 18,
-      "spec": "cli-init-init-2.2",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-init-init-2.2`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+      "spec": "cli-plan-plan-2.5",
+      "prompt": "Show that `gg plan` output matches `specs/cli/plan/output.tpl`. Setup, never touching a real model: `R=$PWD; T=$(mktemp -d); cd $T; git init -q; export HOME=$T/home; gg init`, start the stub model with `bun $R/tests/bdd/support/stub-model.ts $T/agent passed > $T/stub.env &`, `until [ -s $T/stub.env ]; do sleep 0.2; done; . $T/stub.env`. Run `gg plan` and compare it with the success example of the template. Then restart the stub with `STUB_RULES='[{\"contains\":\"<text of a new item>\",\"reply\":\"failed: overlaps with 1.1\"}]'`, the same command but writing `$T/stub2.env`, wait for it and source it, add that item and compare `gg plan` with the error example. Pass if every line of both outputs has the shape of a template line. Run every step in one bash invocation, as shell variables like $T do not persist between calls."
     },
     {
       "id": 19,
-      "spec": "cli-init-init-2.1",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-init-init-2.1`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+      "spec": "cli-plan-plan-2.6",
+      "prompt": "Show that `gg plan` output streams as each step runs. Setup, never touching a real model: `R=$PWD; T=$(mktemp -d); cd $T; git init -q; export HOME=$T/home; gg init`, start a slow stub model with `STUB_DELAY_MS=400 bun $R/tests/bdd/support/stub-model.ts $T/agent passed > $T/stub.env &`, `until [ -s $T/stub.env ]; do sleep 0.2; done; . $T/stub.env`. Run `gg plan 2>&1 | while IFS= read -r l; do echo \"$(date +%s) $l\"; done`. Pass if `>> updating specs` and the item lines arrive seconds before the final `>> plan:` line, not all at once at the end. Run every step in one bash invocation, as shell variables like $T do not persist between calls."
     },
     {
       "id": 20,
-      "spec": "cli-plan-plan-2.1",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.1`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+      "spec": "cli-plan-plan-2.7",
+      "prompt": "Show that `gg plan` halts when a spec fails to add. Setup, never touching a real model: `R=$PWD; T=$(mktemp -d); cd $T; git init -q; export HOME=$T/home; gg init`, start the stub model rejecting one item with `STUB_RULES='[{\"contains\":\"adds, moves between lists\",\"reply\":\"failed: holds more than one requirement\"}]' bun $R/tests/bdd/support/stub-model.ts $T/agent passed > $T/stub.env &`, `until [ -s $T/stub.env ]; do sleep 0.2; done; . $T/stub.env`. Run `gg plan; echo exit=$?`. Pass if plan exits non-zero, gives the reason, ends with `>> plan: error` and never prints `>> plan: success`. Setup output needn't be shown; read the output and exit code of each command the pass condition checks in full (`cmd > out 2>&1; echo exit=$?`). Run every step in one bash invocation, as shell variables like $T do not persist between calls."
     },
     {
       "id": 21,
-      "spec": "cli-plan-plan-2.2",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.2`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+      "spec": "cli-scaffold-feature-feature-2.1",
+      "prompt": "Show that `gg scaffold feature hello-world` creates `./specs/hello-world/hello-world.md`. Run `R=$PWD; T=$(mktemp -d); cd $T; git init -q; export HOME=$T/home; gg init; gg scaffold feature hello-world` (no model is involved). Pass if it exits 0 and the file exists with the content of `$R/specs/cli/scaffold/feature/feature.tpl`, `<arg>` replaced by `hello-world`. Run every step in one bash invocation, as shell variables like $T do not persist between calls."
     },
     {
       "id": 22,
-      "spec": "cli-plan-plan-2.3",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.3`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+      "spec": "cli-state-add-add-2.1",
+      "prompt": "Show that `gg state add` rejects invalid specs with a reason. Setup, never touching a real model: `R=$PWD; T=$(mktemp -d); cd $T; git init -q; export HOME=$T/home; gg init`, start the stub model with `STUB_RULES='[{\"contains\":\"adds, moves between lists\",\"reply\":\"failed: holds more than one requirement\\nsuggestion: split it into one item per action\"}]' bun $R/tests/bdd/support/stub-model.ts $T/agent passed > $T/stub.env &`, `until [ -s $T/stub.env ]; do sleep 0.2; done; . $T/stub.env`. Run `gg state add specs/board/board.md 1.2; echo exit=$?`, and also add a misnumbered item (1.1 then 1.3) and `gg state add` it. Pass if both are rejected non-zero with their reasons and a suggested change, and `gg state ls --all` lists neither under PLANNED (run no `gg plan`; `gg state ls --all | sed -n '/^PLANNED/,/^$/p'` shows that section). Run every step in one bash invocation, as shell variables like $T do not persist between calls."
     },
     {
       "id": 23,
-      "spec": "herdr-integration-herdr-integration-2.1",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts herdr-integration-herdr-integration-2.1`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+      "spec": "cli-state-add-add-2.2",
+      "prompt": "Show that `gg state add` accepts valid specs and updates `specs.lock`. Setup, never touching a real model: `R=$PWD; T=$(mktemp -d); cd $T; git init -q; export HOME=$T/home; gg init`, start the stub model accepting everything with `bun $R/tests/bdd/support/stub-model.ts $T/agent passed > $T/stub.env &`, `until [ -s $T/stub.env ]; do sleep 0.2; done; . $T/stub.env`. Run `gg state add specs/board/board.md 1.1; echo exit=$?` without piping it. Pass if it exits 0, `specs.lock` gains an entry for that item matching `$R/specs/cli/state/schema.json.tpl`, and `gg state ls` lists it as planned. Run every step in one bash invocation, as shell variables like $T do not persist between calls."
     },
     {
       "id": 24,
-      "spec": "herdr-integration-herdr-integration-2.2",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts herdr-integration-herdr-integration-2.2`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+      "spec": "cli-state-ls-ls-2.1",
+      "prompt": "Show that `gg state ls` lists spec state. Setup, never touching a real model: `R=$PWD; T=$(mktemp -d); cd $T; git init -q; export HOME=$T/home; gg init`, start the stub model with `bun $R/tests/bdd/support/stub-model.ts $T/agent passed > $T/stub.env &`, `until [ -s $T/stub.env ]; do sleep 0.2; done; . $T/stub.env`. Without running `gg plan`, run `gg state add specs/board/board.md 1.1`, then run `gg state ls > $T/ls.out` and read `$T/ls.out` in full, never filtered or truncated. Pass if it lists 1.1 under PLANNED and the other board items under ADDED, in the table and summary of `$R/specs/cli/state/ls/output.tpl`. Run every step in one bash invocation, as shell variables like $T do not persist between calls."
     },
     {
       "id": 25,
-      "spec": "herdr-integration-herdr-integration-2.3",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts herdr-integration-herdr-integration-2.3`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+      "spec": "cli-state-ls-ls-2.2",
+      "prompt": "Show that `gg state ls --all` lists spec state including applied items. Setup, never touching a real model: `R=$PWD; T=$(mktemp -d); cd $T; git init -q; export HOME=$T/home; gg init`, start the stub model with `bun $R/tests/bdd/support/stub-model.ts $T/agent passed > $T/stub.env &`, `until [ -s $T/stub.env ]; do sleep 0.2; done; . $T/stub.env`. Run `gg state add specs/board/board.md 1.1 --applied`, then `gg state ls` and `gg state ls --all`. Pass if only `--all` lists 1.1, under APPLIED. Run every step in one bash invocation, as shell variables like $T do not persist between calls."
     },
     {
       "id": 26,
-      "spec": "cli-plan-plan-2.4",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.4`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+      "spec": "cli-state-rm-rm-2.1",
+      "prompt": "Show that `gg state rm` removes a spec from the lockfile. Setup, never touching a real model: `R=$PWD; T=$(mktemp -d); cd $T; git init -q; export HOME=$T/home; gg init`, start the stub model with `bun $R/tests/bdd/support/stub-model.ts $T/agent passed > $T/stub.env &`, `until [ -s $T/stub.env ]; do sleep 0.2; done; . $T/stub.env`. Run `gg state add specs/board/board.md 1.1`, then `gg state rm specs/board/board.md 1.1`. Pass if rm exits 0, `specs.lock` has no entry for 1.1 and `gg state ls --all` lists it under ADDED again. Setup output needn't be shown; read the output and exit code of each command the pass condition checks in full (`cmd > out 2>&1; echo exit=$?`). Run every step in one bash invocation, as shell variables like $T do not persist between calls."
     },
     {
       "id": 27,
-      "spec": "cli-plan-plan-2.5",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.5`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+      "spec": "cli-test-test-2.1",
+      "prompt": "Show that `gg test` output matches `specs/cli/test/output.tpl`. Setup, never touching a real model: `R=$PWD; T=$(mktemp -d); cd $T; git init -q; export HOME=$T/home; gg init`, start the stub model with `bun $R/tests/bdd/support/stub-model.ts $T/agent passed > $T/stub.env &`, `until [ -s $T/stub.env ]; do sleep 0.2; done; . $T/stub.env`. Add one passing and one failing bun unit test under `tests/unit`, a feature under `tests/bdd/features` with steps in `tests/bdd/main.ts`, and one eval in `tests/evals/evals.json`, then run `gg test`. Pass if every line has the shape of a template line: streamed suite lines, the results table, the failures and the `Test:` summary; the template's `Warning: stubbed` block appears only when a test is marked as run against stubbed endpoints, so none is expected here. Run every step in one bash invocation, as shell variables like $T do not persist between calls."
     },
     {
       "id": 28,
-      "spec": "cli-plan-plan-2.6",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.6`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+      "spec": "cli-test-test-2.2",
+      "prompt": "Show that `gg test` warns only about the marked eval. Setup, never touching a real model: `R=$PWD; T=$(mktemp -d); cd $T; git init -q; export HOME=$T/home; gg init`, start the stub model with `bun $R/tests/bdd/support/stub-model.ts $T/agent passed > $T/stub.env &`, `until [ -s $T/stub.env ]; do sleep 0.2; done; . $T/stub.env`. Write `tests/evals/evals.json` with two evals, one marked as run against stubbed endpoints and one not, as gg documents it, then run `gg test --evals`. Pass if the `Warning: stubbed, may not be representative of the real endpoint.` section lists the marked eval and not the unmarked one. Run every step in one bash invocation, as shell variables like $T do not persist between calls."
     },
     {
       "id": 29,
-      "spec": "cli-plan-plan-2.7",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.7`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+      "spec": "cli-test-test-2.3",
+      "prompt": "Show that `gg test --evals` runs and grades an eval with no other setup. Setup, never touching a real model: `R=$PWD; T=$(mktemp -d); cd $T; git init -q; export HOME=$T/home; echo '# x' > .gg.yaml`, start the stub model with `bun $R/tests/bdd/support/stub-model.ts $T/agent passed > $T/stub.env &`, `until [ -s $T/stub.env ]; do sleep 0.2; done; . $T/stub.env`. Write only `tests/evals/evals.json` with one eval `{\"id\":1,\"spec\":\"demo-demo-2.1\",\"prompt\":\"Say hello.\"}` and run `gg test --evals > $T/out 2>&1; echo exit=$?`, then `grep 'demo-demo-2.1' $T/out` unfiltered otherwise. Pass if the eval's line shows it passed with its time and tokens, and `grep -c 'Say hello.' $T/agent/requests.log` and `grep -c 'You grade an eval' $T/agent/requests.log` are each above 0, showing both the eval's prompt and the grader's request. Run every step in one bash invocation, as shell variables like $T do not persist between calls."
     },
     {
       "id": 30,
-      "spec": "cli-plan-plan-2.8",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.8`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+      "spec": "cli-test-test-2.4",
+      "prompt": "Show that `gg test --unit --bdd` passes in a fresh project with no test runner installed. Run `T=$(mktemp -d); cd $T; git init -q; export HOME=$T/home; echo '# x' > .gg.yaml` (no model is involved). Add one passing unit test under `tests/unit` and one feature under `tests/bdd/features` with its steps in `tests/bdd/main.ts` importing `@cucumber/cucumber`; install nothing (no package.json, no node_modules) and run `env PATH=/usr/bin:/bin bash -c 'gg test --unit --bdd'` (gg is provided as a shell function, so it needs no PATH entry). Pass if both suites pass. Run every step in one bash invocation, as shell variables like $T do not persist between calls."
     },
     {
       "id": 31,
-      "spec": "cli-plan-plan-2.9",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.9`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+      "spec": "cli-version-version-2.1",
+      "prompt": "Show that `gg --version` displays the current version. Run `gg --version` (no model is involved) and compare it with the `version` in this repository's `package.json`. Pass if they are the same version."
     },
     {
       "id": 32,
-      "spec": "cli-plan-plan-2.10",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.10`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+      "spec": "config-config-2.1",
+      "prompt": "Show that the values in `.gg.yaml` are read in. Setup, never touching a real model: `R=$PWD; T=$(mktemp -d); cd $T; git init -q; export HOME=$T/home; gg init`, start the stub model with `bun $R/tests/bdd/support/stub-model.ts $T/agent passed > $T/stub.env &`, `until [ -s $T/stub.env ]; do sleep 0.2; done; . $T/stub.env`. Run `echo 'model: anthropic/claude-haiku-4-5' >> .gg.yaml` (the default `# model:` line is only a comment) and run `gg state add specs/board/board.md 1.1`. Pass if `$T/agent/requests.log` shows the request went to `model=claude-haiku-4-5`, not the opus default. Run every step in one bash invocation, as shell variables like $T do not persist between calls."
     },
     {
       "id": 33,
-      "spec": "cli-plan-plan-2.11",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.11`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
-    },
-    {
-      "id": 34,
-      "spec": "cli-plan-plan-2.12",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.12`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
-    },
-    {
-      "id": 35,
-      "spec": "cli-plan-plan-2.13",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.13`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
-    },
-    {
-      "id": 36,
-      "spec": "cli-plan-plan-2.14",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.14`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
-    },
-    {
-      "id": 37,
-      "spec": "cli-plan-plan-2.15",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.15`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
-    },
-    {
-      "id": 38,
-      "spec": "cli-plan-plan-2.16",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.16`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
-    },
-    {
-      "id": 39,
-      "spec": "cli-plan-plan-2.17",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.17`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
-    },
-    {
-      "id": 40,
-      "spec": "cli-plan-plan-2.18",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-plan-plan-2.18`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
-    },
-    {
-      "id": 41,
-      "spec": "cli-scaffold-feature-feature-2.1",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-scaffold-feature-feature-2.1`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
-    },
-    {
-      "id": 42,
-      "spec": "cli-test-test-2.1",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-test-test-2.1`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
-    },
-    {
-      "id": 43,
-      "spec": "cli-test-test-2.2",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-test-test-2.2`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
-    },
-    {
-      "id": 44,
-      "spec": "cli-test-test-2.3",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-test-test-2.3`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
-    },
-    {
-      "id": 45,
-      "spec": "cli-test-test-2.5",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-test-test-2.5`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
-    },
-    {
-      "id": 46,
-      "spec": "cli-test-test-2.6",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-test-test-2.6`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
-    },
-    {
-      "id": 47,
-      "spec": "cli-test-test-2.7",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-test-test-2.7`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
-    },
-    {
-      "id": 48,
-      "spec": "cli-state-add-add-2.1",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-state-add-add-2.1`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
-    },
-    {
-      "id": 49,
-      "spec": "cli-state-add-add-2.2",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-state-add-add-2.2`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
-    },
-    {
-      "id": 50,
-      "spec": "cli-state-add-add-2.3",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-state-add-add-2.3`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
-    },
-    {
-      "id": 51,
-      "spec": "cli-state-add-add-2.4",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-state-add-add-2.4`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
-    },
-    {
-      "id": 52,
-      "spec": "cli-state-ls-ls-2.1",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-state-ls-ls-2.1`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
-    },
-    {
-      "id": 53,
-      "spec": "cli-state-ls-ls-2.2",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-state-ls-ls-2.2`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
-    },
-    {
-      "id": 54,
-      "spec": "cli-state-rm-rm-2.1",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-state-rm-rm-2.1`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
-    },
-    {
-      "id": 55,
-      "spec": "cli-state-rm-rm-2.2",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-state-rm-rm-2.2`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
-    },
-    {
-      "id": 56,
-      "spec": "cli-state-rm-rm-2.3",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-state-rm-rm-2.3`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
-    },
-    {
-      "id": 57,
-      "spec": "cli-version-version-2.1",
-      "prompt": "Run exactly one command, `bun src/test/evals.ts cli-version-version-2.1`, in this project, then reply with the last line it printed. result/bin/gg is already built: run nothing else."
+      "spec": "herdr-integration-herdr-integration-2.1",
+      "prompt": "Show that `gg apply` notifies the herdr agent pane of its working status. Setup, never touching a real model or herdr: `R=$PWD; T=$(mktemp -d); cd $T; git init -q; export HOME=$T/home; gg init`, start the stub model with `bun $R/tests/bdd/support/stub-model.ts $T/agent passed > $T/stub.env &`, `until [ -s $T/stub.env ]; do sleep 0.2; done; . $T/stub.env`, `gg plan`. Make a stub herdr: `printf '#!/bin/sh\\necho \"$*\" >> %s/herdr.log\\n' $T > $T/herdr; chmod +x $T/herdr`, then run `echo | HERDR_ENV=1 HERDR_PANE_ID=pane-1 HERDR_BIN_PATH=$T/herdr gg apply`. Pass if `$T/herdr.log` reports the gg agent in pane-1 as working, then as idle when apply ends. Run every step in one bash invocation, as shell variables like $T do not persist between calls. # stubbed"
     }
   ]
 }

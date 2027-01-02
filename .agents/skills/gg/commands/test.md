@@ -14,7 +14,7 @@ gg test [options]
 | ---- | ---- | -------- | ----------- |
 | `--bdd` | boolean | No | runs only the bdds |
 | `--evals` | boolean | No | runs only the evals |
-| `--spec` | string | No | used with a test type option, runs only that spec's tests, e.g. --bdd --spec specs/cli/plan/plan.md |
+| `--spec` | string | No | runs only a single test: the eval of that id or the bdd scenario of that tag, e.g. --spec cli-test-test-2.1 |
 | `--unit` | boolean | No | runs only the unit tests |
 
 The [Global Flags](../SKILL.md#global-flags) apply too.

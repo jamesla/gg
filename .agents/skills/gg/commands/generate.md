@@ -1,6 +1,6 @@
 # `gg generate`
 
-generates the project's src from its specs, as the generate skill says, with an agent of the pi sdk; refuses while a spec is missing a bdd or specs are added or modified since they passed plan
+generates the project's src from its specs, as the generate skill says, with an agent of the pi sdk; refuses while specs are added or modified since they passed plan
 
 ## Usage
 

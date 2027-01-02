@@ -1,6 +1,6 @@
 # `gg apply`
 
-plans and then generates: runs gg plan --fix when specs are added or modified, then the generate skill, which generates src from the specs, runs the evals, bdds and unit tests of the changed specs until they pass and builds the app; refuses while a spec is missing a bdd
+implements the planned specs with the generate skill, which generates src from the specs, runs the evals, bdds and unit tests of the changed specs with gg test until they pass and builds the app; refuses while gg state ls lists added or modified specs
 
 ## Usage
 

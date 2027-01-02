@@ -1,6 +1,6 @@
 # `gg state ls`
 
-lists each spec item's state against the lockfile: the added, modified, planned and removed items, then a summary
+lists each spec item's state against the lockfile, as a table of its spec file, number and text grouped by state: the added, modified, planned and removed items, then a summary
 
 ## Usage
 

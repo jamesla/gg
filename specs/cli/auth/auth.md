@@ -7,4 +7,4 @@ creates an auth subcommand callable via `gg auth` that authenticates pi sdk to a
 - 1.2 stores credentials securely
 
 ## 2. evals
-- 2.1 auths in succesfully against a mocked oauth backend
+- 2.1 authenticates against a mocked oauth backend

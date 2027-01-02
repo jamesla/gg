@@ -1,150 +1,95 @@
-// `gg auth`: authenticates the pi sdk to an inference provider. The user signs in to their
-// anthropic subscription plan, and pi keeps the credentials in its credentials file, which
-// only its owner may read or write.
+// `gg auth`: signs the pi sdk in to an anthropic subscription plan with oauth, and stores the
+// credentials where pi reads them, readable only by the user.
+// spec: cli-auth-auth-1.1, cli-auth-auth-1.2, config-config-3.3
+import { createHash, randomBytes } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
-import { chmodSync, existsSync } from "node:fs";
-import { join } from "node:path";
-
-import { getAgentDir, ModelRuntime } from "@earendil-works/pi-coding-agent";
-
-import { EXIT_FAILURE, EXIT_OK } from "../cli/exit";
-import { PROVIDER } from "../config/config";
-import { reason } from "../state/lock";
-import type { Write } from "../agent/log";
-
-/** The subscription plans of the provider, as pi names them. */
-const PLAN = "Anthropic (Claude Pro/Max)";
-/** The file, in pi's directory, pi keeps its credentials in. */
-const CREDENTIALS_FILE = "auth.json";
-/** The mode of a file only its owner can read or write. */
-const OWNER_ONLY = 0o600;
-/** Where pi exchanges the code of a sign in for the credentials: anthropic's oauth token endpoint. */
+/** Anthropic's public oauth client for subscription plans. */
+export const CLIENT_ID = "9d1c250a-e61b-44d9-88ed-5944d1962f5e";
+export const AUTHORIZE_URL = "https://claude.ai/oauth/authorize";
 export const TOKEN_URL = "https://platform.claude.com/v1/oauth/token";
+export const REDIRECT_URI = "https://platform.claude.com/oauth/code/callback";
+export const SCOPES = "org:create_api_key user:profile user:inference user:sessions:claude_code";
 
-/**
- * `fetcher`, but sending what it would send to `from` to `to` instead: how gg attaches
- * the oauth backend its config names, a backing service, in place of anthropic's.
- */
-export function redirect(fetcher: typeof fetch, from: string, to: string): typeof fetch {
-  const redirected = (input: string | URL | Request, init?: RequestInit) => {
-    const url = input instanceof Request ? input.url : String(input);
-    if (url !== from) {
-      return fetcher(input, init);
-    }
-    return fetcher(input instanceof Request ? new Request(to, input) : to, init);
-  };
-  return Object.assign(redirected, fetcher);
+const base64url = (buffer: Buffer) => buffer.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+export function pkce(): { verifier: string; challenge: string } {
+  const verifier = base64url(randomBytes(32));
+  return { verifier, challenge: base64url(createHash("sha256").update(verifier).digest()) };
 }
 
-/** How pi talks to the user while they sign in. */
-type Interaction = Parameters<ModelRuntime["login"]>[2];
-/** Something pi asks the user while they sign in. */
-export type Prompt = Parameters<Interaction["prompt"]>[0];
-/** Something pi tells the user while they sign in. */
-export type Notice = Parameters<Interaction["notify"]>[0];
-
-/** The lines the user enters, one at a time. */
-export class Lines {
-  private readonly chunks: AsyncIterator<Uint8Array>;
-  private readonly decoder = new TextDecoder();
-  private entered = "";
-
-  constructor(input: AsyncIterable<Uint8Array>) {
-    this.chunks = input[Symbol.asyncIterator]();
-  }
-
-  /** The next line entered, without its end, or nothing when the input has ended. */
-  async next(): Promise<string | undefined> {
-    for (;;) {
-      const end = this.entered.indexOf("\n");
-      if (end >= 0) {
-        const line = this.entered.slice(0, end);
-        this.entered = this.entered.slice(end + 1);
-        return line.replace(/\r$/, "");
-      }
-      const { done, value } = await this.chunks.next();
-      if (done) {
-        const rest = this.entered;
-        this.entered = "";
-        return rest === "" ? undefined : rest;
-      }
-      this.entered += this.decoder.decode(value, { stream: true });
-    }
-  }
-
-  /** Stops reading, so that the input does not keep gg from ending. */
-  async close(): Promise<void> {
-    await this.chunks.return?.();
-  }
+export function authorizeUrl(challenge: string, state: string): string {
+  const params = new URLSearchParams({
+    code: "true",
+    client_id: CLIENT_ID,
+    response_type: "code",
+    redirect_uri: REDIRECT_URI,
+    scope: SCOPES,
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+    state,
+  });
+  return `${AUTHORIZE_URL}?${params.toString()}`;
 }
 
-/** What pi tells the user while they sign in, as gg shows it. */
-export function shown(notice: Notice): string {
-  if (notice.type === "auth_url") {
-    return `Sign in to ${PLAN}:\n\n  ${notice.url}\n\n`;
-  }
-  if (notice.type === "device_code") {
-    return `Enter the code ${notice.userCode} at ${notice.verificationUri}\n`;
-  }
-  return `${notice.message}\n`;
+/** Splits the pasted `code#state`. */
+export function parseCode(input: string): { code: string; state?: string } {
+  const value = input.trim();
+  if (value === "") throw new Error("no code was pasted");
+  const [code, state] = value.split("#", 2);
+  return state === undefined ? { code: code! } : { code: code!, state };
 }
 
-/**
- * Answers what pi asks while the user signs in. A choice is answered with the one pi
- * prefers, else its first: the sign in through the browser. Anything else is asked on
- * `out` and answered with the line the user enters.
- */
-export async function answer(prompt: Prompt, lines: Lines, out: Write): Promise<string> {
-  if (prompt.type === "select") {
-    return prompt.default ?? prompt.options[0]?.id ?? "";
-  }
-  out(`${prompt.message}\n`);
-  const line = await lines.next();
-  if (line === undefined) {
-    throw new Error("nothing was entered");
-  }
-  return line.trim();
+export interface OAuthCredential {
+  type: "oauth";
+  access: string;
+  refresh: string;
+  expires: number;
 }
 
-/** Lets only its owner read or write the credentials file, if there is one. */
-function secure(file: string): void {
-  if (existsSync(file)) {
-    chmodSync(file, OWNER_ONLY);
-  }
+export async function exchange(tokenUrl: string, code: string, state: string, verifier: string): Promise<OAuthCredential> {
+  const response = await fetch(tokenUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({
+      grant_type: "authorization_code",
+      client_id: CLIENT_ID,
+      code,
+      state,
+      redirect_uri: REDIRECT_URI,
+      code_verifier: verifier,
+    }),
+  });
+  const body = await response.text();
+  if (!response.ok) throw new Error(`the token exchange failed with status ${response.status}`);
+  const data = JSON.parse(body) as { access_token: string; refresh_token: string; expires_in: number };
+  return { type: "oauth", access: data.access_token, refresh: data.refresh_token, expires: Date.now() + data.expires_in * 1000 - 5 * 60 * 1000 };
 }
 
-/**
- * Signs pi in to the user's anthropic subscription plan: shows the link to sign in at on
- * `out`, then waits for the browser to come back or for the user to enter the code, read
- * from `lines`. Pi stores the credentials in its credentials file, in `agentDir` or else
- * pi's own directory; gg never shows them. The code is exchanged at `tokenUrl`, else at
- * anthropic's token endpoint. Returns the exit code.
- */
-export async function auth(agentDir: string | undefined, lines: Lines, out: Write, err: Write, tokenUrl?: string): Promise<number> {
-  const dir = agentDir ?? getAgentDir();
-  const file = join(dir, CREDENTIALS_FILE);
-  const fetched = globalThis.fetch;
-  if (tokenUrl !== undefined) {
-    globalThis.fetch = redirect(fetched, TOKEN_URL, tokenUrl);
-  }
-  try {
-    secure(file);
-    const modelRuntime = await ModelRuntime.create({ authPath: file, modelsPath: join(dir, "models.json") });
-    try {
-      await modelRuntime.login(PROVIDER, "oauth", {
-        prompt: (prompt) => answer(prompt, lines, out),
-        notify: (notice) => out(shown(notice)),
-      });
-    } finally {
-      await modelRuntime.dispose();
-    }
-    secure(file);
-    out(`Signed in to ${PLAN}. The credentials are stored in ${file}, which only you can read.\n`);
-    return EXIT_OK;
-  } catch (thrown) {
-    err(`gg: failed to authenticate: ${reason(thrown)}\n`);
-    return EXIT_FAILURE;
-  } finally {
-    globalThis.fetch = fetched;
-  }
+/** Stores the credential in pi's auth.json, readable and writable only by the user. */
+export function store(authPath: string, provider: string, credential: OAuthCredential): void {
+  mkdirSync(dirname(authPath), { recursive: true, mode: 0o700 });
+  const current = existsSync(authPath) ? (JSON.parse(readFileSync(authPath, "utf8") || "{}") as Record<string, unknown>) : {};
+  current[provider] = credential;
+  writeFileSync(authPath, `${JSON.stringify(current, null, 2)}\n`, { mode: 0o600 });
+  chmodSync(authPath, 0o600);
+}
+
+export interface AuthDeps {
+  agentDir: string;
+  tokenUrl: string;
+  provider: string;
+  write: (text: string) => void;
+  readLine: () => Promise<string>;
+}
+
+export async function auth(deps: AuthDeps): Promise<void> {
+  if (deps.provider !== "anthropic") throw new Error(`provider "${deps.provider}" is not supported; only anthropic is`);
+  const { verifier, challenge } = pkce();
+  deps.write(`Sign in to your Anthropic plan by opening:\n\n${authorizeUrl(challenge, verifier)}\n\nThen paste the code shown (code#state): `);
+  const { code, state } = parseCode(await deps.readLine());
+  const credential = await exchange(deps.tokenUrl, code, state ?? verifier, verifier);
+  store(join(deps.agentDir, "auth.json"), deps.provider, credential);
+  deps.write(`\nSigned in to ${deps.provider}; credentials stored in ${join(deps.agentDir, "auth.json")}.\n`);
 }

@@ -1,433 +1,101 @@
-import { expect, test as unit } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+// spec: cli-test-test-1.1, cli-test-test-1.3, cli-test-test-1.4, cli-test-test-3.1, cli-test-test-3.2, cli-test-test-3.3, cli-test-test-3.4
+import { expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { report, runTests, type TestDeps, type TestOptions } from "./test.ts";
 
-import { sink, tempDir } from "../../tests/unit/helpers";
-import type { Agent } from "../agent/agent";
-import type { Ran, Run } from "./run";
-import { BddProgress, detailed, lineFeed, remove, report, singleOf, stepError, STUBBED_WARNING, type Suite, test, unitError, unitResult, writable } from "./test";
-
-const ok = (stdout: string, stderr = ""): Ran => ({ code: 0, stdout, stderr });
-
-/** A clock that moves on by `step` milliseconds each time it is read. */
-function clock(step = 1500): () => number {
-  let time = 0;
-  return () => (time += step) - step;
+function project(): string {
+  const root = mkdtempSync(join(tmpdir(), "gg-unit-test-"));
+  mkdirSync(join(root, "tests", "bdd", "features", "demo"), { recursive: true });
+  mkdirSync(join(root, "tests", "evals"), { recursive: true });
+  writeFileSync(
+    join(root, "tests", "bdd", "features", "demo", "demo.feature"),
+    "Feature: demo\n\n  @demo-demo-1.1 @stubbed\n  Scenario: says hello\n    Given a step\n\n  @demo-demo-1.2\n  Scenario: says bye\n    Given a step\n",
+  );
+  writeFileSync(
+    join(root, "tests", "evals", "evals.json"),
+    JSON.stringify({ evals: [{ id: 1, spec: "demo-demo-2.1", prompt: "Show hello. # stubbed" }, { id: 2, spec: "demo-demo-2.2", prompt: "Show bye." }] }),
+  );
+  return root;
 }
 
-// spec: cli-test-test-1.1
-unit("unitResult counts bun test's passes and failures and names each failure, with the error it failed with", () => {
-  const stderr = "a.test.ts:\n(pass) adds [0.03ms]\nerror: no\n(fail) subs [0.12ms]\n(fail) divides\n\n 1 pass\n 2 fail\n";
-  expect(unitResult({ code: 1, stdout: "", stderr })).toEqual({
-    suite: "unit",
-    passed: 1,
-    failed: 2,
-    failures: ["subs", "divides"],
-    details: [["subs", "no"], ["divides", "it failed with no error message"]],
-  });
-  expect(unitResult(ok(""))).toEqual({ suite: "unit", passed: 0, failed: 0, failures: [] });
-});
+const options = (o: Partial<TestOptions> = {}): TestOptions => ({ suites: ["unit", "bdd", "evals"], parallel: 4, evalTokens: 5000, ...o });
 
-// spec: cli-test-test-1.1
-unit("unitError takes the error bun test shows after the code it was thrown in, before its stack", () => {
-  const thrown = ["1 | test(\"a\", () => {", "2 |   expect(1).toBe(2);", "        ^", "error: expect(received).toBe(expected)", "", "Expected: 2", "Received: 1", "", "      at <anonymous> (a.test.ts:2:13)"];
-  expect(unitError(thrown)).toEqual(["expect(received).toBe(expected)", "Expected: 2", "Received: 1"]);
-  expect(unitError(["src/a.test.ts:", "logged", "TypeError: x is not a function"])).toEqual(["TypeError: x is not a function"]);
-  expect(unitError(["a message of its own"])).toEqual(["a message of its own"]);
-  expect(unitError([])).toEqual(["it failed with no error message"]);
-});
+const passing: TestDeps = {
+  unit: async () => ({ passed: 1, failed: [], ok: true, ms: 100 }),
+  scenario: async () => ({ ok: true }),
+  evaluate: async () => ({ ok: true, tokens: 3, ms: 1000 }),
+};
 
-// spec: cli-test-test-1.1
-unit("detailed shows what failed under a progress line: its first line after ⎿, the rest under it", () => {
-  expect(detailed(["lints a spec", "Given it fails", "it fails"])).toBe("  ⎿ lints a spec\n    Given it fails\n    it fails\n");
-});
-
-// spec: cli-test-test-1.1
-unit("stepError takes the message of the error a step threw, before its stack, else what its status says", () => {
-  expect(stepError({ status: "FAILED", exception: { message: "it fails" }, message: "Error: it fails\n    at x" })).toEqual(["it fails"]);
-  expect(stepError({ status: "FAILED", message: "Error: it fails\n\n    at x (a.ts:1:1)" })).toEqual(["Error: it fails"]);
-  expect(stepError({ status: "UNDEFINED" })).toEqual(["the step is undefined"]);
-  expect(stepError(undefined)).toEqual(["the step is unknown"]);
-});
-
-unit("lineFeed passes on each whole line once its end has come", () => {
+test("runs every suite and reports success", async () => {
   const lines: string[] = [];
-  const feed = lineFeed((line) => lines.push(line));
-  feed("one\ntw");
-  expect(lines).toEqual(["one"]);
-  feed("o\n\nthree");
-  expect(lines).toEqual(["one", "two", ""]);
-  feed("\n");
-  expect(lines).toEqual(["one", "two", "", "three"]);
+  const summary = await runTests(project(), options(), passing, (l) => lines.push(l));
+  expect(lines.slice(0, 3)).toEqual(["⏺ unit   running", "⏺ bdd    running 1 features", "⏺ evals  running 2 evals"]);
+  expect(lines).toContain("⏺ unit   passed  1 passed, 0 failed (0.1s)");
+  expect(lines.some((l) => /^⏺ bdd    tests\/bdd\/features\/demo\/demo.feature passed \(\d+\.\ds\)$/.test(l))).toBe(true);
+  expect(lines).toContain("⏺ evals  demo-demo-2.1 Show hello. passed (1.0s, 3 tokens)");
+  expect(summary).toMatchObject({ ok: true, passed: 5, failed: 0 });
+  const text = report(summary);
+  expect(text).toContain("suite  result  passed  failed\nunit   passed  1       0\nbdd    passed  2       0\nevals  passed  2       0");
+  expect(text).toContain("Warning: stubbed, may not be representative of the real endpoint.\n\n  # bdd\n  - tests/bdd/features/demo/demo.feature: says hello\n\n  # evals\n  - demo-demo-2.1 Show hello.");
+  expect(text.endsWith("Test: success. 3 of 3 suites passed, 5 tests passed, 0 failed.")).toBe(true);
 });
 
-/** Cucumber's messages of a run of scenarios, each as `[uri, name, ...step statuses]`, once each ends. */
-function messages(scenarios: [string, string, ...string[]][], retried: number[] = []): string[] {
-  const lines = scenarios.map(([uri, name], at) => ({ pickle: { id: `p${at}`, uri, name } }));
-  const run: object[] = [...lines, { testRunStarted: {} }];
-  scenarios.forEach((_, at) => run.push({ testCase: { id: `c${at}`, pickleId: `p${at}` } }));
-  scenarios.forEach(([, , ...steps], at) => {
-    run.push({ testCaseStarted: { id: `s${at}`, testCaseId: `c${at}` } });
-    steps.forEach((status) => run.push({ testStepFinished: { testCaseStartedId: `s${at}`, testStepResult: { status } } }));
-    run.push({ testCaseFinished: { testCaseStartedId: `s${at}`, willBeRetried: retried.includes(at) } });
-  });
-  run.push({ testRunFinished: {} });
-  return run.map((message) => JSON.stringify(message));
-}
-
-unit("BddProgress shows how many features run, then each feature as its scenarios end, and keeps their results", () => {
-  const said: string[] = [];
-  const followed = new BddProgress((text) => said.push(text), clock());
-  const lines = messages([
-    ["b.feature", "fails", "PASSED", "FAILED"],
-    ["b.feature", "passes", "PASSED"],
-    ["a.feature", "undefined", "UNDEFINED"],
-    ["a.feature", "retried", "FAILED"],
-    ["a.feature", "passes", "PASSED"],
-  ], [3]);
-  for (const line of ["not json", JSON.stringify({ testStepFinished: { testCaseStartedId: "none" } }), JSON.stringify({ testCaseFinished: { testCaseStartedId: "none" } }), ...lines]) {
-    followed.message(line);
-  }
-  followed.end();
-  expect(said).toEqual(["running 2 features", "b.feature failed (1.5s)", "a.feature failed (1.5s)"]);
-  expect(followed.result).toEqual({ suite: "bdd", passed: 2, failed: 2, failures: ["b.feature: fails", "a.feature: undefined"], stubbed: [] });
-});
-
-unit("BddProgress shows a feature whose scenarios all pass as passed, and that no feature ran when cucumber never started", () => {
-  const said: string[] = [];
-  const followed = new BddProgress((text) => said.push(text), clock(100));
-  messages([["a.feature", "passes", "PASSED"]]).forEach((line) => followed.message(line));
-  expect(said).toEqual(["running 1 features", "a.feature passed (0.1s)"]);
-  const none: string[] = [];
-  new BddProgress((text) => none.push(text), clock()).end();
-  expect(none).toEqual(["running 0 features"]);
-});
-
-unit("BddProgress counts only the features with a scenario to run, not those cucumber's config filters out", () => {
-  const said: string[] = [];
-  const followed = new BddProgress((text) => said.push(text), clock());
-  followed.message(JSON.stringify({ pickle: { id: "skipped", uri: "skipped.feature", name: "skipped" } }));
-  messages([["a.feature", "passes", "PASSED"]]).forEach((line) => followed.message(line));
-  expect(said[0]).toBe("running 1 features");
-});
-
-// spec: cli-test-test-1.1
-unit("BddProgress shows under each feature that failed each scenario that failed, its failed step and why", () => {
-  const said: string[] = [];
-  const details: string[][] = [];
-  const followed = new BddProgress((text) => said.push(text), clock(), (lines) => details.push(lines));
-  const run = [
-    { gherkinDocument: { uri: "a.feature", feature: { children: [{ scenario: { steps: [{ id: "g1", keyword: "Given ", text: "it passes" }, { id: "g2", keyword: "Then ", text: "it fails" }] } }] } } },
-    { pickle: { id: "p0", uri: "a.feature", name: "fails", steps: [{ id: "ps1", astNodeIds: ["g1"] }, { id: "ps2", astNodeIds: ["g2"] }, { id: "ps3", astNodeIds: ["none"] }] } },
-    { pickle: { id: "p1", uri: "a.feature", name: "skips", steps: [{ id: "ps4" }] } },
-    { pickle: { id: "p2", uri: "a.feature", name: "hooked" } },
-    { testCase: { id: "c0", pickleId: "p0", testSteps: [{ id: "t1", pickleStepId: "ps1" }, { id: "t2", pickleStepId: "ps2" }, { id: "t3", pickleStepId: "ps3" }] } },
-    { testCase: { id: "c1", pickleId: "p1", testSteps: [{ id: "t4", pickleStepId: "ps4" }, { id: "t5" }] } },
-    { testCase: { id: "c2", pickleId: "p2" } },
-    { testCaseStarted: { id: "s0", testCaseId: "c0" } },
-    { testStepFinished: { testCaseStartedId: "s0", testStepId: "t1", testStepResult: { status: "PASSED" } } },
-    { testStepFinished: { testCaseStartedId: "s0", testStepId: "t2", testStepResult: { status: "FAILED", exception: { message: "it fails" } } } },
-    { testStepFinished: { testCaseStartedId: "s0", testStepId: "t3", testStepResult: { status: "SKIPPED" } } },
-    { testCaseFinished: { testCaseStartedId: "s0" } },
-    { testCaseStarted: { id: "s1", testCaseId: "c1" } },
-    { testStepFinished: { testCaseStartedId: "s1", testStepId: "t4", testStepResult: { status: "SKIPPED" } } },
-    { testStepFinished: { testCaseStartedId: "s1", testStepId: "t5", testStepResult: { status: "FAILED", message: "Error: in a hook\n    at x" } } },
-    { testCaseFinished: { testCaseStartedId: "s1" } },
-    { testCaseStarted: { id: "s2", testCaseId: "c2" } },
-    { testStepFinished: { testCaseStartedId: "s2", testStepId: "unknown", testStepResult: { status: "FAILED" } } },
-    { testCaseFinished: { testCaseStartedId: "s2" } },
-    { testRunFinished: {} },
-  ];
-  run.forEach((message) => followed.message(JSON.stringify(message)));
-  expect(said).toEqual(["running 1 features", "a.feature failed (1.5s)"]);
-  expect(details).toEqual([
-    ["fails", "Then it fails", "it fails"],
-    ["skips", "a hook", "Error: in a hook"],
-    ["hooked", "a step", "the step is failed"],
-  ]);
-});
-
-unit("BddProgress keeps the scenarios tagged @stubbed that ran", () => {
-  const followed = new BddProgress(() => {}, clock());
-  const lines = messages([
-    ["a.feature", "stubbed", "PASSED"],
-    ["a.feature", "real", "PASSED"],
-  ]).map((line) => line.replace('"name":"stubbed"', '"name":"stubbed","tags":[{"name":"@stubbed"}]'));
-  lines.forEach((line) => followed.message(line));
-  expect(followed.result.stubbed).toEqual(["a.feature: stubbed"]);
-});
-
-unit("report warns that the marked tests that ran may not be representative, listing each, before the summary", () => {
-  const shown = report([
-    { suite: "unit", passed: 1, failed: 0, failures: [] },
-    { suite: "bdd", passed: 2, failed: 0, failures: [], stubbed: ["a.feature: one"] },
-    { suite: "evals", passed: 1, failed: 1, failures: ["2.1 b"], stubbed: ["1.1 a"] },
-  ]);
-  expect(shown).toBe(
-    "\nsuite  result  passed  failed\nunit   passed  1       0\nbdd    passed  2       0\nevals  failed  1       1\n\n" +
-      "  # evals\n  - 2.1 b\n\n" +
-      `${STUBBED_WARNING}\n\n  # bdd\n  - a.feature: one\n\n  # evals\n  - 1.1 a\n\n` +
-      "Test: failure. 2 of 3 suites passed, 4 tests passed, 1 failed.\n",
-  );
-});
-
-unit("report shows the table, what failed in each suite, then the summary", () => {
-  const shown = report([
-    { suite: "unit", passed: 12, failed: 0, failures: [] },
-    { suite: "bdd", passed: 3, failed: 1, failures: ["a.feature: one"] },
-    { suite: "evals", passed: 0, failed: 0, failures: ["`bun src/test/evals.ts` exited with 1"] },
-  ]);
-  expect(shown).toBe(
-    "\nsuite  result  passed  failed\nunit   passed  12      0\nbdd    failed  3       1\nevals  failed  0       0\n\n" +
-      "  # bdd\n  - a.feature: one\n\n  # evals\n  - `bun src/test/evals.ts` exited with 1\n\n" +
-      "Test: failure. 1 of 3 suites passed, 15 tests passed, 1 failed.\n",
-  );
-});
-
-/**
- * A run of the suites: each command answers as `answers` says, writes cucumber's messages
- * and passes on its stdout as it comes. Cucumber takes `wait` milliseconds after writing them.
- */
-function fakeRun(answers: Record<string, Ran>, cucumber: string[] = [], wait = 0): { run: Run; ran: string[] } {
-  const ran: string[] = [];
-  const run: Run = async (command, args, cwd, onStdout) => {
-    ran.push(`${cwd}: ${command} ${args.slice(0, 1).join(" ")}`);
-    const format = command === "cucumber" ? args[1] : undefined;
-    if (format !== undefined && cucumber.length > 0) {
-      writeFileSync(format.slice("message:".length), `${cucumber.join("\n")}\n`);
-      await Bun.sleep(wait);
-    }
-    const answer = answers[command === "cucumber" ? command : (args[0] as string)] ?? ok("");
-    onStdout?.(answer.stdout);
-    return answer;
+test("reports failures", async () => {
+  const lines: string[] = [];
+  const failing: TestDeps = {
+    unit: async () => ({ passed: 1, failed: [{ name: "says bye", message: "expected bye\n\ngot hi" }], ok: false, ms: 10 }),
+    scenario: async (_root, s) => (s.name === "says bye" ? { ok: false, step: "a step", message: "boom" } : { ok: false, message: "no step" }),
+    evaluate: async () => ({ ok: false, why: "never said hello", tokens: 1, ms: 10 }),
   };
-  return { run, ran };
-}
-
-unit("test runs every suite in the project, in order, streaming their progress, and succeeds when all pass", async () => {
-  const root = tempDir();
-  const cucumber = messages([["a.feature", "one", "PASSED"]]);
-  const { run, ran } = fakeRun(
-    { test: ok("", " 2 pass\n 0 fail\n") },
-    cucumber,
-    250,
-  );
-  const out = sink();
-  expect(await test(run, root, [], out.write, clock(1000))).toBe(0);
-  expect(ran).toEqual([`${root}: bun test`, `${root}: cucumber --format`]);
-  expect(out.text()).toBe(
-    "\n" +
-      "⏺ unit   running\n⏺ unit   passed  2 passed, 0 failed (1.0s)\n" +
-      "⏺ bdd    running 1 features\n⏺ bdd    a.feature passed (1.0s)\n⏺ bdd    passed  1 passed, 0 failed (3.0s)\n" +
-      "⏺ evals  running 0 evals\n⏺ evals  passed  0 passed, 0 failed (1.0s)\n" +
-      "\nsuite  result  passed  failed\nunit   passed  2       0\nbdd    passed  1       0\nevals  passed  0       0\n\n" +
-      "Test: success. 3 of 3 suites passed, 3 tests passed, 0 failed.\n",
-  );
+  const summary = await runTests(project(), options(), failing, (l) => lines.push(l));
+  const out = lines.join("\n");
+  expect(out).toContain("⏺ unit   failed  1 passed, 1 failed (0.0s)\n  ⎿ says bye\n    expected bye got hi");
+  expect(out).toContain("  ⎿ says bye\n    a step\n    boom");
+  expect(out).toContain("  ⎿ never said hello");
+  const text = report(summary);
+  expect(text).toContain("  # unit\n  - says bye");
+  expect(text).toContain("  - tests/bdd/features/demo/demo.feature: says bye");
+  expect(text).toContain("    why: never said hello");
+  expect(text.endsWith("Test: failure. 0 of 3 suites passed, 1 tests passed, 5 failed.")).toBe(true);
+  const quiet = await runTests(project(), options({ suites: ["unit"] }), {
+    ...failing,
+    unit: async () => ({ passed: 0, failed: [], ok: false, ms: 1 }),
+    evaluate: async () => ({ ok: false, tokens: 0, ms: 1 }),
+  }, () => {});
+  expect(quiet.failed).toBe(1);
+  const noWhy = await runTests(project(), options({ suites: ["evals"] }), { ...failing, evaluate: async () => ({ ok: false, tokens: 0, ms: 1 }) }, () => {});
+  expect(report(noWhy)).toContain("why: failed");
 });
 
-// spec: cli-test-test-1.1, cli-test-test-1.4
-unit("test shows under the end of each suite, feature and eval what failed in it, and why", async () => {
-  const root = tempDir();
-  files(root, { "specs/a.md": "# a\n\n## 2. evals\n- 2.1 does a\n" });
-  const cucumber = messages([["a.feature", "one", "FAILED"]]);
-  const { run } = fakeRun({ test: { code: 1, stdout: "", stderr: "error: it fails\n(fail) adds [1ms]\n 0 pass\n 1 fail\n" } }, cucumber);
-  const out = sink();
-  expect(await test(run, root, [], out.write, clock(1000))).toBe(1);
-  expect(out.text()).toContain("⏺ unit   failed  0 passed, 1 failed (1.0s)\n  ⎿ adds\n    it fails\n⏺ bdd ");
-  expect(out.text()).toContain("⏺ bdd    a.feature failed (1.0s)\n  ⎿ one\n    a step\n    the step is failed\n⏺ bdd    failed");
-  expect(out.text()).toMatch(/⏺ evals  a-2\.1 does a failed \([\d.]+s, 0 tokens\)\n  ⎿ gg has no agent to run it with\n⏺ evals  failed/);
-  expect(out.text()).toContain("  # unit\n  - adds\n");
-});
-
-unit("test runs just the suites named, and fails a suite that fails without naming a test", async () => {
-  const root = tempDir();
-  files(root, { "specs/a.md": "# a\n\n## 2. evals\n- 2.1 does a\n", "src/test/evals.ts": "" });
-  const { run, ran } = fakeRun({
-    test: { code: 1, stdout: "", stderr: " 1 pass\n 0 fail\ncoverage threshold not met\n" },
-  });
-  const out = sink();
-  expect(await test(run, root, ["evals", "unit"], out.write)).toBe(1);
-  // spec: cli-test-test-1.13
-  expect(ran).toEqual([`${root}: bun test`]);
-  expect(out.text()).toContain("⏺ unit   failed  1 passed, 0 failed (");
-  expect(out.text()).toMatch(/⏺ evals  running 1 evals\n⏺ evals  a-2\.1 does a failed \(\d+\.\ds, 0 tokens\)\n/);
-  expect(out.text()).toContain("  # unit\n  - `bun test` exited with 1: coverage threshold not met\n");
-  expect(out.text()).toContain("  # evals\n  - a-2.1 does a\n    why: gg has no agent to run it with\n");
-  expect(out.text()).toEndWith("Test: failure. 0 of 2 suites passed, 1 tests passed, 1 failed.\n");
-});
-
-unit("test fails the bdds when cucumber reports nothing", async () => {
-  const { run } = fakeRun({ cucumber: { code: 1, stdout: "", stderr: "cucumber: no\n" } });
-  const out = sink();
-  expect(await test(run, "/p", ["bdd"], out.write)).toBe(1);
-  expect(out.text()).toContain("⏺ bdd    running 0 features\n");
-  expect(out.text()).toContain("  - `cucumber --format message:");
-  expect(out.text()).toContain("` exited with 1: cucumber: no\n");
-});
-
-unit("test runs each suite with its temporary files in a directory of the run, and deletes it once they complete", async () => {
-  const made: string[] = [];
-  const envs: (Record<string, string> | undefined)[] = [];
-  const run: Run = async (command, args, cwd, onStdout, env) => {
-    envs.push(env);
-    const dir = env?.TMPDIR as string;
-    const made_ = join(dir, `${args[0]}-dir`.replace(/\W/g, ""));
-    mkdirSync(made_, { recursive: true });
-    writeFileSync(join(made_, "file"), "temporary");
-    made.push(made_);
-    return { code: 1, stdout: "", stderr: "" };
+test("runs only the chosen suites and spec items", async () => {
+  const seen: string[] = [];
+  const units: (Set<string> | undefined)[] = [];
+  const deps: TestDeps = {
+    unit: async (_root, ids) => {
+      units.push(ids);
+      return { passed: 0, failed: [], ok: true, ms: 1 };
+    },
+    scenario: async (_root, s) => {
+      seen.push(s.name);
+      return { ok: true };
+    },
+    evaluate: async (e) => {
+      seen.push(e.spec);
+      return { ok: true, tokens: 0, ms: 1 };
+    },
   };
-  const root = tempDir();
-  files(root, { "specs/a.md": "## 2. evals\n- 2.1 a\n" });
-  const agent: Agent = async (task) => {
-    if (task.env !== undefined) {
-      await run("sh", ["eval"], root, undefined, task.env);
-    }
-    return { failure: undefined, output: "passed" };
-  };
-  expect(await test(run, root, [], sink().write, Date.now, undefined, { agent, model: undefined, agentDir: undefined })).toBe(1);
-  expect(made).toHaveLength(3);
-  const dir = envs[0]?.TMPDIR as string;
-  expect(dir).toContain("gg-test-");
-  const temp = { TMPDIR: dir, TMP: dir, TEMP: dir };
-  expect(envs).toEqual([temp, temp, { ...temp, GG_BIN: "", GG_EVAL: "1" }]);
-  expect(made.filter((path) => existsSync(path))).toEqual([]);
-  expect(existsSync(dir)).toBe(false);
-});
-
-unit("test deletes the temporary files of the suites even when a suite throws", async () => {
-  let dir = "";
-  const run: Run = async (_command, _args, _cwd, _onStdout, env) => {
-    dir = env?.TMPDIR as string;
-    writeFileSync(join(dir, "file"), "temporary");
-    throw new Error("broken");
-  };
-  await expect(test(run, tempDir(), ["unit"], sink().write)).rejects.toThrow("broken");
-  expect(dir).not.toBe("");
-  expect(existsSync(dir)).toBe(false);
-});
-
-/** Writes `files` in the project `root`. */
-function files(root: string, written: Record<string, string>): void {
-  for (const [path, content] of Object.entries(written)) {
-    mkdirSync(join(root, path, ".."), { recursive: true });
-    writeFileSync(join(root, path), content);
-  }
-}
-
-// spec: cli-test-test-3.5
-unit("singleOf names the suites that hold a test, an eval by its id or a bdd scenario by its tag, and refuses anything else", () => {
-  const root = tempDir();
-  files(root, {
-    "specs/gg/lint.md": "# lint\n\n## 2. evals\n- 2.1 lints\n",
-    "tests/bdd/features/gg/lint.feature": "@gg-lint\nFeature: lint\n\n  @gg-lint-1.1 @stubbed\n  Scenario: lints\n    Given it passes\n",
-    "tests/bdd/features/gg/both.feature": "Feature: both\n\n  @gg-lint-2.1\n  Scenario: lints\n    Given it passes # @gg-lint-1.2\n",
-    "node_modules/x/a.feature": "Feature: x\n\n  @gg-lint-1.3\n  Scenario: x\n",
-  });
-  expect(singleOf(root, "gg-lint-1.1", [])).toEqual({ single: { name: "gg-lint-1.1", suites: ["bdd"] } });
-  expect(singleOf(root, "gg-lint", [])).toEqual({ single: { name: "gg-lint", suites: ["bdd"] } });
-  expect(singleOf(root, "gg-lint-2.1", [])).toEqual({ single: { name: "gg-lint-2.1", suites: ["bdd", "evals"] } });
-  expect(singleOf(root, "gg-lint-2.1", ["evals"])).toEqual({ single: { name: "gg-lint-2.1", suites: ["evals"] } });
-  const refused: [string, Suite[]][] = [["gg-lint-1.1", ["unit", "evals"]], ["gg-lint-1.2", []], ["gg-lint-1.3", []], ["gg-lint-1", []]];
-  for (const [name, only] of refused) {
-    expect(singleOf(root, name, only)).toEqual({ failure: expect.stringContaining(`${name} is not a test of the project`) });
-  }
-});
-
-// spec: cli-test-test-3.5
-unit("test, given a single test, runs only the suites that hold it: the bdd scenario of its tag and the eval of its id", async () => {
-  const root = tempDir();
-  files(root, { "specs/gg/lint.md": "# lint\n\n## 2. evals\n- 2.1 b\n- 2.2 c\n" });
-  const args: string[][] = [];
-  const run: Run = async (_command, given) => (args.push(given), ok(""));
-  const prompts: string[] = [];
-  const agent: Agent = async (task) => (prompts.push(task.prompt), { failure: undefined, output: "passed" });
-  const out = sink();
-  const single = { name: "gg-lint-2.1", suites: ["bdd", "evals"] as Suite[] };
-  expect(await test(run, root, [], out.write, Date.now, single, { agent, model: undefined, agentDir: undefined })).toBe(0);
-  expect(args).toHaveLength(1);
-  expect(args[0]?.slice(2)).toEqual(["--tags", "@gg-lint-2.1"]);
-  expect(prompts[0]).toBe("b");
-  expect(prompts).toHaveLength(2);
-  expect(out.text()).not.toContain("⏺ unit");
-});
-
-// spec: cli-test-test-1.2
-unit("remove deletes the temporary files, trying again while they cannot be removed, until it gives up", async () => {
-  const dir = tempDir();
-  writeFileSync(join(dir, "file"), "kept");
-  let busy = true;
-  const del = (target: string) => {
-    if (busy) throw new Error("busy");
-    rmSync(target, { recursive: true, force: true });
-  };
-  expect(await remove(dir, 200, del)).toBe(false);
-  expect(existsSync(join(dir, "file"))).toBe(true);
-  setTimeout(() => (busy = false), 200);
-  expect(await remove(dir, 5000, del)).toBe(true);
-  expect(existsSync(dir)).toBe(false);
-});
-
-// spec: cli-test-test-1.8
-unit("remove deletes read-only files in read-only folders, leaving what a symbolic link names", async () => {
-  const dir = tempDir();
-  const outside = tempDir();
-  chmodSync(outside, 0o500);
-  mkdirSync(join(dir, "locked/deeper"), { recursive: true });
-  writeFileSync(join(dir, "locked/deeper/file"), "read-only");
-  chmodSync(join(dir, "locked/deeper/file"), 0o400);
-  symlinkSync(outside, join(dir, "locked/link"));
-  chmodSync(join(dir, "locked/deeper"), 0o500);
-  chmodSync(join(dir, "locked"), 0o000);
-  expect(await remove(dir, 0)).toBe(true);
-  expect(existsSync(dir)).toBe(false);
-  expect(statSync(outside).mode & 0o777).toBe(0o500);
-  chmodSync(outside, 0o700);
-});
-
-// spec: cli-test-test-1.8
-unit("writable skips what is gone", () => {
-  expect(() => writable(join(tempDir(), "gone"))).not.toThrow();
-});
-
-// spec: cli-test-test-1.9, cli-test-test-1.12
-unit("test runs the specs' evals as prompts to the agent, graded, with no other setup", async () => {
-  const root = tempDir();
-  files(root, { "specs/a.md": "# a\n\n## 2. evals\n- 2.1 does a\n" });
-  const prompts: string[] = [];
-  const agent: Agent = async (task) => (prompts.push(task.prompt), { failure: undefined, output: "passed" });
-  const out = sink();
-  expect(await test(fakeRun({}).run, root, ["evals"], out.write, clock(1000), undefined, { agent, model: undefined, agentDir: undefined })).toBe(0);
-  expect(prompts[0]).toBe("does a");
-  expect(out.text()).toContain("⏺ evals  running 1 evals\n⏺ evals  a-2.1 does a passed (1.0s, 0 tokens)\n");
-  expect(out.text()).toEndWith("Test: success. 1 of 1 suites passed, 1 tests passed, 0 failed.\n");
-});
-
-// spec: cli-test-test-1.14, config-config-1.5
-unit("test runs at most as many evals at once as the project's config allows", async () => {
-  const root = tempDir();
-  files(root, { ".gg.yaml": "parallel: 2\n", "specs/a.md": "# a\n\n## 2. evals\n- 2.1 does a\n- 2.2 does b\n- 2.3 does c\n- 2.4 does d\n" });
-  let running = 0;
-  let most = 0;
-  const agent: Agent = async (task) => {
-    if (task.prompt.startsWith("Grade")) {
-      return { failure: undefined, output: "passed" };
-    }
-    most = Math.max(most, ++running);
-    await Bun.sleep(10);
-    running--;
-    return { failure: undefined, output: "" };
-  };
-  const out = sink();
-  expect(await test(fakeRun({}).run, root, ["evals"], out.write, clock(1000), undefined, { agent, model: undefined, agentDir: undefined })).toBe(0);
-  expect(most).toBe(2);
-});
-
-unit("test fails the evals when the project's config cannot be read", async () => {
-  const root = tempDir();
-  files(root, { ".gg.yaml": "eval_tokens: [1]\n" });
-  const out = sink();
-  expect(await test(fakeRun({}).run, root, ["evals"], out.write)).toBe(1);
-  expect(out.text()).toContain("⏺ evals  running 0 evals\n");
-  expect(out.text()).toContain("eval_tokens is not a number of tokens above zero");
+  const root = project();
+  await runTests(root, options({ spec: "demo-demo-1.1" }), deps, () => {});
+  expect(seen).toEqual(["says hello"]);
+  seen.length = 0;
+  await runTests(root, options({ ids: new Set(["demo-demo-1.2", "demo-demo-2.2"]) }), deps, () => {});
+  expect(seen.sort()).toEqual(["demo-demo-2.2", "says bye"]);
+  await runTests(root, options({ ids: new Set(["x"]), spec: "demo-demo-1.1" }), deps, () => {});
+  await runTests(root, options({ ids: new Set(["demo-demo-1.1"]), spec: "demo-demo-1.1" }), deps, () => {});
+  expect(units.map((u) => (u ? [...u] : undefined))).toEqual([["demo-demo-1.1"], ["demo-demo-1.2", "demo-demo-2.2"], [], ["demo-demo-1.1"]]);
+  const lines: string[] = [];
+  await runTests(root, options({ suites: ["evals"] }), deps, (l) => lines.push(l));
+  expect(lines.some((l) => l.includes("unit") || l.includes("bdd"))).toBe(false);
 });

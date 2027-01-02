@@ -1,91 +1,183 @@
-// `gg apply`: plans and then generates. When specs have drifted from the lockfile, as
-// `gg state ls` lists them, runs `gg plan --fix` first, then runs the generate skill.
+// `gg apply`: writes the tests planned items lack, then has an agent generate src until `gg test`
+// passes, and marks the items applied.
+// spec: cli-apply-apply-1.1, cli-apply-apply-1.2, cli-apply-apply-1.3, cli-apply-apply-1.4, cli-apply-apply-1.5
+// spec: cli-apply-apply-1.6, cli-apply-apply-1.7, cli-apply-apply-1.8, cli-apply-apply-1.9, cli-apply-apply-1.10
+// spec: cli-apply-apply-1.11, cli-apply-apply-1.12, cli-apply-apply-1.13, cli-apply-apply-1.14
+// spec: cli-apply-apply-3.1.1, cli-apply-apply-3.2.1, cli-apply-apply-3.3.1
+import { join } from "node:path";
+import type { Agent } from "../agent/agent.ts";
+import { keep, readOnly } from "../protect/protect.ts";
+import { itemIdOf, parseSpec, type SpecItem } from "../specs/specs.ts";
+import { addItem, type Checker } from "../state/add.ts";
+import { LOCKFILE, projectRows, type Row } from "../state/lock.ts";
+import { removeItem } from "../state/rm.ts";
+import type { TestSummary } from "../test/test.ts";
+import { writeTests } from "../testgen/testgen.ts";
+import { pruneTests } from "./prune.ts";
+import { generatePrompt, reworkPrompt, SUMMARY_PROMPT } from "./prompts.ts";
+import { formatBlockers, formatSummary, isBlocker, messageLines, parseBlocker, parseSummary, type Blocker, type Summary } from "./report.ts";
+import { readFileSync } from "node:fs";
 
-import type { Agent } from "../agent/agent";
-import type { Write } from "../agent/log";
-import { EXIT_FAILURE, EXIT_OK } from "../cli/exit";
-import { changedSpecs, generate } from "../generate/generate";
-import { type Keys, planned } from "../plan/plan";
-import type { Notify } from "../herdr/herdr";
-import * as lock from "../state/lock";
-import { drift } from "../state/lock";
-import { dangling, describe, leftover } from "../refs/refs";
-import type { Thinking } from "../config/config";
-
-/** How `gg apply` was called, and what it is configured with. */
-export interface Options {
-  /** Generates even if plan changes are outstanding. */
+export interface ApplyOptions {
   force: boolean;
-  /** Logs all output: also what the agent does and thinks, as it happens. */
   verbose: boolean;
-  /** The model the agent thinks with. */
-  model: string | undefined;
-  /** How hard the agent thinks. */
-  thinking?: Thinking;
-  /** The directory holding the agent's settings, models and credentials. */
-  agentDir: string | undefined;
-  /** How often, in seconds, the agent is asked for a progress overview as it generates. Without it, every 5 minutes. */
-  progressSeconds?: number;
-  /** Runs every test, not only those of the changed specs. */
-  fullRegressionSuite?: boolean;
-  /** Tells herdr what gg is doing: plan tells it gg needs input while it asks to accept a fix. */
-  notify?: Notify;
+  fullRegressionSuite: boolean;
 }
 
-/**
- * Runs `gg plan --fix` in the project directory `root` when specs are added or modified,
- * then the generate skill, which runs only the tests of the specs with planned or removed
- * items, unless `fullRegressionSuite`, when it runs every test, and removes the code of the
- * removed items. Plan runs with the user accepting or rejecting each fix with `keys`. When
- * plan fails, it stops without generating, unless `force`: when plan ran to its end but left
- * specs drifted, such as those whose fix was rejected, it says it refuses to generate. Once
- * generating succeeds, `finish` checks the references of src and records what was applied.
- * Returns the exit code: that of plan when it fails and apply stops, otherwise that of
- * generating, which fails when the generate skill ends without its summary line. While plan
- * waits for the user to accept or reject a fix, it tells herdr, `notify`, gg needs input.
- * spec: herdr-integration-herdr-integration-1.6, cli-apply-apply-1.1, cli-apply-apply-1.2, cli-apply-apply-1.8, cli-apply-apply-1.11, cli-apply-apply-1.12, cli-apply-apply-3.1.1, cli-apply-apply-3.3.1
- */
-export async function apply(agent: Agent, root: string, options: Options, keys: Keys, out: Write, err: Write): Promise<number> {
-  const { force, verbose, model, thinking, agentDir, progressSeconds, notify } = options;
-  if (drift(root).length > 0) {
-    const plan = await planned(agent, root, { fix: true, verbose, model, thinking, agentDir, notify }, keys, out, err);
-    if (plan.code !== EXIT_OK && !force) {
-      const left = drift(root).length;
-      if (plan.completed && left > 0) {
-        err(`gg: refusing to generate: ${left} added or modified specs have not passed plan (see \`gg state ls\`). Run \`gg plan --fix\` first.\n`);
-      }
-      return plan.code;
+export interface ApplyDeps {
+  agent: (onText: (text: string) => void, onVerbose?: (line: string) => void) => Promise<Agent>;
+  /** Runs `gg test` quietly: every test with no ids, else the tests of those spec items. */
+  test: (ids?: Set<string>) => Promise<TestSummary>;
+  check: Checker;
+  write: (text: string) => void;
+  /** Milliseconds between progress updates. */
+  progressMs: number;
+  /** The most iterations to rework failing tests (config-config-3.5). */
+  iterations?: number;
+}
+
+export const MAX_ITERATIONS = 3;
+
+/** The ids of every item of the spec files with planned or removed items, and of the removed items. */
+export function scopeOf(root: string, rows: Row[]): Set<string> {
+  const files = new Set(rows.filter((r) => r.state === "planned" || r.state === "removed").map((r) => r.file));
+  const ids = new Set<string>();
+  for (const file of files) {
+    let items: SpecItem[] = [];
+    try {
+      items = parseSpec(file, readFileSync(join(root, file), "utf8"));
+    } catch {
+      items = [];
     }
+    for (const item of items) ids.add(itemIdOf(item));
   }
-  const [toApply, toRemove] = [lock.planned(root), lock.removed(root)];
-  const scope = { full: options.fullRegressionSuite ?? false, changed: changedSpecs([...toApply, ...toRemove]), removed: toRemove };
-  const code = await generate(agent, root, { force, verbose, model, thinking, agentDir, progressSeconds, scope, needsSummary: true }, out, err);
-  return code === EXIT_OK ? finish(root, toApply, toRemove, err) : code;
+  for (const r of rows) if (r.state === "removed") ids.add(itemIdOf(r));
+  return ids;
 }
 
-/**
- * Once generating succeeded: fails when src references an item that is neither in the specs
- * nor removed in the lockfile, or still references a removed item. Otherwise removes each
- * removed item from the lockfile, as `gg state rm` does, and marks each planned item, of
- * `toApply`, applied, as `gg state add --applied` does. On failure the items are left planned.
- * spec: cli-apply-apply-1.14, cli-apply-apply-1.15, cli-apply-apply-1.16
- */
-export function finish(root: string, toApply: lock.Item[], toRemove: lock.Item[], err: Write): number {
-  const current = lock.snapshot(root);
-  const strays = dangling(root, current, toRemove);
-  if (strays.length > 0) {
-    err(`gg: src references spec items that are neither in the specs nor removed: ${describe(strays)}\n`);
-    return EXIT_FAILURE;
+export function failuresOf(summary: TestSummary): string {
+  return summary.suites
+    .filter((s) => s.failures.length > 0)
+    .map((s) => [`# ${s.name}`, ...s.failures].join("\n"))
+    .join("\n\n");
+}
+
+/** Runs apply, returning its exit code; the caller waits for a keypress. */
+export async function apply(root: string, options: ApplyOptions, deps: ApplyDeps): Promise<number> {
+  const out = (line: string) => deps.write(`${line}\n`);
+  const rows = projectRows(root);
+  const drifted = rows.filter((r) => r.state === "added" || r.state === "modified");
+  if (drifted.length > 0 && !options.force) {
+    for (const r of drifted) out(`⏺ gg: ${r.file} ${r.number} is ${r.state}, so run \`gg plan\` first, or \`gg apply --force\`.`);
+    return 1;
   }
-  const left = leftover(root, current, toRemove);
-  if (left.length > 0) {
-    err(`gg: src still references removed spec items: ${describe(left)}\n`);
-    return EXIT_FAILURE;
+  const planned = rows.filter((r) => r.state === "planned" && r.item).map((r) => r.item!);
+  const removedRows = rows.filter((r) => r.state === "removed");
+  const removed = removedRows.map((r) => itemIdOf(r));
+  const scope = options.fullRegressionSuite ? undefined : scopeOf(root, rows);
+  const specs = [...new Set(rows.filter((r) => r.state === "planned" || r.state === "removed").map((r) => r.file))];
+
+  const blockers: Blocker[] = [];
+  let summary: Summary | undefined;
+  let phase = "writing tests";
+  let messages = 0;
+  let lastTests: TestSummary | undefined;
+  let iterations = 0;
+  const started = Date.now();
+  const onText = (text: string) => {
+    if (isBlocker(text)) {
+      blockers.push(parseBlocker(text));
+      return;
+    }
+    const found = parseSummary(text);
+    if (found) summary = found;
+    for (const line of messageLines(text)) {
+      messages++;
+      out(line);
+    }
+  };
+  const progress = setInterval(() => {
+    const minutes = Math.round((Date.now() - started) / 60000);
+    const tests = lastTests
+      ? `${lastTests.passed} of ${lastTests.passed + lastTests.failed} tests passing`
+      : "no tests run yet";
+    out("");
+    out("==============================");
+    out("progress update");
+    out("==============================");
+    out(`>> ${phase}, ${minutes} minutes in, ${messages} messages so far, ${tests}.`);
+    out("");
+  }, deps.progressMs);
+
+  const restoreSpecs = readOnly(join(root, "specs"));
+  const restoreLock = keep(join(root, LOCKFILE));
+  let agent: Agent | undefined;
+  let ok = false;
+  try {
+    pruneTests(root, new Set(removed));
+    agent = await deps.agent(onText, options.verbose ? out : undefined);
+    if (planned.length > 0) await writeTests(root, agent, planned, () => {});
+    phase = "generating src";
+    summary = undefined;
+    await agent.prompt(generatePrompt(planned, removed, specs, options.fullRegressionSuite));
+    for (let asked = 0; summary === undefined && asked < 2; asked++) await agent.prompt(SUMMARY_PROMPT);
+    if (summary === undefined) {
+      blockers.push({ items: [], lines: ["the agent stopped without a summary"] });
+    }
+    while ((summary as Summary | undefined)?.ok) {
+      phase = `testing (iteration ${iterations + 1})`;
+      lastTests = await deps.test(scope);
+      iterations++;
+      out(`⏺ gg test: ${lastTests.passed} tests passed, ${lastTests.failed} failed.`);
+      if (lastTests.ok) {
+        ok = true;
+        break;
+      }
+      if (iterations >= (deps.iterations ?? MAX_ITERATIONS)) {
+        blockers.push({
+          items: [],
+          lines: [`tests still fail after ${iterations} iterations:`, ...failuresOf(lastTests).split("\n").filter((l) => l.startsWith("  - ")).map((l) => l.trim())],
+        });
+        break;
+      }
+      phase = "reworking src";
+      summary = undefined;
+      await agent.prompt(reworkPrompt(failuresOf(lastTests)));
+      for (let asked = 0; summary === undefined && asked < 2; asked++) await agent.prompt(SUMMARY_PROMPT);
+      if (summary === undefined) blockers.push({ items: [], lines: ["the agent stopped without a summary"] });
+    }
+  } catch (error) {
+    out(`⏺ gg: ${error instanceof Error ? error.message : String(error)}`);
+    ok = false;
+  } finally {
+    clearInterval(progress);
+    agent?.dispose();
+    restoreLock();
+    restoreSpecs();
   }
-  const failures = [
-    ...toRemove.map((item) => lock.rm(root, item.file, item.number, item.path)),
-    ...toApply.map((item) => lock.add(root, item.file, item.number, item.path, true)),
-  ].filter((failure) => failure !== undefined);
-  failures.forEach((why) => err(`gg: ${why}\n`));
-  return failures.length === 0 ? EXIT_OK : EXIT_FAILURE;
+
+  const bdd = lastTests?.suites.find((s) => s.name === "bdd");
+  const final: Summary = {
+    ok,
+    specs: summary?.specs ?? 0,
+    files: summary?.files ?? 0,
+    passed: bdd && bdd.passed + bdd.failed > 0 ? bdd.passed : (summary?.passed ?? 0),
+    failed: bdd && bdd.passed + bdd.failed > 0 ? bdd.failed : (summary?.failed ?? 0),
+    iterations: Math.max(iterations, summary?.iterations ?? 0),
+  };
+  if (ok) {
+    for (const item of planned) await addItem(root, item.file, item.number, { path: item.path, applied: true }, deps.check);
+    for (const r of removedRows) removeItem(root, r.file, r.number, r.path);
+    out("");
+    out(formatSummary(final));
+    return 0;
+  }
+  out("");
+  out(formatSummary(final));
+  const lines = formatBlockers(blockers);
+  if (lines.length > 0) {
+    out("");
+    for (const line of lines) out(line);
+  }
+  return 1;
 }

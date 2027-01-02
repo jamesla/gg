@@ -1,92 +1,57 @@
+// spec: cli-init-init-1.1, cli-init-init-1.2, cli-init-init-1.3, cli-init-init-1.4, cli-init-init-1.5
+// spec: cli-scaffold-feature-feature-1.1, cli-scaffold-feature-feature-1.2
 import { expect, test } from "bun:test";
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { CONFIG_TEMPLATE } from "../config/config.ts";
+import { scaffoldFeature } from "../scaffold/scaffold.ts";
+import { formatErrors, numberingErrors, parseSpec } from "../specs/specs.ts";
+import { CLAUDE_MD, FEATURE, SPECS_MD } from "../templates/templates.ts";
+import { BOARD_SPEC, init, inGitRepo } from "./init.ts";
 
-import { tempDir } from "../../tests/unit/helpers";
-import { CONFIG, CONFIG_FILE } from "../config/config";
-import { BOARD_SPEC, CLAUDE, CLAUDE_FILE, inGitRepository, init, OUTSIDE_GIT, SPECS, SPECS_FILE } from "./init";
-
-/** A new directory at the root of a git repository. spec: cli-init-init-1.5 */
-function repo(): string {
-  const root = tempDir();
+const repo = () => {
+  const root = mkdtempSync(join(tmpdir(), "gg-unit-init-"));
   mkdirSync(join(root, ".git"));
   return root;
-}
+};
 
-test("init creates the specs file and the board example feature, and nothing else", () => {
+test("initialises a project with a board feature, then creates nothing more", () => {
   const root = repo();
-  expect(init(root)).toBeUndefined();
-  expect(readFileSync(join(root, SPECS_FILE), "utf8")).toBe(SPECS);
+  expect(init(root)).toEqual([".gg.yaml", "specs/specs.md", "CLAUDE.md", "specs/board/board.md"]);
+  expect(readFileSync(join(root, ".gg.yaml"), "utf8")).toBe(CONFIG_TEMPLATE);
+  expect(readFileSync(join(root, "specs/specs.md"), "utf8")).toBe(SPECS_MD);
+  expect(readFileSync(join(root, "CLAUDE.md"), "utf8")).toBe(CLAUDE_MD);
   expect(readFileSync(join(root, "specs/board/board.md"), "utf8")).toBe(BOARD_SPEC);
-  expect(readFileSync(join(root, CONFIG_FILE), "utf8")).toBe(CONFIG);
-  expect(readFileSync(join(root, CLAUDE_FILE), "utf8")).toBe(CLAUDE);
-  expect(readdirSync(root).sort()).toEqual([".gg.yaml", ".git", CLAUDE_FILE, "specs"]);
-  expect(readdirSync(join(root, "specs")).sort()).toEqual(["board", "specs.md"]);
+  expect(init(root)).toEqual([]);
 });
 
-test("init creates only the config in a project whose specs exist, and scaffolds no board", () => {
+test("the board spec passes plan's checks", () => {
+  expect(formatErrors(BOARD_SPEC)).toEqual([]);
+  expect(numberingErrors(parseSpec("specs/board/board.md", BOARD_SPEC))).toEqual([]);
+  expect(BOARD_SPEC).toContain("card");
+});
+
+test("scaffolds no board when a feature exists", () => {
   const root = repo();
-  mkdirSync(join(root, "specs"));
-  writeFileSync(join(root, SPECS_FILE), "mine");
-  expect(init(root)).toBeUndefined();
-  expect(readFileSync(join(root, SPECS_FILE), "utf8")).toBe("mine");
-  expect(readdirSync(join(root, "specs"))).toEqual(["specs.md"]);
-  expect(readFileSync(join(root, CONFIG_FILE), "utf8")).toBe(CONFIG);
+  mkdirSync(join(root, "specs", "todo"), { recursive: true });
+  writeFileSync(join(root, "specs", "todo", "todo.md"), "# todo\n");
+  expect(init(root)).toEqual([".gg.yaml", "specs/specs.md", "CLAUDE.md"]);
 });
 
-test("init creates the specs file, but no board, in a specs directory that holds a feature", () => {
+test("refuses to run outside a git repository", () => {
+  const root = mkdtempSync(join(tmpdir(), "gg-unit-init-"));
+  expect(inGitRepo(root)).toBe(false);
+  expect(() => init(root)).toThrow("git");
+  mkdirSync(join(root, ".git"));
+  mkdirSync(join(root, "sub"));
+  expect(inGitRepo(join(root, "sub"))).toBe(true);
+});
+
+test("scaffolds a feature from the template", () => {
   const root = repo();
-  mkdirSync(join(root, "specs/todo"), { recursive: true });
-  writeFileSync(join(root, "specs/todo/todo.md"), "mine");
-  expect(init(root)).toBeUndefined();
-  expect(readFileSync(join(root, SPECS_FILE), "utf8")).toBe(SPECS);
-  expect(readdirSync(join(root, "specs")).sort()).toEqual(["specs.md", "todo"]);
-});
-
-test("init creates the specs and the board, but leaves the config, in a project that has only a config", () => {
-  const root = repo();
-  writeFileSync(join(root, CONFIG_FILE), "mine");
-  expect(init(root)).toBeUndefined();
-  expect(readFileSync(join(root, CONFIG_FILE), "utf8")).toBe("mine");
-  expect(readFileSync(join(root, SPECS_FILE), "utf8")).toBe(SPECS);
-  expect(readFileSync(join(root, "specs/board/board.md"), "utf8")).toBe(BOARD_SPEC);
-});
-
-test("init creates nothing in a project that has every component", () => {
-  const root = repo();
-  init(root);
-  writeFileSync(join(root, SPECS_FILE), "mine");
-  expect(init(root)).toBeUndefined();
-  expect(readFileSync(join(root, SPECS_FILE), "utf8")).toBe("mine");
-});
-
-test("init fails when the layout cannot be created", () => {
-  const root = join(repo(), "a-file");
-  writeFileSync(root, "a file, not a directory");
-  expect(init(root)).toStartWith("cannot create specs/specs.md: ");
-});
-
-test("init refuses to run outside a git repository, and creates nothing", () => {
-  const root = tempDir();
-  expect(init(root)).toBe(OUTSIDE_GIT);
-  expect(readdirSync(root)).toEqual([]);
-});
-
-test("init runs in a directory under the root of a git repository", () => {
-  const root = join(repo(), "app");
-  mkdirSync(root);
-  expect(inGitRepository(root)).toBe(true);
-  expect(init(root)).toBeUndefined();
-  expect(inGitRepository(tempDir())).toBe(false);
-});
-
-test("init leaves a CLAUDE.md that is already there", () => {
-  const root = repo();
-  writeFileSync(join(root, CLAUDE_FILE), "mine");
-  expect(init(root)).toBeUndefined();
-  expect(readFileSync(join(root, CLAUDE_FILE), "utf8")).toBe("mine");
-});
-
-test("CLAUDE.md is the template of specs/cli/init/CLAUDE.md", () => {
-  expect(CLAUDE).toBe(readFileSync(join(import.meta.dirname, "../../specs/cli/init/CLAUDE.md"), "utf8"));
+  expect(scaffoldFeature(root, "hello-world")).toBe("specs/hello-world/hello-world.md");
+  expect(readFileSync(join(root, "specs/hello-world/hello-world.md"), "utf8")).toBe(FEATURE.replaceAll("<arg>", "hello-world"));
+  expect(() => scaffoldFeature(root, "hello-world")).toThrow("already exists");
+  expect(() => scaffoldFeature(root, "Bad Name")).toThrow("not a feature name");
 });

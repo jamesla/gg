@@ -1,204 +1,165 @@
+// spec: cli-apply-apply-1.1, cli-apply-apply-1.2, cli-apply-apply-1.3, cli-apply-apply-1.4, cli-apply-apply-1.5
+// spec: cli-apply-apply-1.7, cli-apply-apply-1.8, cli-apply-apply-1.9, cli-apply-apply-1.10, cli-apply-apply-1.11
+// spec: cli-apply-apply-1.12, cli-apply-apply-1.13, cli-apply-apply-3.1.1, cli-apply-apply-3.2.1, cli-apply-apply-3.3.1
 import { expect, test } from "bun:test";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Agent } from "../agent/agent.ts";
+import { addItem, type Checker } from "../state/add.ts";
+import { projectRows, readLock } from "../state/lock.ts";
+import type { TestSummary } from "../test/test.ts";
+import { apply, failuresOf, scopeOf, type ApplyOptions } from "./apply.ts";
 
-import { pressed, sink, tempDir } from "../../tests/unit/helpers";
-import { type Agent, type Done, instructions, type Task } from "../agent/agent";
-import { GENERATE_SKILL, itemsToRemove, testsToRun } from "../generate/generate";
-import type { Notify, Status } from "../herdr/herdr";
-import { Keys, planPrompt } from "../plan/plan";
-import * as lock from "../state/lock";
-import { apply, finish } from "./apply";
+const DEMO = "# demo\n\n## 1. requirements\n- 1.1 says hello\n\n## 2. evals\n- 2.1 says hello when asked\n";
+const SUCCESS = "Generate: success. 1 specs generated, 2 files changed, 1 scenarios passed, 0 failed, 1 iterations.";
+const FAILURE = "Generate: failure. 1 specs generated, 2 files changed, 0 scenarios passed, 1 failed, 3 iterations.";
+const pass: Checker = async () => ({ ok: true });
 
-/** An agent whose runs end, in turn, as `runs` says, each after saying its output. */
-function agentEnding(...runs: Partial<Done>[]): Agent & { tasks: Task[] } {
-  const tasks: Task[] = [];
-  const agent: Agent = async (task, watcher) => {
-    const done = { failure: undefined, output: DONE, ...runs[tasks.length] };
-    tasks.push(task);
-    watcher.thinking();
-    watcher.says(done.output);
-    return done;
-  };
-  return Object.assign(agent, { tasks });
-}
-
-/** A project directory whose specs hold two items, in a spec a bdd covers. */
-function project(): string {
-  const root = tempDir();
-  mkdirSync(join(root, "specs"));
-  writeFileSync(join(root, "specs/a.md"), "- 1 one\n- 2 two\n");
-  mkdirSync(join(root, "tests/bdd/features"), { recursive: true });
-  // A scenario for each item, so that plan has none to add. spec: cli-plan-plan-1.22
-  writeFileSync(join(root, "tests/bdd/features/a.feature"), "Feature: a\n\n  @a-1\n  Scenario: one\n\n  @a-2\n  Scenario: two\n");
+async function project(): Promise<string> {
+  const root = mkdtempSync(join(tmpdir(), "gg-unit-apply-"));
+  mkdirSync(join(root, "specs", "demo"), { recursive: true });
+  writeFileSync(join(root, "specs", "demo", "demo.md"), DEMO);
+  for (const n of ["1", "1.1", "2", "2.1"]) await addItem(root, "specs/demo/demo.md", n, {}, pass);
   return root;
 }
 
-/** The prompt of the generate skill, running the tests of the `changed` specs, or, `full`, every test. */
-function generatePrompt(changed: string[] = ["specs/a.md"], full = false): string {
-  return `${instructions(GENERATE_SKILL)}\n\n${testsToRun({ full, changed })}`;
+const green: TestSummary = { ok: true, passed: 2, failed: 0, suites: [{ name: "bdd", ok: true, passed: 2, failed: 0, failures: [], stubbed: [] }] };
+const red: TestSummary = { ok: false, passed: 0, failed: 1, suites: [{ name: "unit", ok: false, passed: 0, failed: 1, failures: ["  - says bye"], stubbed: [] }] };
+
+interface Run {
+  code: number;
+  out: string;
+  prompts: string[];
+  tested: (Set<string> | undefined)[];
 }
 
-async function run(agent: Agent, root: string, keys: string, flags: { force?: boolean; verbose?: boolean; fullRegressionSuite?: boolean; notify?: Notify } = {}) {
-  const [out, err, pressedKeys] = [sink(), sink(), new Keys(pressed(keys))];
-  const options = { force: flags.force ?? false, verbose: flags.verbose ?? false, model: "fake/fake", agentDir: "/pi", fullRegressionSuite: flags.fullRegressionSuite, notify: flags.notify };
-  const code = await apply(agent, root, options, pressedKeys, out.write, err.write);
-  await pressedKeys.close();
-  return { code, out: out.text(), err: err.text() };
-}
-
-/** A reference's marker, kept out of this file's text so that its fixtures are not references of gg's own src. */
-const SPEC = ["spec", ":"].join("");
-
-/** The summary line the generate skill ends with when it succeeds. */
-const DONE = "Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations.";
-
-const FIX = JSON.stringify([{ specFile: "specs/a.md", specNumber: "1", suggestedFix: "- 1 ONE" }]);
-
-test("apply plans with --fix when specs are added or modified, then generates once plan has completed", async () => {
-  const [agent, root] = [agentEnding({ output: FIX }, { output: DONE }), project()];
-  const ran = await run(agent, root, "y");
-  expect(ran.code).toBe(0);
-  expect(ran.err).toBe("");
-  expect(ran.out).toContain("Accept? (y/n/a) ");
-  expect(ran.out).toEndWith(`Lint: 1 changed, 0 rejected, 0 previously passing (ignored).\n\n${DONE}\n`);
-  expect(readFileSync(join(root, "specs/a.md"), "utf8")).toBe("- 1 ONE\n- 2 two\n");
-  expect(agent.tasks.map((task) => task.prompt)).toEqual([planPrompt(), generatePrompt()]);
-  expect(agent.tasks).toMatchObject([
-    { cwd: root, model: "fake/fake", agentDir: "/pi" },
-    { cwd: root, model: "fake/fake", agentDir: "/pi" },
-  ]);
-});
-
-test("apply tells herdr gg needs input while plan asks to accept or reject a fix, and working again once answered", async () => {
-  // spec: herdr-integration-herdr-integration-1.6
-  for (const key of ["y", "n"]) {
-    const told: Status[] = [];
-    const [agent, root] = [agentEnding({ output: FIX }, { output: DONE }), project()];
-    await run(agent, root, key, { force: true, notify: (status) => void told.push(status) });
-    expect(told).toEqual(["needs input", "working"]);
-  }
-});
-
-test("apply only generates when no spec is added or modified, then marks the planned items applied", async () => {
-  const [agent, root] = [agentEnding({ output: DONE }), project()];
-  lock.add(root, "specs/a.md", "1");
-  lock.add(root, "specs/a.md", "2");
-  expect(await run(agent, root, "")).toEqual({ code: 0, out: `\n${DONE}\n`, err: "" });
-  expect(agent.tasks.map((task) => task.prompt)).toEqual([generatePrompt()]);
-  expect(lock.states(root).map(({ state }) => state)).toEqual(["applied", "applied"]);
-  const again = agentEnding({ output: DONE });
-  expect(await run(again, root, "")).toMatchObject({ code: 0, err: "" });
-  expect(again.tasks.map((task) => task.prompt)).toEqual([generatePrompt([])]);
-});
-
-// spec: cli-apply-apply-1.14
-test("apply leaves the planned items planned when generating fails", async () => {
-  const root = project();
-  lock.add(root, "specs/a.md", "1");
-  lock.add(root, "specs/a.md", "2");
-  const failed = "Generate: failure. 1 specs generated, 1 files changed, 0 scenarios passed, 1 failed, 1 iterations.";
-  expect(await run(agentEnding({ output: failed }), root, "")).toMatchObject({ code: 1 });
-  expect(lock.states(root).map(({ state }) => state)).toEqual(["planned", "planned"]);
-});
-
-// spec: cli-apply-apply-1.15
-test("apply has the code of each removed item removed, then removes it from the lockfile", async () => {
-  const root = project();
-  lock.add(root, "specs/a.md", "1", undefined, true);
-  lock.add(root, "specs/a.md", "2", undefined, true);
-  writeFileSync(join(root, "specs/a.md"), "- 1 one\n");
-  mkdirSync(join(root, "src"));
-  writeFileSync(join(root, "src/a.ts"), `// ${SPEC} a-1, a-2\n`);
-  const agent: Agent & { tasks: Task[] } = Object.assign(
-    async (task: Task, watcher: Parameters<Agent>[1]) => {
-      agent.tasks.push(task);
-      writeFileSync(join(root, "src/a.ts"), `// ${SPEC} a-1\n`);
-      watcher.says(DONE);
-      return { failure: undefined, output: DONE };
+async function run(root: string, replies: string[], tests: TestSummary[] = [green], options: Partial<ApplyOptions> = {}, progressMs = 60_000, delay = 0, iterations?: number): Promise<Run> {
+  let out = "";
+  const prompts: string[] = [];
+  const tested: (Set<string> | undefined)[] = [];
+  const code = await apply(
+    root,
+    { force: false, verbose: false, fullRegressionSuite: false, ...options },
+    {
+      agent: async (onText, onVerbose) => {
+        onVerbose?.("$ bash {}");
+        return {
+          async prompt(text: string) {
+            prompts.push(text);
+            if (delay) await new Promise((r) => setTimeout(r, delay));
+            try {
+              appendFileSync(join(root, "specs", "demo", "demo.md"), "- 9.9 planted\n");
+            } catch {
+              // specs are read-only while the agent works
+            }
+            const reply = replies.length > 1 ? replies.shift()! : replies[0]!;
+            if (reply === "throw") throw new Error("model down");
+            onText(reply);
+            return reply;
+          },
+          tokens: 0,
+          transcript: [],
+          dispose() {},
+        } as Agent;
+      },
+      test: async (ids) => {
+        tested.push(ids);
+        return tests.length > 1 ? tests.shift()! : tests[0]!;
+      },
+      check: pass,
+      iterations,
+      write: (t) => (out += t),
+      progressMs,
     },
-    { tasks: [] as Task[] },
   );
-  expect(await run(agent, root, "")).toMatchObject({ code: 0, err: "" });
-  expect(agent.tasks[0]?.prompt).toBe(`${generatePrompt()}${itemsToRemove([{ file: "specs/a.md", number: "2" }])}`);
-  expect(lock.states(root).map(({ item, state }) => `${item.number} ${state}`)).toEqual(["1 applied"]);
+  return { code, out, prompts, tested };
+}
+
+test("generates, tests and marks the planned items applied", async () => {
+  const root = await project();
+  const { code, out, prompts, tested } = await run(root, [`one step\n${SUCCESS}`]);
+  expect(code).toBe(0);
+  expect(out).toContain("⏺ one step\n");
+  expect(out).not.toContain("Generate: success. 1 specs generated, 2 files changed, 1 scenarios");
+  expect(out.trimEnd().split("\n").at(-1)).toBe("Generate: success. 1 specs generated, 2 files changed, 2 scenarios passed, 0 failed, 1 iterations.");
+  expect(prompts).toHaveLength(4);
+  expect(prompts[3]).toContain("demo-demo-1.1");
+  expect([...tested[0]!]).toEqual(["demo-demo-1", "demo-demo-1.1", "demo-demo-2", "demo-demo-2.1"]);
+  expect(projectRows(root).every((r) => r.state === "applied")).toBe(true);
+  expect(readFileSync(join(root, "specs", "demo", "demo.md"), "utf8")).toBe(DEMO);
 });
 
-// spec: cli-apply-apply-1.15, cli-apply-apply-1.16
-test("apply fails when src still references a removed item, or one neither in the specs nor removed", async () => {
-  const root = project();
-  lock.add(root, "specs/a.md", "1");
-  lock.add(root, "specs/a.md", "2");
-  writeFileSync(join(root, "specs/a.md"), "- 1 one\n");
-  mkdirSync(join(root, "src"));
-  writeFileSync(join(root, "src/a.ts"), `// ${SPEC} a-1, a-2\n`);
-  expect(await run(agentEnding({ output: DONE }), root, "")).toMatchObject({ code: 1, err: "gg: src still references removed spec items: a-2 (src/a.ts)\n" });
-  expect(lock.states(root).map(({ item, state }) => `${item.number} ${state}`)).toEqual(["1 planned", "2 removed"]);
-  writeFileSync(join(root, "src/a.ts"), `// ${SPEC} a-1, a-3\n`);
-  const stray = "gg: src references spec items that are neither in the specs nor removed: a-3 (src/a.ts)\n";
-  expect(await run(agentEnding({ output: DONE }), root, "")).toMatchObject({ code: 1, err: stray });
-  expect(lock.states(root).map(({ item, state }) => `${item.number} ${state}`)).toEqual(["1 planned", "2 removed"]);
+test("refuses to start while specs are added or modified, unless forced", async () => {
+  const root = await project();
+  writeFileSync(join(root, "specs", "demo", "demo.md"), DEMO.replace("says hello\n", "says hello loudly\n"));
+  const refused = await run(root, [SUCCESS]);
+  expect(refused.code).toBe(1);
+  expect(refused.out).toContain("specs/demo/demo.md 1.1 is modified");
+  expect(refused.prompts).toEqual([]);
+  expect((await run(root, [SUCCESS], [green], { force: true, fullRegressionSuite: true, verbose: true })).tested).toEqual([undefined]);
 });
 
-test("apply fails when it cannot record what it applied", () => {
-  const root = project();
-  lock.add(root, "specs/a.md", "1");
-  const toApply = lock.planned(root);
-  rmSync(join(root, lock.FILE));
-  mkdirSync(join(root, lock.FILE));
-  const err = sink();
-  expect(finish(root, toApply, [], err.write)).toBe(1);
-  expect(err.text()).toStartWith("gg: failed to write specs.lock: ");
+test("reworks failing code, then gives up after three iterations", async () => {
+  const root = await project();
+  const { code, out, prompts } = await run(root, [SUCCESS], [red]);
+  expect(code).toBe(1);
+  expect(prompts.filter((p) => p.includes("says bye"))).toHaveLength(2);
+  expect(out).toContain("Generate: failure.");
+  expect(out).toContain("   tests still fail after 3 iterations:\n   - says bye");
+  expect(projectRows(root).some((r) => r.state === "planned")).toBe(true);
+  // spec: config-config-3.5
+  const once = await run(await project(), [SUCCESS], [red], {}, 60_000, 0, 1);
+  expect(once.out).toContain("   tests still fail after 1 iterations:");
+  expect(once.out).toContain(" 1 iterations.");
+  const fixed = await run(await project(), [SUCCESS], [red, green]);
+  expect(fixed.code).toBe(0);
 });
 
-test("apply refuses to generate while a rejected fix leaves a plan change outstanding, unless forced", async () => {
-  const [agent, root] = [agentEnding({ output: FIX }), project()];
-  const ran = await run(agent, root, "n");
-  expect(ran.code).toBe(1);
-  expect(ran.err).toStartWith("gg: refusing to generate");
-  expect(agent.tasks).toHaveLength(1);
-  const forced = agentEnding({ output: FIX }, { output: DONE });
-  expect(await run(forced, project(), "n", { force: true })).toMatchObject({ code: 0, err: "" });
-  expect(forced.tasks.map((task) => task.prompt)).toEqual([planPrompt(), generatePrompt()]);
+test("fails when the agent reports failure, blockers, or no summary", async () => {
+  const blocked = await run(await project(), ["# blocker\nspecs/demo/demo.md:4 1.1 says hello\nwhy: cannot", FAILURE]);
+  expect(blocked.code).toBe(1);
+  expect(blocked.out).toContain("1 spec needs you before this can pass:\n\n1. specs/demo/demo.md 1.1\n   cannot");
+  const silent = await run(await project(), ["done"]);
+  expect(silent.code).toBe(1);
+  expect(silent.out).toContain("the agent stopped without a summary");
+  const silentRework = await run(await project(), [SUCCESS, SUCCESS, SUCCESS, SUCCESS, "done"], [red]);
+  expect(silentRework.out).toContain("the agent stopped without a summary");
+  const thrown = await run(await project(), ["throw"]);
+  expect(thrown.code).toBe(1);
+  expect(thrown.out).toContain("⏺ gg: model down");
+  const odd = await apply(await project(), { force: false, verbose: false, fullRegressionSuite: false }, {
+    agent: () => Promise.reject("no agent"),
+    test: async () => green,
+    check: pass,
+    write: () => {},
+    progressMs: 60_000,
+  });
+  expect(odd).toBe(1);
 });
 
-test("apply with verbose logs all output of planning and generating", async () => {
-  const ran = await run(agentEnding({ output: "[]" }, { output: DONE }), project(), "", { verbose: true });
-  expect(ran.code).toBe(0);
-  expect(ran.out).toStartWith("[]\n");
-  expect(ran.out).toEndWith(`\n${DONE}\n`);
-  expect(ran.err).toBe("thinking ...\nthinking ...\n");
+test("removes removed items' tests and lock entries on success", async () => {
+  const root = await project();
+  writeFileSync(join(root, "specs", "demo", "demo.md"), "# demo\n\n## 1. requirements\n- 1.1 says hello\n\n## 2. evals\n");
+  mkdirSync(join(root, "tests", "evals"), { recursive: true });
+  writeFileSync(join(root, "tests", "evals", "evals.json"), JSON.stringify({ evals: [{ id: 1, spec: "demo-demo-2.1", prompt: "p" }] }));
+  const { code, prompts } = await run(root, [SUCCESS]);
+  expect(code).toBe(0);
+  expect(prompts.at(-1)).toContain("- demo-demo-2.1");
+  expect(readLock(root).some((e) => e.specNumber === "2.1")).toBe(false);
+  expect(readFileSync(join(root, "tests", "evals", "evals.json"), "utf8")).not.toContain("demo-demo-2.1");
 });
 
-test("apply does not generate when plan fails", async () => {
-  const agent = agentEnding({ failure: "boom" }, { failure: "boom" }, { failure: "boom" });
-  const ran = await run(agent, project(), "");
-  expect(ran).toEqual({ code: 1, out: "", err: "gg: failed to plan: boom\n" });
-  expect(agent.tasks.map((task) => task.prompt)).not.toContain(generatePrompt());
+test("gives progress updates while it works", async () => {
+  const { out } = await run(await project(), [SUCCESS], [green], {}, 20, 30);
+  expect(out).toContain("==============================\nprogress update\n==============================\n>> ");
+  expect(out).toMatch(/>> .*no tests run yet/);
+  const later = await run(await project(), [SUCCESS], [red, green], {}, 20, 30);
+  expect(later.out).toMatch(/>> .*0 of 1 tests passing/);
 });
 
-test("apply --force generates even when plan fails", async () => {
-  const agent = agentEnding({ failure: "boom" }, { failure: "boom" }, { failure: "boom" }, { output: DONE });
-  const ran = await run(agent, project(), "", { force: true });
-  expect(ran).toEqual({ code: 0, out: `\n${DONE}\n`, err: "gg: failed to plan: boom\n" });
-  expect(agent.tasks.map((task) => task.prompt)).toEqual([planPrompt(), planPrompt(), planPrompt(), generatePrompt([])]);
-});
-
-test("apply runs only the tests of the specs with planned or removed items, unless asked for the full regression suite", async () => {
-  const root = project();
-  writeFileSync(join(root, "specs/b.md"), "- 1 one\n");
-  writeFileSync(join(root, "tests/bdd/features/b.feature"), "Feature: b\n");
-  lock.add(root, "specs/b.md", "1", undefined, true);
-  const agent = agentEnding({ output: "[]" }, { output: DONE });
-  expect(await run(agent, root, "")).toMatchObject({ code: 0, err: "" });
-  expect(agent.tasks[1]?.prompt).toBe(generatePrompt(["specs/a.md"]));
-  const full = agentEnding({ output: "[]" }, { output: DONE });
-  expect(await run(full, project(), "", { fullRegressionSuite: true })).toMatchObject({ code: 0, err: "" });
-  expect(full.tasks[1]?.prompt).toBe(generatePrompt([], true));
-});
-
-test("apply fails when the generate skill ends without its summary line", async () => {
-  const ran = await run(agentEnding({ output: "[]" }, { output: "done" }), project(), "");
-  expect(ran).toMatchObject({ code: 1, err: "gg: failed to generate: the generate skill ended without its summary line\n" });
-  expect(ran.out).toEndWith("⏺ done\n");
+test("scopes tests to the specs with planned or removed items", async () => {
+  const root = await project();
+  expect(scopeOf(root, [{ state: "removed", file: "specs/gone.md", number: "1.1", path: "gone", text: "-" }])).toEqual(new Set(["gone-1.1"]));
+  expect(failuresOf(red)).toBe("# unit\n  - says bye");
 });

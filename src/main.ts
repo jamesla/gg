@@ -1,21 +1,13 @@
-// The gg binary: gg's command line, run on the process's arguments and streams.
-
-import { registerBunOAuthFlows } from "@earendil-works/pi-ai/bun-oauth";
+// gg's entry: a bdd worker when gg test started it as one, else the cli.
+// spec: specs-1.1, specs-1.2
 import { execute } from "crustjs";
+import { app } from "./cli/app.ts";
+import { WORKER_ENV } from "./test/bdd.ts";
+import { runWorker } from "./test/bdd-worker.ts";
 
-import { piAgent } from "./agent/agent";
-import { cli } from "./cli/cli";
-import { inEval, stubbed } from "./stub/stub";
-import { CUCUMBER_ENV, runBddsOf } from "./test/cucumber";
-import { run } from "./test/run";
-
-// gg runs the bdds as a gg of its own, the bdd runner, which the programs the bdds start do not inherit.
-if (process.env[CUCUMBER_ENV] !== undefined) {
-  delete process.env[CUCUMBER_ENV];
-  process.exit(await runBddsOf(process.argv.slice(2), process.cwd()));
+const worker = process.env[WORKER_ENV];
+if (worker) {
+  await runWorker(process.cwd(), worker, (text) => process.stdout.write(text));
+  process.exit(0);
 }
-
-// A compiled binary holds pi's sign in flows itself: pi cannot load them from its files.
-registerBunOAuthFlows();
-// In an eval, gg answers from its stubs: its agent thinks with the stubbed model. spec: cli-test-test-1.17.1
-await execute(cli(inEval(process.env) ? stubbed(piAgent) : piAgent, run));
+await execute(app);

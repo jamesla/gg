@@ -1,540 +1,176 @@
-// `gg test`: the project's test harness. It runs its unit tests, bdds and evals, each as
-// the project's stack runs them, streaming a progress line as each suite starts and ends,
-// as each bdd feature and each eval ends, then shows one table of their results, what
-// failed in each, then a summary. The suites keep their temporary files in a directory of
-// the run, which is deleted once they complete. Given the name of a single test, an eval's
-// id or a bdd scenario's tag, only that test runs.
-// The evals are those of the specs' evals sections, each a prompt to an agent of the pi sdk,
-// graded, never run by an eval harness of the project's own.
-
-import { chmodSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+// `gg test`: runs the unit tests, bdds and evals in parallel, and reports them as per ./output.tpl.
+// spec: cli-test-test-1.1, cli-test-test-1.3, cli-test-test-1.4, cli-test-test-3.1, cli-test-test-3.2
+// spec: cli-test-test-3.3, cli-test-test-3.4, config-config-1.3
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { StringDecoder } from "node:string_decoder";
+import { describe, isStubbed, readEvals, type Eval, type EvalResult } from "./evals.ts";
+import { featureFiles, scenariosOf, type Scenario, type ScenarioResult } from "./bdd.ts";
+import { Pool } from "./pool.ts";
+import type { UnitResult } from "./unit.ts";
 
-import type { Write } from "../agent/log";
-import { EXIT_FAILURE, EXIT_OK } from "../cli/exit";
-import { readConfig } from "../config/config";
-import { type Grader, runGraded, specEvals } from "./graded";
-import type { Ran, Run } from "./run";
+export type SuiteName = "unit" | "bdd" | "evals";
 
-/** The suites of a project, in the order gg test runs and shows them. */
-export const SUITES = ["unit", "bdd", "evals"] as const;
-export type Suite = (typeof SUITES)[number];
-
-/** The flag of `gg test` that runs each suite on its own. */
-export const SUITE_FLAGS: Record<Suite, string> = { unit: "unit", bdd: "bdd", evals: "evals" };
-
-/** Folders the tests of a project are never in: what git, packages and builds leave. */
-const NOT_TESTS = new Set([".git", "node_modules", "result", "tmp", "coverage", ".direnv"]);
-
-/** The bdd feature files of the project in `root`, under `under`, relative to `root`. */
-function featureFiles(root: string, under = ""): string[] {
-  return readdirSync(join(root, under), { withFileTypes: true }).flatMap((entry) => {
-    const path = under === "" ? entry.name : `${under}/${entry.name}`;
-    if (entry.isDirectory()) {
-      return NOT_TESTS.has(entry.name) ? [] : featureFiles(root, path);
-    }
-    return entry.name.endsWith(".feature") ? [path] : [];
-  });
+export interface TestOptions {
+  suites: SuiteName[];
+  /** Runs only the tests of this spec item. */
+  spec?: string;
+  /** Runs only the tests of these spec items. */
+  ids?: Set<string>;
+  parallel: number;
+  evalTokens: number;
 }
 
-/** Whether a bdd feature of the project in `root` tags a scenario, or itself, `@<name>`. */
-export function tagged(root: string, name: string): boolean {
-  return featureFiles(root).some((file) =>
-    readFileSync(join(root, file), "utf8")
-      .split("\n")
-      .some((line) => line.trim().startsWith("@") && line.trim().split(/\s+/).includes(`@${name}`)),
-  );
+export interface TestDeps {
+  unit: (root: string, ids?: Set<string>) => Promise<UnitResult>;
+  scenario: (root: string, scenario: Scenario) => Promise<ScenarioResult>;
+  evaluate: (e: Eval, limit: number) => Promise<EvalResult>;
 }
 
-/** The single test gg test runs alone: its name, an eval's id or a bdd scenario's tag, and the suites that hold it. spec: cli-test-test-3.5 */
-export interface Single {
-  name: string;
-  suites: Suite[];
-}
-
-/**
- * The single test `name` names in the project `root`, e.g. `cli-test-test-2.1`: the eval of
- * that id, or the bdd scenario tagged with it, of the suites `only` names, or of any when it
- * names none; or why gg test cannot run it: it is no test of the project. spec: cli-test-test-3.5
- */
-export function singleOf(root: string, name: string, only: Suite[]): { single: Single } | { failure: string } {
-  const held: Record<Suite, () => boolean> = {
-    unit: () => false,
-    bdd: () => tagged(root, name),
-    evals: () => specEvals(root).some((found) => found.id === name),
-  };
-  const suites = SUITES.filter((suite) => (only.length === 0 || only.includes(suite)) && held[suite]());
-  if (suites.length === 0) {
-    return { failure: `${name} is not a test of the project: name an eval or the tag of a bdd scenario, e.g. cli-test-test-2.1` };
-  }
-  return { single: { name, suites } };
-}
-
-/** How a suite ended: how many of its tests passed and failed, and what failed. */
-export interface Result {
-  suite: Suite;
+export interface SuiteSummary {
+  name: SuiteName;
+  ok: boolean;
   passed: number;
   failed: number;
+  /** The failures section's lines for this suite. */
   failures: string[];
-  /** The tests that ran that are marked stubbed: their result depends on how a stubbed endpoint would really behave. */
-  stubbed?: string[];
-  /** What gg test shows under the suite's end of each test that failed: its name, then why it failed. spec: cli-test-test-1.1 */
-  details?: string[][];
+  /** The stubbed warning's lines for this suite. */
+  stubbed: string[];
 }
 
-/** The tag of a bdd scenario marked stubbed. spec: cli-test-test-1.5 */
-export const STUBBED_TAG = "@stubbed";
-/** The warning gg test shows above the marked tests that ran. spec: cli-test-test-1.6 */
-export const STUBBED_WARNING = "Warning: stubbed, may not be representative of the real endpoint.";
-
-/** The time now, in milliseconds. */
-export type Clock = () => number;
-
-/** How often gg test reads what cucumber has reported so far, in milliseconds. */
-const POLL_MS = 100;
-
-/**
- * Where the suites of a run keep their temporary files: the directory the variables name,
- * which programs make their temporary files in.
- */
-interface Temp {
-  dir: string;
-  env: Record<string, string>;
+export interface TestSummary {
+  ok: boolean;
+  suites: SuiteSummary[];
+  passed: number;
+  failed: number;
 }
 
-/** A new directory for the temporary files of a run of the suites. */
-function tempOf(): Temp {
-  const dir = mkdtempSync(join(tmpdir(), "gg-test-"));
-  return { dir, env: { TMPDIR: dir, TMP: dir, TEMP: dir } };
+const secs = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
+const label = (name: SuiteName) => `⏺ ${name.padEnd(7)}`;
+const indent = (text: string, prefix: string) =>
+  text
+    .split("\n")
+    .filter((l) => l.trim() !== "")
+    .slice(0, 6)
+    .map((l) => `${prefix}${l}`);
+
+function selected(ids: string[], options: TestOptions): boolean {
+  if (options.spec !== undefined && !ids.includes(options.spec)) return false;
+  if (options.ids !== undefined && !ids.some((id) => options.ids!.has(id))) return false;
+  return true;
 }
 
-/** A command line, as gg shows it. */
-function shown(command: string, args: string[]): string {
-  return `\`${[command, ...args].join(" ")}\``;
+function unitIds(options: TestOptions): Set<string> | undefined {
+  if (options.spec === undefined) return options.ids;
+  if (options.ids === undefined || options.ids.has(options.spec)) return new Set([options.spec]);
+  return new Set();
 }
 
-/**
- * A suite that failed without saying which of its tests did, e.g. as it could not run,
- * fails with what its program said.
- */
-function ended(result: Result, ran: Ran, command: string, args: string[]): Result {
-  if (ran.code === 0 || result.failed > 0) {
-    return result;
-  }
-  const said = `${ran.stderr}${ran.stdout}`.trim().split("\n").pop() ?? "";
-  const how = ran.code === null ? "did not run" : `exited with ${ran.code}`;
-  return { ...result, failures: [...result.failures, `${shown(command, args)} ${how}${said === "" ? "" : `: ${said.trim()}`}`] };
-}
-
-/** What says a line of `bun test`'s output is of a test's code, as it shows where an error was thrown, or names a test file. */
-const NOT_MESSAGE = [/^\s*\d+ \| /, /^\s*\^\s*$/, /^\S.*\.(test|spec)\.[cm]?[jt]sx?:$/];
-
-/**
- * The error message a unit test failed with, from what `bun test` wrote of it before its
- * `(fail)` line: the error it shows after the code it was thrown in, before its stack, each
- * line of it that is not blank. spec: cli-test-test-1.1
- */
-export function unitError(before: string[]): string[] {
-  const frame = before.findLastIndex((line) => NOT_MESSAGE.some((pattern) => pattern.test(line)));
-  const after = before.slice(frame + 1);
-  const start = Math.max(0, after.findIndex((line) => /^(?:error|\w*Error)(?::|$)/.test(line)));
-  const message = after.slice(start);
-  const stack = message.findIndex((line) => /^\s+at /.test(line));
-  const lines = (stack < 0 ? message : message.slice(0, stack)).map((line) => line.replace(/^error: /, "").trimEnd()).filter((line) => line.trim() !== "");
-  return lines.length === 0 ? ["it failed with no error message"] : lines;
-}
-
-/**
- * The unit tests' results, from what `bun test` writes: `(fail) <name>` per failure, after
- * the error it failed with, then ` <n> pass`. spec: cli-test-test-1.1
- */
-export function unitResult(ran: Ran): Result {
-  const output = `${ran.stdout}\n${ran.stderr}`;
-  const count = (word: string) => Number(new RegExp(`^ *(\\d+) ${word}$`, "m").exec(output)?.[1] ?? 0);
-  const failures: string[] = [];
-  const details: string[][] = [];
-  let since: string[] = [];
-  for (const line of output.split("\n")) {
-    const failed = /^\(fail\) (.+?)(?: \[[\d.]+m?s\])?$/.exec(line);
-    if (failed) {
-      failures.push(failed[1] as string);
-      details.push([failed[1] as string, ...unitError(since)]);
-    }
-    since = /^\((?:fail|pass|skip|todo)\) /.test(line) ? [] : [...since, line];
-  }
-  return { suite: "unit", passed: count("pass"), failed: count("fail"), failures, ...(details.length === 0 ? {} : { details }) };
-}
-
-/** A feed of text, as it comes, that passes on each whole line once its end has come. */
-export function lineFeed(onLine: (line: string) => void): (text: string) => void {
-  let partial = "";
-  return (text) => {
-    const lines = `${partial}${text}`.split("\n");
-    partial = lines.pop() as string;
-    lines.forEach(onLine);
+async function unitSuite(root: string, options: TestOptions, deps: TestDeps, pool: Pool, write: (l: string) => void): Promise<SuiteSummary> {
+  const result = await pool.run(() => deps.unit(root, unitIds(options)));
+  const lines = [`${label("unit")}${result.ok ? "passed" : "failed"}  ${result.passed} passed, ${result.failed.length} failed (${secs(result.ms)})`];
+  for (const f of result.failed) lines.push(`  ⎿ ${f.name}`, `    ${indent(f.message, "").join(" ")}`);
+  write(lines.join("\n"));
+  return {
+    name: "unit",
+    ok: result.ok,
+    passed: result.passed,
+    failed: result.failed.length || (result.ok ? 0 : 1),
+    failures: result.failed.map((f) => `  - ${f.name}`),
+    stubbed: [],
   };
 }
 
-/** Seconds since `start`, as gg shows a duration. */
-function seconds(now: Clock, start: number): string {
-  return `${((now() - start) / 1000).toFixed(1)}s`;
-}
-
-/** Shows the progress of a suite: a line starting with the suite's name. */
-export type Say = (text: string) => void;
-
-function progress(suite: Suite, out: Write): Say {
-  return (text) => out(`⏺ ${suite.padEnd(7)}${text}\n`);
-}
-
-/** Shows, under a progress line, what failed: a test's name, then each line of why it failed. */
-export type Detail = (lines: string[]) => void;
-
-/** The lines of what failed, under a progress line: the first after `⎿`, the rest under it. spec: cli-test-test-1.1 */
-export function detailed(lines: string[]): string {
-  return lines.map((line, at) => `${at === 0 ? "  ⎿ " : "    "}${line}\n`).join("");
-}
-
-function detailOf(out: Write): Detail {
-  return (lines) => out(detailed(lines));
-}
-
-/** The scenarios of a bdd feature that have ended, as cucumber reported them: what failed in each that failed. */
-interface Feature {
-  uri: string;
-  start: number;
-  failed: boolean;
-  details: string[][];
-}
-
-/** A scenario that is running: the first of its steps that did not pass, and why. */
-interface Running {
-  uri: string;
-  name: string;
-  stubbed: boolean;
-  failed: boolean;
-  step?: string;
-  why?: string[];
-  /** The step kept is one cucumber skipped. */
-  skipped?: boolean;
-}
-
-/** A step of a gherkin document, by its id: its keyword and text, e.g. `Given it fails`. */
-function gherkinSteps(node: unknown, steps: Map<string, string>): void {
-  if (Array.isArray(node)) {
-    node.forEach((each) => gherkinSteps(each, steps));
-  } else if (typeof node === "object" && node !== null) {
-    const { id, keyword, text } = node as { id?: unknown; keyword?: unknown; text?: unknown };
-    if (typeof id === "string" && typeof keyword === "string" && typeof text === "string") {
-      steps.set(id, `${keyword.trim()} ${text}`);
-    }
-    Object.values(node).forEach((each) => gherkinSteps(each, steps));
-  }
-}
-
-/**
- * Why a step did not pass, as cucumber reports it: the message of the error it threw, before
- * its stack, each line of it that is not blank, else what its status says.
- */
-export function stepError(result: { status?: string; message?: string; exception?: { message?: string } } | undefined): string[] {
-  const message = result?.exception?.message ?? result?.message?.split("\n").filter((line) => !/^\s+at /.test(line)).join("\n") ?? "";
-  const lines = message.split("\n").map((line) => line.trimEnd()).filter((line) => line.trim() !== "");
-  return lines.length > 0 ? lines : [`the step is ${(result?.status ?? "unknown").toLowerCase()}`];
-}
-
-/**
- * Follows cucumber's messages, one json object a line, as cucumber reports them: shows how
- * many features run once the first scenario starts, and each feature once its scenarios have ended,
- * and keeps the result of each scenario. A scenario passes when every one of its steps,
- * hooks included, passed.
- */
-export class BddProgress {
-  readonly result: Result = { suite: "bdd", passed: 0, failed: 0, failures: [], stubbed: [] };
-  private started = false;
-  private readonly pickles = new Map<string, { uri: string; name: string; stubbed: boolean; steps: Map<string, string[]> }>();
-  private readonly testCases = new Map<string, string>();
-  /** The step each step of a test case runs, by its id: its keyword and text, or a hook. */
-  private readonly testSteps = new Map<string, string>();
-  /** The steps of the gherkin documents, by their id. */
-  private readonly gherkin = new Map<string, string>();
-  private readonly running = new Map<string, Running>();
-  private feature: Feature | undefined;
-
-  constructor(
-    private readonly say: Say,
-    private readonly now: Clock,
-    private readonly detail: Detail = () => {},
-  ) {}
-
-  /** Takes in a line of cucumber's messages. */
-  message(line: string): void {
-    let message: Record<string, Record<string, unknown>>;
-    try {
-      message = JSON.parse(line);
-    } catch {
-      return;
-    }
-    const { gherkinDocument, pickle, testCase, testCaseStarted, testStepFinished, testCaseFinished, testRunFinished } = message;
-    if (gherkinDocument) {
-      gherkinSteps(gherkinDocument, this.gherkin);
-    } else if (pickle) {
-      const tags = (pickle.tags as { name?: string }[] | undefined) ?? [];
-      const stubbed = tags.some((tag) => tag.name === STUBBED_TAG);
-      const steps = new Map(((pickle.steps as { id: string; astNodeIds?: string[] }[] | undefined) ?? []).map((step) => [step.id, step.astNodeIds ?? []]));
-      this.pickles.set(pickle.id as string, { uri: pickle.uri as string, name: pickle.name as string, stubbed, steps });
-    } else if (testCase) {
-      this.testCases.set(testCase.id as string, testCase.pickleId as string);
-      const steps = this.pickles.get(testCase.pickleId as string)?.steps;
-      for (const step of (testCase.testSteps as { id: string; pickleStepId?: string }[] | undefined) ?? []) {
-        const nodes = step.pickleStepId === undefined ? undefined : steps?.get(step.pickleStepId);
-        const text = nodes?.map((node) => this.gherkin.get(node)).find((found) => found !== undefined);
-        this.testSteps.set(step.id, text ?? (step.pickleStepId === undefined ? "a hook" : "a step"));
+async function bddSuite(root: string, options: TestOptions, deps: TestDeps, pool: Pool, write: (l: string) => void): Promise<SuiteSummary> {
+  const byFeature = featureFiles(root)
+    .map((feature) => scenariosOf(feature, readFileSync(join(root, feature), "utf8")).filter((s) => selected(s.tags, options)))
+    .filter((scenarios) => scenarios.length > 0);
+  write(`${label("bdd")}running ${byFeature.length} features`);
+  const start = Date.now();
+  const summary: SuiteSummary = { name: "bdd", ok: true, passed: 0, failed: 0, failures: [], stubbed: [] };
+  await Promise.all(
+    byFeature.map(async (scenarios) => {
+      const featureStart = Date.now();
+      const results = await Promise.all(scenarios.map((s) => pool.run(() => deps.scenario(root, s))));
+      const feature = scenarios[0]!.feature;
+      const failed = scenarios.map((s, i) => [s, results[i]!] as const).filter(([, r]) => !r.ok);
+      const lines = [`${label("bdd")}${feature} ${failed.length === 0 ? "passed" : "failed"} (${secs(Date.now() - featureStart)})`];
+      for (const [s, r] of failed) {
+        lines.push(`  ⎿ ${s.name}`);
+        if (r.step) lines.push(`    ${r.step}`);
+        if (r.message) lines.push(...indent(r.message, "    "));
+        summary.failures.push(`  - ${feature}: ${s.name}`);
       }
-    } else if (testCaseStarted) {
-      this.start();
-      const scenario = this.pickles.get(this.testCases.get(testCaseStarted.testCaseId as string) ?? "") ?? { uri: "", name: "", stubbed: false };
-      if (this.feature?.uri !== scenario.uri) {
-        this.endFeature();
-        this.feature = { uri: scenario.uri, start: this.now(), failed: false, details: [] };
-      }
-      this.running.set(testCaseStarted.id as string, { uri: scenario.uri, name: scenario.name, stubbed: scenario.stubbed, failed: false });
-    } else if (testStepFinished) {
-      const scenario = this.running.get(testStepFinished.testCaseStartedId as string);
-      const result = testStepFinished.testStepResult as Parameters<typeof stepError>[0];
-      const status = result?.status;
-      if (scenario && status !== "PASSED") {
-        scenario.failed = true;
-        // The step that failed, not those skipped after it, unless every one was skipped.
-        if (scenario.step === undefined || (scenario.skipped === true && status !== "SKIPPED")) {
-          scenario.step = this.testSteps.get(testStepFinished.testStepId as string) ?? "a step";
-          scenario.why = stepError(result);
-          scenario.skipped = status === "SKIPPED";
-        }
-      }
-    } else if (testCaseFinished) {
-      this.endScenario(testCaseFinished);
-    } else if (testRunFinished) {
-      this.end();
-    }
-  }
-
-  /**
-   * Shows how many features run, once: those with a scenario to run, which cucumber names
-   * as test cases once its run starts, not those its config filters out.
-   */
-  private start(): void {
-    if (!this.started) {
-      this.started = true;
-      const running = [...this.testCases.values()].map((pickleId) => this.pickles.get(pickleId)?.uri);
-      this.say(`running ${new Set(running).size} features`);
-    }
-  }
-
-  private endScenario(finished: Record<string, unknown>): void {
-    const id = finished.testCaseStartedId as string;
-    const scenario = this.running.get(id);
-    this.running.delete(id);
-    if (!scenario || finished.willBeRetried === true) {
-      return;
-    }
-    if (scenario.stubbed) {
-      this.result.stubbed?.push(`${scenario.uri}: ${scenario.name}`);
-    }
-    if (scenario.failed) {
-      this.result.failed++;
-      this.result.failures.push(`${scenario.uri}: ${scenario.name}`);
-      if (this.feature) {
-        this.feature.failed = true;
-        this.feature.details.push([scenario.name, scenario.step ?? "a step", ...(scenario.why ?? [])]);
-      }
-    } else {
-      this.result.passed++;
-    }
-  }
-
-  private endFeature(): void {
-    if (this.feature) {
-      this.say(`${this.feature.uri} ${this.feature.failed ? "failed" : "passed"} (${seconds(this.now, this.feature.start)})`);
-      this.feature.details.forEach(this.detail);
-      this.feature = undefined;
-    }
-  }
-
-  /** Ends the run: shows the feature still running, and how many features ran if that was never shown. */
-  end(): void {
-    this.start();
-    this.endFeature();
-  }
+      for (const s of scenarios) if (s.tags.includes("stubbed")) summary.stubbed.push(`  - ${feature}: ${s.name}`);
+      summary.passed += scenarios.length - failed.length;
+      summary.failed += failed.length;
+      write(lines.join("\n"));
+    }),
+  );
+  summary.ok = summary.failed === 0;
+  write(`${label("bdd")}${summary.ok ? "passed" : "failed"}  ${summary.passed} passed, ${summary.failed} failed (${secs(Date.now() - start)})`);
+  return summary;
 }
 
-/** Runs cucumber, the bdd runner compiled into gg, following the messages it reports, as it reports them, from the file it writes them to. */
-async function runBdds(root: string, run: Run, say: Say, detail: Detail, now: Clock, temp: Temp, single?: Single): Promise<Result> {
-  const report = join(temp.dir, "cucumber.ndjson");
-  // spec: cli-test-test-3.5
-  const args = ["--format", `message:${report}`, ...(single === undefined ? [] : ["--tags", `@${single.name}`])];
-  const followed = new BddProgress(say, now, detail);
-  const feed = lineFeed((line) => followed.message(line));
-  const decoder = new StringDecoder("utf8");
-  let read = 0;
-  const poll = () => {
-    let bytes: Buffer;
-    try {
-      bytes = readFileSync(report);
-    } catch {
-      return; // Nothing reported yet.
-    }
-    feed(decoder.write(bytes.subarray(read)));
-    read = bytes.length;
+async function evalsSuite(root: string, options: TestOptions, deps: TestDeps, pool: Pool, write: (l: string) => void): Promise<SuiteSummary> {
+  const evals = readEvals(root).filter((e) => selected([e.spec], options));
+  write(`${label("evals")}running ${evals.length} evals`);
+  const start = Date.now();
+  const summary: SuiteSummary = { name: "evals", ok: true, passed: 0, failed: 0, failures: [], stubbed: [] };
+  await Promise.all(
+    evals.map(async (e) => {
+      const r = await pool.run(() => deps.evaluate(e, options.evalTokens));
+      const name = `${e.spec} ${describe(e)}`;
+      const lines = [`${label("evals")}${name} ${r.ok ? "passed" : "failed"} (${secs(r.ms)}, ${r.tokens} tokens)`];
+      if (r.ok) summary.passed++;
+      else {
+        summary.failed++;
+        lines.push(`  ⎿ ${r.why ?? "failed"}`);
+        summary.failures.push(`  - ${name}`, `    why: ${r.why ?? "failed"}`);
+      }
+      if (isStubbed(e)) summary.stubbed.push(`  - ${name}`);
+      write(lines.join("\n"));
+    }),
+  );
+  summary.ok = summary.failed === 0;
+  write(`${label("evals")}${summary.ok ? "passed" : "failed"}  ${summary.passed} passed, ${summary.failed} failed (${secs(Date.now() - start)})`);
+  return summary;
+}
+
+/** The results table, failures, stubbed warning and summary line that end the output. */
+export function report(summary: TestSummary): string {
+  const lines = ["", "suite  result  passed  failed"];
+  for (const s of summary.suites) {
+    lines.push(`${s.name.padEnd(7)}${(s.ok ? "passed" : "failed").padEnd(8)}${String(s.passed).padEnd(8)}${s.failed}`);
+  }
+  const failing = summary.suites.filter((s) => s.failures.length > 0);
+  for (const s of failing) lines.push("", `  # ${s.name}`, ...s.failures);
+  const stubbed = summary.suites.filter((s) => s.stubbed.length > 0);
+  if (stubbed.length > 0) {
+    lines.push("", "Warning: stubbed, may not be representative of the real endpoint.");
+    for (const s of stubbed) lines.push("", `  # ${s.name}`, ...s.stubbed);
+  }
+  const passedSuites = summary.suites.filter((s) => s.ok).length;
+  lines.push(
+    "",
+    `Test: ${summary.ok ? "success" : "failure"}. ${passedSuites} of ${summary.suites.length} suites passed, ${summary.passed} tests passed, ${summary.failed} failed.`,
+  );
+  return lines.join("\n");
+}
+
+export async function runTests(root: string, options: TestOptions, deps: TestDeps, write: (line: string) => void): Promise<TestSummary> {
+  const pool = new Pool(options.parallel);
+  const runs: Promise<SuiteSummary>[] = [];
+  if (options.suites.includes("unit")) {
+    write(`${label("unit")}running`);
+    runs.push(unitSuite(root, options, deps, pool, write));
+  }
+  if (options.suites.includes("bdd")) runs.push(bddSuite(root, options, deps, pool, write));
+  if (options.suites.includes("evals")) runs.push(evalsSuite(root, options, deps, pool, write));
+  const suites = await Promise.all(runs);
+  return {
+    ok: suites.every((s) => s.ok),
+    suites,
+    passed: suites.reduce((n, s) => n + s.passed, 0),
+    failed: suites.reduce((n, s) => n + s.failed, 0),
   };
-  const timer = setInterval(poll, POLL_MS);
-  const ran = await run("cucumber", args, root, undefined, temp.env);
-  clearInterval(timer);
-  poll();
-  feed("\n");
-  followed.end();
-  return ended(followed.result, ran, "cucumber", args);
-}
-
-/**
- * Runs a suite of the project in `root`, as the project's stack runs it, showing its progress.
- * The evals are those of the specs' evals sections, each a prompt to the eval agent of
- * `grader`, which grades them; an eval harness of the project's own is never run. spec: cli-test-test-1.13
- */
-async function runSuite(suite: Suite, root: string, run: Run, say: Say, detail: Detail, now: Clock, temp: Temp, single?: Single, grader?: Grader): Promise<Result> {
-  if (suite === "unit") {
-    say("running");
-    const args = ["test"];
-    const ran = await run("bun", args, root, undefined, temp.env);
-    return ended(unitResult(ran), ran, "bun", args);
-  }
-  if (suite === "bdd") {
-    return runBdds(root, run, say, detail, now, temp, single);
-  }
-  const configured = readConfig(root);
-  if (configured.failure !== undefined) {
-    say("running 0 evals");
-    return { suite, passed: 0, failed: 0, failures: [configured.failure] };
-  }
-  // spec: cli-test-test-1.14, config-config-1.5
-  const runner = { say, detail, now, since: (start: number) => seconds(now, start), env: temp.env, parallel: configured.config.parallel };
-  return runGraded(root, configured.config, runner, grader, single?.name);
-}
-
-/** How long gg test waits for the programs a suite started to stop writing temporary files, in milliseconds. */
-const REMOVE_MS = 60_000;
-
-/**
- * Makes the folder `dir` and every folder under it writable by its owner, so what the tests
- * left in it can be deleted even when they made it read-only. Symbolic links are not
- * followed, so nothing outside `dir` changes; what has gone meanwhile is skipped.
- * spec: cli-test-test-1.8
- */
-export function writable(dir: string): void {
-  try {
-    if (!lstatSync(dir).isDirectory()) {
-      return;
-    }
-    chmodSync(dir, 0o700);
-    for (const entry of readdirSync(dir)) {
-      writable(join(dir, entry));
-    }
-  } catch {
-    // Gone, or not ours to change: rmSync reports what it then cannot delete.
-  }
-}
-
-/**
- * Deletes the folder `dir` and all it holds, read-only files and folders included.
- * spec: cli-test-test-1.2, cli-test-test-1.8
- */
-export function deleteTree(dir: string): void {
-  writable(dir);
-  rmSync(dir, { recursive: true, force: true });
-}
-
-/**
- * Deletes the directory `dir` of the temporary files: a program a suite started may still
- * be writing its last files, so removal is tried again until it ends, for up to `wait`
- * milliseconds. What cannot be removed by then is left, rather than failing the run.
- * spec: cli-test-test-1.2, cli-test-test-1.8
- */
-export async function remove(dir: string, wait = REMOVE_MS, del: (dir: string) => void = deleteTree): Promise<boolean> {
-  for (const deadline = Date.now() + wait; ; ) {
-    try {
-      del(dir);
-      return true;
-    } catch {
-      if (Date.now() >= deadline) {
-        return false;
-      }
-      await Bun.sleep(100);
-    }
-  }
-}
-
-/** Whether a suite passed: none of its tests failed, nor did it. */
-function passed(result: Result): boolean {
-  return result.failed === 0 && result.failures.length === 0;
-}
-
-/** Columns, each as wide as its widest cell and two spaces apart. */
-function columns(rows: string[][]): string {
-  const widths = (rows[0] ?? []).map((_, at) => Math.max(...rows.map((row) => (row[at] ?? "").length)));
-  const line = (row: string[]) => row.map((cell, at) => (at === row.length - 1 ? cell : cell.padEnd((widths[at] ?? 0) + 2))).join("");
-  return rows.map((row) => `${line(row)}\n`).join("");
-}
-
-/**
- * What gg test shows once the suites have run: a table of the suites' results, what
- * failed in each suite that failed, a warning listing the marked tests that ran, which may
- * not be representative of the real endpoints they stub, then a summary.
- * spec: cli-test-test-1.1, cli-test-test-1.6
- */
-export function report(results: Result[]): string {
-  const rows = results.map((result) => [result.suite, passed(result) ? "passed" : "failed", `${result.passed}`, `${result.failed}`]);
-  const table = columns([["suite", "result", "passed", "failed"], ...rows]);
-  const sections = results
-    .filter((result) => result.failures.length > 0)
-    .map((result) => `  # ${result.suite}\n${result.failures.map((failure) => `  - ${failure}\n`).join("")}\n`);
-  const marked = results.filter((result) => (result.stubbed ?? []).length > 0);
-  const warning =
-    marked.length === 0
-      ? ""
-      : `${STUBBED_WARNING}\n\n${marked.map((result) => `  # ${result.suite}\n${(result.stubbed ?? []).map((test) => `  - ${test}\n`).join("")}\n`).join("")}`;
-  const suites = results.filter(passed).length;
-  const sum = (count: (result: Result) => number) => results.reduce((total, result) => total + count(result), 0);
-  const outcome = suites === results.length ? "success" : "failure";
-  const summary = `Test: ${outcome}. ${suites} of ${results.length} suites passed, ${sum((r) => r.passed)} tests passed, ${sum((r) => r.failed)} failed.\n`;
-  return `\n${table}\n${sections.join("")}${warning}${summary}`;
-}
-
-/**
- * Runs the suites `only` names, or every suite when it names none, of the project in
- * `root`, streaming their progress, then shows their results; given `single`, only that test
- * runs, in the suites that hold it. `grader` runs the evals, as prompts to its agent, and grades them. The
- * temporary files the suites create are deleted once they complete. Returns the exit code:
- * failure unless every suite passed.
- */
-export async function test(run: Run, root: string, only: Suite[], out: Write, now: Clock = Date.now, single?: Single, grader?: Grader): Promise<number> {
-  const results: Result[] = [];
-  out("\n");
-  const temp = tempOf();
-  try {
-    const suites = single?.suites ?? SUITES.filter((suite) => only.length === 0 || only.includes(suite));
-    for (const suite of suites) {
-      const say = progress(suite, out);
-      const detail = detailOf(out);
-      const start = now();
-      const result = await runSuite(suite, root, run, say, detail, now, temp, single, grader);
-      say(`${(passed(result) ? "passed" : "failed").padEnd(8)}${result.passed} passed, ${result.failed} failed (${seconds(now, start)})`);
-      (result.details ?? []).forEach(detail);
-      results.push(result);
-    }
-  } finally {
-    await remove(temp.dir);
-  }
-  out(report(results));
-  return results.every(passed) ? EXIT_OK : EXIT_FAILURE;
 }

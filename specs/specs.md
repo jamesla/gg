@@ -10,4 +10,3 @@
 - 1.7 uses config values from .gg.yaml
 - 1.8 gg commands except init and help refuse to run unless a .gg.yaml is found in the current directory or one of its parents
 - 1.9 is installable as a nix package
-- 1.10 installs the latest gg skill into the repo as a local agent skill at `.agents/skills/gg` whenever `gg plan`, `gg apply` or `gg generate` runs

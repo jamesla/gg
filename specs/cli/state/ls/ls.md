@@ -4,7 +4,8 @@ creates a state subcommand callable via `gg state ls` used for viewing specs sta
 
 ## 1. requirements
 - 1.1 outputs each spec item's state against the lockfile
-- 1.2 without `--all`, lists only added, modified, planned and removed items
+- 1.2 without `--all`, hides applied items
+- 1.3 outputs as per `./output.tpl`
 
 ## 2. evals
 - 2.1 can list spec state

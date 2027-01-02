@@ -1,214 +1,177 @@
-Feature: gg state add
+Feature: add
+
+  `gg state add` has a stub model check a spec item, then adds it to the lockfile.
 
   Background:
-    Given a file "specs/a.md" containing:
+    Given a gg project with the spec "specs/demo/demo.md"
+    And the file "specs/other/other.md" containing:
       """
-      # a
-      - 1.1 one thing
-      - 1.2 other
-      - 1.4 last
+      # other
+
+      another feature
+
+      ## 1. requirements
+      - 1.1 greets the user in english
       """
+    And the items of "specs/other/other.md" are applied
 
-  @cli-state-add-add-1.1
-  Scenario: gg state add adds a spec to the lockfile
-    When I run "gg state add specs/a.md 1.2"
-    And I run "gg state add specs/a.md 1.1"
-    Then the exit code is 0
-    And stdout is empty
-    And stderr is empty
-    And the lockfile locks the items:
-      | specs/a.md | 1.1 |
-      | specs/a.md | 1.2 |
-
-  @cli-state-add-add-1.1
-  Scenario: gg state add adds a spec as it is now, in place of what the lockfile held for it
-    When I run "gg state add specs/a.md 1.1"
-    And I run "gg state add specs/a.md 1.2"
-    And I remember the lockfile
-    And the file "specs/a.md" is changed to:
+  @cli-state-add-add-1.1 @cli-state-add-add-1.1.1 @stubbed
+  Scenario: gg state add has the item checked against the existing specs for contradictions
+    Given the stub model replies to prompts containing "says hello":
       """
-      # a
-      - 1.1 one thing
-      - 1.2 another
+      failed: contradicts specs/other/other.md 1.1, which greets in english
       """
-    And I run "gg state add specs/a.md 1.2"
-    Then the exit code is 0
-    And the lockfile locks the items:
-      | specs/a.md | 1.1 |
-      | specs/a.md | 1.2 |
-    And the specHash of "specs/a.md" item "1.1" has not changed
-    And the specHash of "specs/a.md" item "1.2" has changed
+    When I run "gg state add specs/demo/demo.md 1.1"
+    Then the command fails
+    And a prompt to the stub model contains both "says hello" and "greets the user in english"
+    And the output contains "contradicts specs/other/other.md 1.1"
+    And gg state ls --all lists "specs/demo/demo.md" "1.1" as added
 
-  @cli-state-add-add-1.1
-  Scenario: gg state add fails for a spec that does not exist
-    When I run "gg state add specs/a.md 1.3"
-    Then the exit code is 1
-    And stdout is empty
-    And stderr mentions "specs/a.md 1.3 is not in the specs"
+  @cli-state-add-add-1.1 @cli-state-add-add-1.1.2 @stubbed
+  Scenario: gg state add has the item checked against the existing specs for overlaps
+    Given the stub model replies to prompts containing "says hello":
+      """
+      failed: overlaps with specs/other/other.md 1.1: both greet the user
+      """
+    When I run "gg state add specs/demo/demo.md 1.1"
+    Then the command fails
+    And a prompt to the stub model contains both "says hello" and "greets the user in english"
+    And the output contains "overlaps with specs/other/other.md 1.1"
+    And gg state ls --all lists "specs/demo/demo.md" "1.1" as added
 
-  @cli-state-add-add-1.1
-  Scenario: gg state add needs the spec file and the number of the item to add
-    When I run "gg state add specs/a.md"
-    Then the exit code is 2
-    And stdout is empty
-    And the file "specs.lock" does not exist
+  @cli-state-add-add-1.1 @cli-state-add-add-1.1.3 @stubbed
+  Scenario: gg state add rejects an item not worded in as few words as possible
+    Given the file "specs/demo/demo.md" containing:
+      """
+      # demo
 
-  @cli-state-add-add-2.1
-  Scenario: the evals have an eval adding a spec to the lockfile with gg state add
-    Then the eval harness has the eval "cli-state-add-add-2.1" "can add a spec to lockfile via `gg state add ...`"
-    And the eval harness runs gg with the arguments "state add specs/a.md 1.1"
+      a demo feature
 
-  @cli-state-add-add-2.1
-  Scenario: the eval of gg state add passes with the gg under test
-    Then the eval harness's eval "cli-state-add-add-2.1" passes with the gg under test
+      ## 1. requirements
+      - 1.1 it is the case that the app will at all times say the word hello
 
-  @cli-state-add-add-2.1
-  Scenario: the eval of gg state add fails with a gg that does not add the spec
-    Then the eval harness's eval "cli-state-add-add-2.1" fails with a gg that does nothing
+      ## 2. evals
+      - 2.1 says hello when asked
+      """
+    And the stub model replies to prompts containing "at all times say the word hello":
+      """
+      failed: could be worded in fewer words
+      """
+    When I run "gg state add specs/demo/demo.md 1.1"
+    Then the command fails
+    And the output contains "could be worded in fewer words"
+    And gg state ls --all lists "specs/demo/demo.md" "1.1" as added
+
+  @cli-state-add-add-1.1 @cli-state-add-add-1.1.4
+  Scenario: gg state add rejects a misnumbered item
+    Given the file "specs/demo/demo.md" containing:
+      """
+      # demo
+
+      a demo feature
+
+      ## 1. requirements
+      - 1.1 says hello
+      - 1.3 says goodbye
+
+      ## 2. evals
+      - 2.1 says hello when asked
+      """
+    When I run "gg state add specs/demo/demo.md 1.3"
+    Then the command fails
+    And the output contains "1.3"
+    And gg state ls --all lists "specs/demo/demo.md" "1.3" as added
+
+  @cli-state-add-add-1.1 @cli-state-add-add-1.1.5 @stubbed
+  Scenario: gg state add rejects an item with more than one requirement
+    Given the file "specs/demo/demo.md" containing:
+      """
+      # demo
+
+      a demo feature
+
+      ## 1. requirements
+      - 1.1 says hello and counts to ten
+
+      ## 2. evals
+      - 2.1 says hello when asked
+      """
+    And the stub model replies to prompts containing "says hello and counts to ten":
+      """
+      failed: holds two requirements: saying hello and counting to ten
+      """
+    When I run "gg state add specs/demo/demo.md 1.1"
+    Then the command fails
+    And the output contains "holds two requirements"
+    And gg state ls --all lists "specs/demo/demo.md" "1.1" as added
 
   @cli-state-add-add-1.2
-  Scenario: gg state add refuses a number its file repeats without --path
-    Given a file "specs/b.md" containing:
+  Scenario: gg state add adds an accepted item to the lockfile as planned
+    When I run "gg state add specs/demo/demo.md 1.1"
+    Then the command succeeds
+    And gg state ls --all lists "specs/demo/demo.md" "1.1" as planned
+    And specs.lock has an entry for "specs/demo/demo.md" "1.1" under "demo > 1. requirements"
+
+  @cli-state-add-add-1.3 @stubbed
+  Scenario: gg state add gives the reason when it rejects an item
+    Given the stub model replies to prompts containing "says hello":
       """
-      # stack
-      - 1.1 typescript
-      # coding
-      - 1.1 tests
+      failed: overlaps with specs/other/other.md 1.1: both greet the user
       """
-    When I run "gg state add specs/b.md 1.1"
-    Then the exit code is 1
-    And stdout is empty
-    And stderr mentions "specs/b.md 1.1 is ambiguous: give its path with --path"
-    And the file "specs.lock" does not exist
+    When I run "gg state add specs/demo/demo.md 1.1"
+    Then the command fails
+    And the output contains "overlaps with specs/other/other.md 1.1: both greet the user"
 
-  @cli-state-add-add-1.2
-  Scenario: gg state add adds a number its file does not repeat without --path
-    When I run "gg state add specs/a.md 1.1"
-    Then the exit code is 0
-    And the lockfile locks the items:
-      | specs/a.md | 1.1 |
-
-  @cli-state-add-add-1.2 @cli-state-add-add-3.1
-  Scenario: gg state add adds one item of a repeated number when --path is given
-    Given a file "specs/b.md" containing:
+  @cli-state-add-add-1.4 @stubbed
+  Scenario: gg state add suggests the smallest change that would pass
+    Given the stub model replies to prompts containing "says hello":
       """
-      # stack
-      - 1.1 typescript
-      # coding
-      - 1.1 tests
+      failed: overlaps with specs/other/other.md 1.1: both greet the user
+      suggestion: remove specs/demo/demo.md 1.1, as specs/other/other.md 1.1 already greets
       """
-    When I run "gg state add specs/b.md 1.1 --path coding"
-    Then the exit code is 0
-    And stdout is empty
-    And stderr is empty
-    And the lockfile locks the items under their paths:
-      | specs/b.md | coding | 1.1 |
+    When I run "gg state add specs/demo/demo.md 1.1"
+    Then the command fails
+    And the output contains "remove specs/demo/demo.md 1.1, as specs/other/other.md 1.1 already greets"
 
-  @cli-state-add-add-3.1
-  Scenario: gg state add fails when --path names no item of the number
-    Given a file "specs/b.md" containing:
+  @cli-state-add-add-1.4
+  Scenario: gg state add suggests a fix for a misnumbered item
+    Given the file "specs/demo/demo.md" containing:
       """
-      # stack
-      - 1.1 typescript
-      # coding
-      - 1.1 tests
+      # demo
+
+      a demo feature
+
+      ## 1. requirements
+      - 1.1 says hello
+      - 1.3 says goodbye
+
+      ## 2. evals
+      - 2.1 says hello when asked
       """
-    When I run "gg state add specs/b.md 1.1 --path docs"
-    Then the exit code is 1
-    And stdout is empty
-    And stderr mentions "specs/b.md 1.1 (docs) is not in the specs"
-    And the file "specs.lock" does not exist
+    When I run "gg state add specs/demo/demo.md 1.3"
+    Then the command fails
+    And the output contains "1.2"
 
-  @cli-state-add-add-3.1.1
-  Scenario: gg state add --path names the headings and parent items the item sits under, joined with >
-    Given a file "specs/b.md" containing:
+  @cli-state-add-add-3.1 @cli-state-add-add-3.1.1
+  Scenario: gg state add --path picks the item under the named headings and parent items
+    Given the file "specs/nest/nest.md" containing:
       """
-      # stack
-      - 1.1 typescript
-        - 1.1.1 strict
-      # coding
-      - 1.1 tests
-        - 1.1.1 strict
+      # nest
+
+      a feature with nested items
+
+      ## 1. requirements
+      - 1.1 says hello
+        - 1.1.1 in english
       """
-    When I run "gg state add specs/b.md 1.1.1 --path coding>1.1"
-    Then the exit code is 0
-    And the lockfile locks the items under their paths:
-      | specs/b.md | coding > 1.1 | 1.1.1 |
-
-  @cli-state-add-add-2.2
-  Scenario: the evals have an eval adding one item of a repeated number with gg state add --path
-    Then the eval harness has the eval "cli-state-add-add-2.2" "can add one item of a repeated number via `gg state add ... --path ...`, leaving the others unlocked"
-    And the eval harness runs gg with the arguments "state add specs/a.md 1.1 --path coding"
-
-  @cli-state-add-add-2.2
-  Scenario: the eval of gg state add --path passes with the gg under test
-    Then the eval harness's eval "cli-state-add-add-2.2" passes with the gg under test
-
-  @cli-state-add-add-2.2
-  Scenario: the eval of gg state add --path fails with a gg that does not add the item
-    Then the eval harness's eval "cli-state-add-add-2.2" fails with a gg that does nothing
-
-  @cli-state-add-add-2.3
-  Scenario: the evals have an eval of gg state add failing on a repeated number without --path
-    Then the eval harness has the eval "cli-state-add-add-2.3" "fails on a repeated number without `--path`"
-
-  @cli-state-add-add-2.3
-  Scenario: the eval of gg state add without --path passes with the gg under test
-    Then the eval harness's eval "cli-state-add-add-2.3" passes with the gg under test
-
-  @cli-state-add-add-2.3
-  Scenario: the eval of gg state add without --path fails with a gg that does not refuse
-    Then the eval harness's eval "cli-state-add-add-2.3" fails with a gg that does nothing
-
-  @cli-state-add-add-1.1
-  Scenario: gg state add adds a spec to the lockfile as planned
-    When I run "gg state add specs/a.md 1.1"
-    And I run "gg state ls"
-    Then the exit code is 0
-    And stdout mentions "specs/a.md:1.1  planned"
-    And stdout mentions "0 modified, 2 added, 1 planned, 0 removed, 0 applied"
+    When I run "gg state add specs/nest/nest.md 1.1.1 --path 'nest > 1. requirements > 1.1'"
+    Then the command succeeds
+    And specs.lock has an entry for "specs/nest/nest.md" "1.1.1" under "nest > 1. requirements > 1.1"
+    And gg state ls --all lists "specs/nest/nest.md" "1.1.1" as planned
+    And gg state ls --all lists "specs/nest/nest.md" "1.1" as added
 
   @cli-state-add-add-3.2 @cli-state-add-add-3.2.1
   Scenario: gg state add --applied marks the item applied instead of planned
-    When I run "gg state add specs/a.md 1.1 --applied"
-    Then the exit code is 0
-    And stdout is empty
-    And stderr is empty
-    When I run "gg state ls --all"
-    Then stdout, after the blank line it starts with, is:
-      """
-      specs/a.md:1.2  added
-      specs/a.md:1.4  added
-
-      specs/a.md:1.1  applied
-
-      0 modified, 2 added, 0 planned, 0 removed, 1 applied
-      """
-
-  @cli-state-add-add-3.2 @cli-state-add-add-3.2.1
-  Scenario: gg state add --applied changes only the one item identified
-    When I run "gg state add specs/a.md 1.1"
-    And I run "gg state add specs/a.md 1.2"
-    And I run "gg state add specs/a.md 1.2 --applied"
-    And I run "gg state ls --all"
-    Then stdout mentions "specs/a.md:1.1  planned"
-    And stdout mentions "specs/a.md:1.2  applied"
-
-  @cli-state-add-add-3.2.1
-  Scenario: gg state add --applied fails for a spec that does not exist
-    When I run "gg state add specs/a.md 1.3 --applied"
-    Then the exit code is 1
-    And stderr mentions "specs/a.md 1.3 is not in the specs"
-
-  @cli-state-add-add-2.4
-  Scenario: the evals have an eval adding a spec as applied with gg state add --applied
-    Then the eval harness has the eval "cli-state-add-add-2.4" "`gg state add ... --applied` makes `gg state ls --all` list the item as applied"
-    And the eval harness runs gg with the arguments "state add specs/a.md 1.1 --applied"
-
-  @cli-state-add-add-2.4
-  Scenario: the eval of gg state add --applied passes with the gg under test
-    Then the eval harness's eval "cli-state-add-add-2.4" passes with the gg under test
-
-  @cli-state-add-add-2.4
-  Scenario: the eval of gg state add --applied fails with a gg that does nothing
-    Then the eval harness's eval "cli-state-add-add-2.4" fails with a gg that does nothing
+    When I run "gg state add specs/demo/demo.md 1.1 --applied"
+    Then the command succeeds
+    And gg state ls --all lists "specs/demo/demo.md" "1.1" as applied

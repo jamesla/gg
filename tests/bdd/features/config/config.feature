@@ -1,289 +1,167 @@
 Feature: config
 
-  @config-config-1.1
-  Scenario: gg init creates the config .gg.yaml at the project root
-    Given a new temporary directory that I navigate into
-    When I run "gg init"
-    Then the exit code is 0
-    And stdout is empty
-    And stderr is empty
-    And the file ".gg.yaml" mentions "model:"
+  A gg project is configured in `.gg.yaml`, which `gg init` creates.
 
-  @config-config-1.1 @config-config-3.1
-  Scenario: gg reads the config .gg.yaml at the project root
-    Given a file ".gg.yaml" containing:
-      """
-      model: nope/nope
-      """
-    And a fake model that in turn:
-      | says | done |
-    When I run "gg generate" with "GG_MODEL" set to ""
-    Then the exit code is 1
-    And stdout is empty
-    And stderr mentions "the model nope/nope is not one pi knows"
-    And the model was not asked
+  @config-config-1.1
+  Scenario: gg init creates the config as .gg.yaml at the project root
+    Given a git repository without a .gg.yaml
+    When I run "gg init"
+    Then the command succeeds
+    And the file ".gg.yaml" exists
 
   @config-config-1.2
-  Scenario: gg runs with the config gg init creates, as it is
-    Given a new temporary directory that I navigate into
+  Scenario: .gg.yaml tells a user how to get started
+    Given a git repository without a .gg.yaml
     When I run "gg init"
-    And I run "gg state ls"
-    Then the exit code is 0
-    And stderr is empty
+    Then .gg.yaml has comment lines mentioning "gg plan"
+    And .gg.yaml has comment lines mentioning "gg apply"
 
   @config-config-1.3
-  Scenario: the config gg init creates sets nothing but the model
-    Given a new temporary directory that I navigate into
+  Scenario: .gg.yaml has an option for the most tests that may run in parallel
+    Given a git repository without a .gg.yaml
     When I run "gg init"
-    Then the exit code is 0
-    And the file ".gg.yaml" sets only the keys:
-      | model |
+    Then .gg.yaml has the option "parallel"
+
+  @config-config-1.3 @stubbed
+  Scenario: gg test runs no more tests in parallel than .gg.yaml allows
+    Given a gg project with the spec "specs/demo/demo.md"
+    And the file ".gg.yaml" containing:
+      """
+      parallel: 1
+      """
+    And the file "tests/evals/evals.json" containing:
+      """
+      {"evals": [
+        {"id": 1, "spec": "demo-demo-2.1", "prompt": "Show that demo says hello when asked, first."},
+        {"id": 2, "spec": "demo-demo-2.1", "prompt": "Show that demo says hello when asked, second."},
+        {"id": 3, "spec": "demo-demo-2.1", "prompt": "Show that demo says hello when asked, third."}
+      ]}
+      """
+    And the stub model takes 500 milliseconds to reply
+    When I run "gg test --evals"
+    Then the command succeeds
+    And the stub model never had more than 1 request in flight
 
   @config-config-1.4
-  Scenario: the config gg init creates has comments that tell a user how to get started
-    Given a new temporary directory that I navigate into
+  Scenario: each option in .gg.yaml sits directly under a one line comment describing it
+    Given a git repository without a .gg.yaml
     When I run "gg init"
-    Then the exit code is 0
-    And the comments of the file ".gg.yaml" mention "gg auth"
-    And the comments of the file ".gg.yaml" mention "gg apply"
+    Then every option in .gg.yaml sits directly under a one line comment describing it
 
   @config-config-1.5
-  Scenario: the config sets the most tests that may run in parallel at once
-    Given a project whose suites hold:
-      | unit | adds numbers | passes |
-    And a file ".gg.yaml" containing:
-      """
-      parallel: 2
-      """
-    And a file "specs/gg/lint.md" containing:
-      """
-      # lint
-
-      ## 1. requirements
-      - 1.1 lints a spec
-
-      ## 2. evals
-      - 2.1 lints spec one
-      - 2.2 lints spec two
-      - 2.3 lints spec three
-      """
-    And the eval agent replies to the prompt "lints spec one" with "linted"
-    And the eval agent replies to the prompt "lints spec two" with "linted"
-    And the eval agent replies to the prompt "lints spec three" with "linted"
-    And the eval agent replies to each prompt only once it is running on 3 prompts at once
-    And a fake model that grades each eval as:
-      | lints spec one   | passed |
-      | lints spec two   | passed |
-      | lints spec three | passed |
-    When I run "gg test --evals"
-    Then the exit code is 1
-    And stdout mentions "Test: failure. 0 of 1 suites passed, 1 tests passed, 2 failed."
-
-  @config-config-1.5
-  Scenario: the config gg init creates tells a user how to configure the most tests that may run in parallel
-    Given a new temporary directory that I navigate into
+  Scenario: the options in .gg.yaml are separated by a blank line
+    Given a git repository without a .gg.yaml
     When I run "gg init"
-    Then the exit code is 0
-    And the comments of the file ".gg.yaml" mention "parallel:"
-
-  @config-config-2.1
-  Scenario: the evals have an eval checking the config is there and its values are read in
-    Then the eval harness has the eval "config-config-2.1" "checks the config is there and the values are being read in"
-
-  @config-config-2.1
-  Scenario: the eval of the config passes with the gg under test
-    Then the eval harness's eval "config-config-2.1" passes with the gg under test
-
-  @config-config-2.1
-  Scenario: the eval of the config fails with a gg that does nothing
-    Then the eval harness's eval "config-config-2.1" fails with a gg that does nothing
+    Then the options in .gg.yaml are separated by a blank line
 
   @config-config-3.1
-  Scenario: the model of the config is the one gg's agent thinks with
-    Given a file ".gg.yaml" containing:
+  Scenario: .gg.yaml configures the model
+    Given a gg project with the spec "specs/demo/demo.md"
+    And the file ".gg.yaml" containing:
       """
-      model: fake/fake
+      model: anthropic/claude-sonnet-4-6
       """
-    And a fake model that in turn:
-      | says | done |
-    When I run "gg generate" with "GG_MODEL" set to ""
-    Then the exit code is 0
-    And stdout is "⏺ done"
-    And the model was asked 1 time
+    When I run "gg state add specs/demo/demo.md 1.1"
+    Then the command succeeds
+    And the stub model was asked for the model "claude-sonnet-4-6"
 
   @config-config-3.1
-  Scenario: the model of the environment wins over the model of the config
-    Given a file ".gg.yaml" containing:
-      """
-      model: fake/fake
-      """
-    And a fake model that in turn:
-      | says | done |
-    When I run "gg generate" with "GG_MODEL" set to "nope/nope"
-    Then the exit code is 1
-    And stderr mentions "the model nope/nope is not one pi knows"
-    And the model was not asked
+  Scenario: the model defaults to opus
+    Given a gg project with the spec "specs/demo/demo.md"
+    When I run "gg state add specs/demo/demo.md 1.1"
+    Then the command succeeds
+    And the stub model was asked for a model containing "opus"
 
   @config-config-3.2
-  Scenario: the thinking level of the config is how hard gg's agent thinks
-    Given a file ".gg.yaml" containing:
+  Scenario: .gg.yaml configures the thinking level, which defaults to low
+    Given a gg project with the spec "specs/demo/demo.md"
+    And the file ".gg.yaml" containing:
       """
       thinking: low
       """
-    And a fake model that in turn:
-      | says | done |
-    When I run "gg generate"
-    Then the exit code is 0
-    And stdout is "⏺ done"
-    And the model was asked to think with a budget of 2048 tokens
+    When I run "gg state add specs/demo/demo.md 1.1"
+    Then the command succeeds
+    And the stub model remembers the thinking settings as "low"
+    Given the file ".gg.yaml" containing:
+      """
+      # gg project config
+      """
+    When I run "gg state rm specs/demo/demo.md 1.1"
+    And I run "gg state add specs/demo/demo.md 1.1"
+    Then the command succeeds
+    And the thinking settings are the same as "low"
+    Given the file ".gg.yaml" containing:
+      """
+      thinking: high
+      """
+    When I run "gg state rm specs/demo/demo.md 1.1"
+    And I run "gg state add specs/demo/demo.md 1.1"
+    Then the command succeeds
+    And the thinking settings differ from "low"
 
-  @config-config-3.2
-  Scenario: the thinking level of the config can turn the thinking of gg's agent off
-    Given a file ".gg.yaml" containing:
-      """
-      thinking: off
-      """
-    And a fake model that in turn:
-      | says | done |
-    When I run "gg generate"
-    Then the exit code is 0
-    And the model was asked not to think
-
-  @config-config-3.2
-  Scenario: gg plan thinks as hard as the config says
-    Given a file ".gg.yaml" containing:
-      """
-      thinking: off
-      """
-    And a fake model whose plan output is:
-      """
-      []
-      """
-    When I run "gg plan"
-    Then the exit code is 0
-    And the model was asked not to think
-
-  @config-config-3.2
-  Scenario: gg refuses a thinking level that is not one pi knows
-    Given a file ".gg.yaml" containing:
-      """
-      thinking: very
-      """
-    And a fake model that in turn:
-      | says | done |
-    When I run "gg generate"
-    Then the exit code is 1
-    And stdout is empty
-    And stderr mentions "thinking is not one of off, minimal, low, medium, high, xhigh, max"
-    And the model was not asked
-
-  @config-config-3.2
-  Scenario: the config gg init creates tells a user how to configure the thinking level
-    Given a new temporary directory that I navigate into
+  @config-config-3.3
+  Scenario: .gg.yaml configures the inference provider, which defaults to anthropic oauth
+    Given a git repository without a .gg.yaml
     When I run "gg init"
-    Then the exit code is 0
-    And the comments of the file ".gg.yaml" mention "thinking:"
-
-  @config-config-3.3
-  Scenario: the inference provider of the config is anthropic, which gg auth signs in to
-    Given a file ".gg.yaml" containing:
-      """
-      provider: anthropic
-      """
-    And a new directory for pi's credentials
-    When I run "gg auth"
-    Then the exit code is 1
-    And stdout mentions "Sign in to Anthropic (Claude Pro/Max):"
-    And stderr is "gg: failed to authenticate: nothing was entered"
-
-  @config-config-3.3
-  Scenario Outline: gg <command> refuses an inference provider it does not support
-    Given a file ".gg.yaml" containing:
-      """
-      provider: openai
-      """
-    And a new directory for pi's credentials
-    And a fake model that in turn:
-      | says | done |
-    When I run "gg <command>"
-    Then the exit code is 1
-    And stdout is empty
-    And stderr mentions "the inference provider openai is not supported: only anthropic (oauth) is"
-    And no credentials are stored
-    And the model was not asked
-
-    Examples:
-      | command  |
-      | auth     |
-      | generate |
-      | plan     |
-
-  @config-config-3.3
-  Scenario: the config gg init creates tells a user how to configure the inference provider
-    Given a new temporary directory that I navigate into
-    When I run "gg init"
-    Then the exit code is 0
-    And the comments of the file ".gg.yaml" mention "provider: anthropic"
+    Then .gg.yaml documents "provider" with the default "anthropic"
 
   @config-config-3.4
-  Scenario: an eval may use up to 5000 tokens when the config sets no limit
-    Given a project whose suites hold:
-      | unit | adds numbers | passes |
-    And a file "specs/gg/greet.md" containing:
-      """
-      # greet
+  Scenario: .gg.yaml configures the most tokens an eval may use, which defaults to 5000
+    Given a git repository without a .gg.yaml
+    When I run "gg init"
+    Then .gg.yaml documents "eval_tokens" with the default "5000"
 
-      ## 1. requirements
-      - 1.1 greets by name
-
-      ## 2. evals
-      - 2.1 greet Ann
-      - 2.2 greet Bob
+  @config-config-3.4 @stubbed
+  Scenario: gg test fails an eval that uses more than the default 5000 tokens
+    Given a gg project with the spec "specs/demo/demo.md"
+    And the file "tests/evals/evals.json" containing:
       """
-    And the eval agent replies to the prompt "greet Ann" with "Hello Ann", using 4999 tokens
-    And the eval agent replies to the prompt "greet Bob" with "Hello Bob", using 5001 tokens
-    And a fake model that grades each eval as:
-      | greet Ann | passed |
-      | greet Bob | passed |
+      {"evals": [{"id": 1, "spec": "demo-demo-2.1", "prompt": "Show that demo says hello when asked."}]}
+      """
+    And the stub model reports 6000 input tokens per request
     When I run "gg test --evals"
-    Then the exit code is 1
-    And stdout mentions "gg-greet-2.1 greet Ann passed"
-    And stdout mentions "gg-greet-2.2 greet Bob failed"
-    And stdout mentions "5001 tokens"
+    Then the command fails
+    And the output has a line matching "^⏺ evals\s+demo-demo-2.1 .* failed"
 
-  @config-config-3.4
-  Scenario: the config sets the most tokens an eval may use
-    Given a project whose suites hold:
-      | unit | adds numbers | passes |
-    And a file ".gg.yaml" containing:
+  @config-config-3.4 @stubbed
+  Scenario: gg test lets an eval use as many tokens as .gg.yaml allows
+    Given a gg project with the spec "specs/demo/demo.md"
+    And the file ".gg.yaml" containing:
       """
-      eval_tokens: 20000
+      eval_tokens: 100000
       """
-    And a file "specs/gg/greet.md" containing:
+    And the file "tests/evals/evals.json" containing:
       """
-      # greet
-
-      ## 1. requirements
-      - 1.1 greets by name
-
-      ## 2. evals
-      - 2.1 greet Ann
-      - 2.2 greet Bob
+      {"evals": [{"id": 1, "spec": "demo-demo-2.1", "prompt": "Show that demo says hello when asked."}]}
       """
-    And the eval agent replies to the prompt "greet Ann" with "Hello Ann", using 19999 tokens
-    And the eval agent replies to the prompt "greet Bob" with "Hello Bob", using 20001 tokens
-    And a fake model that grades each eval as:
-      | greet Ann | passed |
-      | greet Bob | passed |
+    And the stub model reports 6000 input tokens per request
     When I run "gg test --evals"
-    Then the exit code is 1
-    And stdout mentions "gg-greet-2.1 greet Ann passed"
-    And stdout mentions "gg-greet-2.2 greet Bob failed"
-    And stdout mentions "20001 tokens"
+    Then the command succeeds
 
-  @config-config-3.4
-  Scenario: the config gg init creates tells a user how to configure the most tokens an eval may use
-    Given a new temporary directory that I navigate into
+  @config-config-3.5
+  Scenario: .gg.yaml configures the most iterations gg apply reworks failing tests, which defaults to 3
+    Given a git repository without a .gg.yaml
     When I run "gg init"
-    Then the exit code is 0
-    And the comments of the file ".gg.yaml" mention "eval_tokens:"
+    Then .gg.yaml documents "iterations" with the default "3"
+
+  @config-config-3.5 @stubbed
+  Scenario: gg apply stops reworking failing tests after the iterations .gg.yaml allows
+    Given a gg project with the spec "specs/demo/demo.md"
+    And the items of "specs/demo/demo.md" are planned
+    And the file ".gg.yaml" containing:
+      """
+      iterations: 1
+      """
+    And the stub model replies "Generate: success. 1 specs generated, 1 files changed, 1 scenarios passed, 0 failed, 1 iterations."
+    And the file "tests/unit/demo.test.ts" containing:
+      """
+      // spec: demo-demo-1.1
+      import { expect, test } from "bun:test";
+
+      test("demo says hello", () => {
+        expect("hello").toBe("goodbye");
+      });
+      """
+    When I run "gg apply"
+    Then the command fails
+    And the output has a line matching "^Generate: failure\. .* 1 iterations\.$"

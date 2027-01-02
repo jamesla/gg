@@ -1,5 +1,5 @@
 [test]
-root = "src"
+root = "tests/unit"
 coverage = true
 coverageThreshold = 1.0
 coverageSkipTestFiles = true

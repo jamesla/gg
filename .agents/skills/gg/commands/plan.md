@@ -1,6 +1,6 @@
 # `gg plan`
 
-plans the specs that drifted from the lockfile with the plan skill, run by an agent of the pi sdk, then generates a bdd for each spec no bdd covers; with --fix, lets you accept or reject each fix
+plans the specs: checks each spec file's format and numbering, adds the items that drifted from the lockfile to it as gg state add does and removes the removed ones as gg state rm does, then has the bdd skill write the bdds, evals and step definitions of the planned specs
 
 ## Usage
 
@@ -12,7 +12,6 @@ gg plan [options]
 
 | Flag | Type | Required | Description |
 | ---- | ---- | -------- | ----------- |
-| `--fix` | boolean | No | suggests fixes: accept or reject each fix, accepted fixes are applied |
 | `--verbose` | boolean | No | logs all output: also what the agent says, does and thinks, as it happens |
 
 The [Global Flags](../SKILL.md#global-flags) apply too.

@@ -3,14 +3,19 @@
 creates a state subcommand callable via `gg state add` used for adding specs to lockfile.
 
 ## 1. requirements
-- 1.1 adds a spec to the lockfile as planned
-- 1.2 refuses a number its file repeats unless `--path` is given
+- 1.1 checks the proposed spec meets the following conditions
+  - 1.1.1 doesn't contradict an existing spec
+  - 1.1.2 doesn't overlap with an existing spec
+  - 1.1.3 is worded in as few words as possible
+  - 1.1.4 is not misnumbered
+  - 1.1.5 doesn't contain more than one requirement
+- 1.2 adds a spec to the lockfile as planned
+- 1.3 gives the reason when it rejects a spec
+- 1.4 when it rejects a spec, suggests the smallest change that would pass
 
 ## 2. evals
-- 2.1 can add a spec to lockfile via `gg state add ...` 
-- 2.2 can add one item of a repeated number via `gg state add ... --path ...`, leaving the others unlocked
-- 2.3 fails on a repeated number without `--path`
-- 2.4 `gg state add ... --applied` makes `gg state ls --all` list the item as applied
+- 2.1 invalid specs are rejected with reason
+- 2.2 valid specs are accepted and `specs.lock` updated appropriately
 
 ## 3. options
 - 3.1 --path

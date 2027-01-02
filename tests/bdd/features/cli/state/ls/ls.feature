@@ -1,202 +1,94 @@
-Feature: gg state ls
+Feature: ls
+
+  `gg state ls` shows each spec item's state against the lockfile.
 
   Background:
-    Given a file "specs/a.md" containing:
+    Given a gg project
+    And the file "specs/a/a.md" containing:
       """
       # a
-      - 1.1 one thing
-      - 1.2 other
-      - 1.4 last
-      """
 
-  @cli-state-ls-ls-1.1
-  Scenario: gg state ls outputs each spec item's state against the lockfile
-    When I run "gg state add specs/a.md 1.1"
-    And I run "gg state add specs/a.md 1.2"
-    And I run "gg state add specs/a.md 1.4 --applied"
-    And the file "specs/a.md" is changed to:
-      """
-      # a
+      a feature in every state
+
+      ## 1. requirements
       - 1.1 one thing
       - 1.2 another
-      - 1.3 new
-      - 1.4 last
+      - 1.3 last
+      - 1.4 gone soon
       """
-    And I run "gg state ls"
-    Then the exit code is 0
-    And stderr is empty
-    And stdout, after the blank line it starts with, is:
-      """
-      specs/a.md:1.1  planned
-      specs/a.md:1.2  modified
-      specs/a.md:1.3  added
-
-      1 modified, 1 added, 1 planned, 0 removed, 1 applied
-      """
-
-  @cli-state-ls-ls-1.1
-  Scenario: gg state ls outputs every spec item as added when there is no lockfile
-    When I run "gg state ls"
-    Then the exit code is 0
-    And stdout, after the blank line it starts with, is:
-      """
-      specs/a.md:1.1  added
-      specs/a.md:1.2  added
-      specs/a.md:1.4  added
-
-      0 modified, 3 added, 0 planned, 0 removed, 0 applied
-      """
-
-  @cli-state-ls-ls-1.1
-  Scenario: gg state ls aligns the states of the items of several spec files
-    Given a file "specs/gg/state/state.md" containing:
-      """
-      # state
-      - 1.1 one
-      - 3.2.1 two
-      """
-    When I run "gg state ls"
-    Then the exit code is 0
-    And stdout, after the blank line it starts with, is:
-      """
-      specs/a.md:1.1                 added
-      specs/a.md:1.2                 added
-      specs/a.md:1.4                 added
-      specs/gg/state/state.md:1.1    added
-      specs/gg/state/state.md:3.2.1  added
-
-      0 modified, 5 added, 0 planned, 0 removed, 0 applied
-      """
-
-  @cli-state-ls-ls-1.1
-  Scenario: gg state ls lists an item the lockfile holds and the specs no longer have as removed
-    When I run "gg state add specs/a.md 1.1 --applied"
-    And I run "gg state add specs/a.md 1.4 --applied"
-    And the file "specs/a.md" is changed to:
+    And the items of "specs/a/a.md" are planned
+    And the item "1.1" of "specs/a/a.md" is applied
+    And the file "specs/a/a.md" containing:
       """
       # a
-      - 1.1 one thing
-      - 1.2 other
-      """
-    And I run "gg state ls"
-    Then the exit code is 0
-    And stdout, after the blank line it starts with, is:
-      """
-      specs/a.md:1.2  added
-      specs/a.md:1.4  removed
 
-      0 modified, 1 added, 0 planned, 1 removed, 1 applied
+      a feature in every state
+
+      ## 1. requirements
+      - 1.1 one thing
+      - 1.2 another, reworded
+      - 1.3 last
+      - 1.5 new
       """
+
+  @cli-state-ls-ls-1.1
+  Scenario: gg state ls outputs each item's state against the lockfile
+    When I run "gg state ls"
+    Then the command succeeds
+    And gg state ls --all lists "specs/a/a.md" "1.5" as added
+    And gg state ls --all lists "specs/a/a.md" "1.2" as modified
+    And gg state ls --all lists "specs/a/a.md" "1.3" as planned
+    And gg state ls --all lists "specs/a/a.md" "1.4" as removed
+    And gg state ls --all lists "specs/a/a.md" "1.1" as applied
+
+  @cli-state-ls-ls-1.1
+  Scenario: gg state ls shows each item's spec file, number and text
+    When I run "gg state ls"
+    Then the output has a line matching "^specs/a/a.md\s+1\.5\s+new$"
+    And the output has a line matching "^specs/a/a.md\s+1\.2\s+another, reworded$"
 
   @cli-state-ls-ls-1.2
-  Scenario: gg state ls lists only the added, modified, planned and removed items
-    When I run "gg state add specs/a.md 1.1"
-    And I run "gg state add specs/a.md 1.2 --applied"
-    And I run "gg state add specs/a.md 1.4 --applied"
-    And the file "specs/a.md" is changed to:
-      """
-      # a
-      - 1.1 one thing
-      - 1.2 another
-      - 1.3 new
-      """
-    And I run "gg state ls"
-    Then the exit code is 0
-    And stdout, after the blank line it starts with, is:
-      """
-      specs/a.md:1.1  planned
-      specs/a.md:1.2  modified
-      specs/a.md:1.3  added
-      specs/a.md:1.4  removed
+  Scenario: gg state ls hides applied items
+    When I run "gg state ls"
+    Then the command succeeds
+    And the output does not contain "APPLIED"
+    And the output has no line matching "^specs/a/a.md\s+1\.1\s"
 
-      1 modified, 1 added, 1 planned, 1 removed, 0 applied
+  @cli-state-ls-ls-1.3
+  Scenario: gg state ls outputs as per ./output.tpl
+    When I run "gg state ls --all"
+    Then the command succeeds
+    And the output contains:
       """
+      ADDED (1)
+      SPEC
+      """
+    And the output shows "ADDED (1)" before "MODIFIED (1)"
+    And the output shows "MODIFIED (1)" before "PLANNED ("
+    And the output shows "PLANNED (" before "REMOVED (1)"
+    And the output shows "REMOVED (1)" before "APPLIED ("
+    And the output has a line matching "^SPEC\s+ITEM\s+TEXT$"
+    And the output has a line matching "^specs/a/a.md\s+1\.4\s+-$"
+    And the last line of the output matches "^1 modified, 1 added, \d+ planned, 1 removed, \d+ applied$"
 
-  @cli-state-ls-ls-1.2
-  Scenario: gg state ls only outputs the summary when every item is applied
-    When I run "gg state add specs/a.md 1.1 --applied"
-    And I run "gg state add specs/a.md 1.2 --applied"
-    And I run "gg state add specs/a.md 1.4 --applied"
-    And I run "gg state ls"
-    Then the exit code is 0
-    And stdout, after the blank line it starts with, is:
+  @cli-state-ls-ls-1.3
+  Scenario: gg state ls cuts long item text with an ellipsis
+    Given the file "specs/long/long.md" containing:
       """
-      0 modified, 0 added, 0 planned, 0 removed, 3 applied
+      # long
+
+      a feature with a long item
+
+      ## 1. requirements
+      - 1.1 runs bdds, evals and unit tests, streaming output as per the template and then summarising
       """
+    When I run "gg state ls"
+    Then the output has a line matching "^specs/long/long.md\s+1\.1\s+runs bdds, evals and unit tests, streaming output as per the…$"
 
   @cli-state-ls-ls-3.1 @cli-state-ls-ls-3.1.1
-  Scenario: gg state ls --all also shows the applied items, after the others
-    When I run "gg state add specs/a.md 1.1 --applied"
-    And I run "gg state add specs/a.md 1.2 --applied"
-    And I run "gg state add specs/a.md 1.4"
-    And the file "specs/a.md" is changed to:
-      """
-      # a
-      - 1.1 one thing
-      - 1.2 another
-      - 1.3 new
-      - 1.4 last
-      """
-    And I run "gg state ls --all"
-    Then the exit code is 0
-    And stderr is empty
-    And stdout, after the blank line it starts with, is:
-      """
-      specs/a.md:1.2  modified
-      specs/a.md:1.3  added
-      specs/a.md:1.4  planned
-
-      specs/a.md:1.1  applied
-
-      1 modified, 1 added, 1 planned, 0 removed, 1 applied
-      """
-
-  @cli-state-ls-ls-3.1 @cli-state-ls-ls-3.1.1
-  Scenario: gg state ls --all shows every item as applied when a successful apply implemented them all
-    When I run "gg state add specs/a.md 1.1 --applied"
-    And I run "gg state add specs/a.md 1.2 --applied"
-    And I run "gg state add specs/a.md 1.4 --applied"
-    And I run "gg state ls --all"
-    Then the exit code is 0
-    And stdout, after the blank line it starts with, is:
-      """
-      specs/a.md:1.1  applied
-      specs/a.md:1.2  applied
-      specs/a.md:1.4  applied
-
-      0 modified, 0 added, 0 planned, 0 removed, 3 applied
-      """
-
-  @cli-state-ls-ls-3.1
-  Scenario: gg state ls takes no other flag
-    When I run "gg state ls --nope"
-    Then the exit code is 2
-    And stdout is empty
-
-  @cli-state-ls-ls-2.1
-  Scenario: the evals have an eval listing the spec state
-    Then the eval harness has the eval "cli-state-ls-ls-2.1" "can list spec state"
-    And the eval harness runs gg with the arguments "state ls"
-
-  @cli-state-ls-ls-2.2
-  Scenario: the evals have an eval listing the spec state including applied
-    Then the eval harness has the eval "cli-state-ls-ls-2.2" "can list spec state including applied"
-    And the eval harness runs gg with the arguments "state ls --all"
-
-  @cli-state-ls-ls-2.1 @cli-state-ls-ls-2.2
-  Scenario Outline: the eval <id> of gg state ls passes with the gg under test
-    Then the eval harness's eval "<id>" passes with the gg under test
-
-    Examples:
-      | id              |
-      | cli-state-ls-ls-2.1 |
-      | cli-state-ls-ls-2.2 |
-
-  @cli-state-ls-ls-2.1 @cli-state-ls-ls-2.2
-  Scenario Outline: the eval <id> of gg state ls fails with a gg that lists nothing
-    Then the eval harness's eval "<id>" fails with a gg that does nothing
-
-    Examples:
-      | id              |
-      | cli-state-ls-ls-2.1 |
-      | cli-state-ls-ls-2.2 |
+  Scenario: gg state ls --all shows all items including applied
+    When I run "gg state ls --all"
+    Then the command succeeds
+    And the output contains "APPLIED ("
+    And the output has a line matching "^specs/a/a.md\s+1\.1\s+one thing$"
+    And the output has a line matching "^specs/a/a.md\s+1\.5\s+new$"

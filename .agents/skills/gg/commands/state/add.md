@@ -1,6 +1,6 @@
 # `gg state add`
 
-adds a spec to the lockfile as planned, as the spec is now, changing only that item
+adds a spec to the lockfile as planned, as the spec is now, changing only that item, once the model has checked it: it may not contradict or overlap an existing spec, be wordier than needed, be misnumbered or hold more than one requirement; gives the reason when it rejects it
 
 ## Usage
 
